@@ -32,7 +32,7 @@ index 6c1a2f5..8f4dc12 100644
        spot("above", "High above it all", [30, 34, 60], 0.52, -0.2),
      ],
 diff --git a/main-site/js/explore/ponds/throne-world-around-far.js b/main-site/js/explore/ponds/throne-world-around-far.js
-index e43aaae..2183faa 100644
+index e43aaae..d269629 100644
 --- a/main-site/js/explore/ponds/throne-world-around-far.js
 +++ b/main-site/js/explore/ponds/throne-world-around-far.js
 @@ -1,7 +1,6 @@
@@ -208,7 +208,7 @@ index e43aaae..2183faa 100644
    // Degrees to the right, metres away, height, half width, how high its belly.
    const needles = [
      [-9, 1180, 205, 40, 0.36], [-1, 1060, 176, 48, 0.34], [19, 1240, 205, 58, 0.5], [30, 1330, 250, 62, 0.4], [35, 1210, 150, 26, 0.2],
-@@ -632,7 +523,7 @@ function ruffle(geometry, seed) {
+@@ -632,12 +523,12 @@ function ruffle(geometry, seed) {
  // Adds the outer mesas with their dark thickets and the far trees on and
  // between them to `group`.
  export function addOuterSwamp(THREE, group, { quality, random }) {
@@ -217,6 +217,12 @@ index e43aaae..2183faa 100644
    const parts = [];
    const trees = [];
    for (let index = 0; index < mesas.length; index += 1) {
+     const mesa = mesas[index];
+-    const grid = { columns: countFor(quality, 26, 17, 8), rows: countFor(quality, 7, 5, 2) };
++    const grid = { columns: countFor(quality, 22, 17, 8), rows: countFor(quality, 6, 5, 2) };
+     const rock = makeMesa(THREE, Object.assign({ seed: 1300 + index * 11, radius: mesa.radius, height: mesa.height, undercut: 0.02 + random() * 0.1, long: 1 + random() * 0.6 }, grid));
+     colourRock(THREE, rock, mesa.height, false);
+     rock.rotateY(mesa.turn);
 diff --git a/main-site/js/explore/ponds/throne-world-around-land.js b/main-site/js/explore/ponds/throne-world-around-land.js
 new file mode 100644
 index 0000000..64cd999
@@ -648,7 +654,7 @@ index 0000000..64cd999
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..efd3c15 100644
+index e256a31..3867c15 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -665,7 +671,7 @@ index e256a31..efd3c15 100644
    // The pillars across the lily bed, bleached and washed smooth.
    pillar: { surface: SURFACE.rock, tile: 1, colour: [1.42, 1.5, 1.5] },
 -  slab: { surface: SURFACE.rock, tile: 1, colour: [1.3, 1.36, 1.4] },
-+  slab: { surface: SURFACE.rock, tile: 1, colour: [1.42, 1.48, 1.52] },
++  slab: { surface: SURFACE.rock, tile: 1, colour: [1.02, 1.07, 1.1] },
    // The swamp's own mesas: damp brown earth and stone under moss.
    earth: { surface: SURFACE.rock, tile: 1, colour: [0.62, 0.59, 0.5] },
    bark: { surface: SURFACE.bark, tile: 3, colour: [0.84, 0.92, 0.96] },
@@ -883,7 +889,7 @@ index 0000000..dcee55d
 +  return layMist(material, "pools");
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-rock.js b/main-site/js/explore/ponds/throne-world-around-rock.js
-index 00058d5..3ed0a96 100644
+index 00058d5..a889e41 100644
 --- a/main-site/js/explore/ponds/throne-world-around-rock.js
 +++ b/main-site/js/explore/ponds/throne-world-around-rock.js
 @@ -46,11 +46,12 @@ function bedAt(along, height, thickness, seed) {
@@ -926,7 +932,7 @@ index 00058d5..3ed0a96 100644
 +  const places = FACE_SHARES.map(function onFace(share) {
 +    const height = -1.7 + share * (top + 1.7);
 +    // Dark and wet at the waterline.
-+    const light = 0.46 + 0.62 * smoothStep(-0.2, 2.2, height) + 0.1 * share;
++    const light = 0.4 + 0.5 * smoothStep(-0.2, 2.6, height) + 0.12 * share;
 +    return [foot * Math.pow(1 - share, 1.45) - 2.6 * share, height, light, -0.3, 0];
 +  });
 +  return places.concat(cliffSection(values).slice(FACE_SHARES.length));
@@ -937,11 +943,11 @@ index 00058d5..3ed0a96 100644
 +// with narrower ones on them. Returns { push, light }: metres out, and the
 +// light in their creases.
 +function foldsAt(along, height, seed) {
-+  const wander = (fractalNoise(along * 0.11 + 5, height * 0.13 + 5, seed + 21, 3) - 0.5) * 3.2;
++  const wander = (fractalNoise(along * 0.12 + 5, height * 0.17 + 5, seed + 21, 3) - 0.5) * 6;
 +  const slide = along + height * 0.62 + wander;
 +  let push = 0;
 +  let light = 1;
-+  for (const [wide, deep, shade, shift] of [[7.4, 1.9, 0.42, 1.7], [2.7, 0.55, 0.24, 0.4]]) {
++  for (const [wide, deep, shade, shift] of [[7.8, 2.9, 0.55, 1.7], [2.9, 0.75, 0.3, 0.4]]) {
 +    const place = slide / wide + shift;
 +    const within = place - Math.floor(place);
 +    // Rises slowly across the slab, then rounds off into the crease.
@@ -1249,6 +1255,15 @@ index 00058d5..3ed0a96 100644
    }
    for (const mesa of MESAS) {
      pile.moveTo(mesa.x, 0, mesa.z, mesa.turn);
+@@ -512,7 +697,7 @@ export async function addRock(THREE, pile, { quality, scatterRocks, breathe }) {
+   for (let index = 0; index < scatterRocks.length; index += 1) {
+     const spot = scatterRocks[index];
+     pile.moveTo(spot.x, spot.y, spot.z, spot.turn);
+-    place(makeBoulder(THREE, { seed: 1000 + index * 3, size: [spot.size * 1.4, spot.size * spot.tall, spot.size], square: 0.8, bed: 0, rough: 0.7, moss: 1, columns: countFor(quality, 9, 7, 6), rows: countFor(quality, 6, 4, 4) }), LOOK.rock);
++    place(makeBoulder(THREE, { seed: 1000 + index * 3, size: [spot.size * 1.4, spot.size * spot.tall, spot.size], square: 0.8, bed: 0, rough: 0.7, moss: 1, columns: countFor(quality, 8, 7, 6), rows: countFor(quality, 5, 4, 4) }), LOOK.rock);
+   }
+   return pieces;
+ }
 diff --git a/main-site/js/explore/ponds/throne-world-around-ruin.js b/main-site/js/explore/ponds/throne-world-around-ruin.js
 index 949468c..a67d1a7 100644
 --- a/main-site/js/explore/ponds/throne-world-around-ruin.js
@@ -1511,10 +1526,10 @@ index aa8193b..b378e81 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..264f135
+index 0000000..f0c2bb7
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,523 @@
 +// Explore: the dead wood behind the Miasma's raft, after the real place: the
 +// huge hollow log that broke in two on the mud bar, the black stump with its
 +// crown of points on the bank and the pointed knees before both, the branches
@@ -1545,11 +1560,11 @@ index 0000000..264f135
 +// Pointed knees: x, z, height, how far they lean.
 +const KNEES = [
 +  // Beside the bare half of the log.
-+  [6.6, 27.3, 1.75, 0.16], [7.5, 27.8, 1.05, 0.1], [8.1, 27.5, 0.85, -0.1], [9.6, 26.9, 0.6, 0.12], [5.7, 28, 0.5, 0.1],
++  [6.6, 26.3, 1.75, 0.16], [7.5, 26.7, 1.05, 0.1], [8.3, 26.3, 0.85, -0.1], [9.7, 26.2, 0.6, 0.12], [5.5, 26.8, 0.5, 0.1],
 +  // Before the stump, on the way ashore.
-+  [5, 42.2, 2.15, 0.06], [5.9, 41.7, 2.25, -0.05], [6.6, 43.1, 1.1, 0.14], [4.2, 43.2, 0.7, 0.1], [7.6, 41.6, 0.8, 0.1],
++  [4.9, 42.7, 2.15, 0.06], [6, 42.5, 2.25, -0.05], [6.8, 43.3, 1.1, 0.14], [4, 43.4, 0.7, 0.1], [7.8, 42.6, 0.8, 0.1],
 +  // Round the log's root end and along the ridge.
-+  [-9.6, 28.4, 1.3, 0.2], [-10.8, 28.9, 0.9, 0.2], [-3.4, 52, 0.8, 0.2], [7.4, 53, 1.1, 0.1],
++  [-9.8, 26.7, 1.3, 0.2], [-10.9, 27.1, 0.9, 0.2], [-3.4, 52, 0.8, 0.2], [7.4, 53, 1.1, 0.1],
 +];
 +// Branches half under water behind the raft: x, z, turn, how far they reach.
 +const SUNKEN_BRANCHES = [[1.6, 5.2, 0.4, 2.7], [7.6, 6.6, 2.1, 3.3], [-8.6, 2.9, 3.4, 2.3]];
@@ -1659,7 +1674,7 @@ index 0000000..264f135
 +// Both halves with the pointed roots at the mossy one's far end.
 +function addLog(THREE, pile, quality) {
 +  for (const half of LOG_HALVES) {
-+    const parts = makeHollowLog(THREE, { length: half.length, radius: half.radius, seed: half.seed, sides: countFor(quality, 60, 32, 18), segments: countFor(quality, 18, 11, 7) });
++    const parts = makeHollowLog(THREE, { length: half.length, radius: half.radius, seed: half.seed, sides: countFor(quality, 60, 32, 18), segments: countFor(quality, 15, 11, 7) });
 +    pile.moveTo(half.x, half.y, half.z, half.turn, 0, half.fall);
 +    pile.add(parts.shell, half.look, true);
 +    pile.add(parts.hollow, LOOK.hollow, true);
@@ -1700,50 +1715,51 @@ index 0000000..264f135
 +  }), look, true);
 +}
 +
-+// One pointed knee that grows out of the mud: its skirt spreads into the ground
-+// on every side, however steep that is, and the big ones have a few roots.
++// One pointed knee that grows out of the mud: its skirt lies on the ground on
++// every side, however that slopes, and the big ones have a few roots.
 +function addKnee(THREE, pile, heightAt, [pointX, pointZ, tall, lean], quality) {
 +  const thick = 0.09 + tall * 0.07;
-+  const skirt = thick * 2.4;
++  const sunk = 0.12;
 +  const ground = heightAt(pointX, pointZ);
-+  let lowest = ground;
-+  for (let side = 0; side < 8; side += 1) {
-+    const angle = (side / 8) * FULL_TURN;
-+    lowest = Math.min(lowest, heightAt(pointX + Math.cos(angle) * skirt, pointZ + Math.sin(angle) * skirt));
-+  }
-+  const foot = lowest - 0.3;
-+  const long = ground + tall - foot;
 +  const points = [];
 +  for (let step = 0; step <= 4; step += 1) {
 +    const share = step / 4;
 +    const bow = Math.sin(share * Math.PI) * tall * 0.04;
-+    points.push(new THREE.Vector3(pointX + lean * tall * share * share + bow, foot + long * share, pointZ + lean * tall * share * share * 0.5 - bow));
++    points.push(new THREE.Vector3(pointX + lean * tall * share * share + bow, ground - sunk + (tall + sunk) * share, pointZ + lean * tall * share * share * 0.5 - bow));
 +  }
-+  pile.moveTo(0, 0, 0);
-+  pile.add(makeLimb(THREE, points, {
++  const geometry = makeLimb(THREE, points, {
 +    radiusAt(share) {
-+      const above = foot + long * share - lowest;
-+      const up = Math.min(1, Math.max(0, (above - 0.1) / tall));
-+      return thick * (Math.max(0.03, Math.pow(1 - up, 0.85)) + 1.5 * Math.exp(-Math.max(0, above) / (0.1 + tall * 0.07)));
++      const above = Math.max(0, (tall + sunk) * share - sunk);
++      return thick * (Math.max(0.03, Math.pow(1 - above / tall, 0.85)) + 2.1 * Math.exp(-above / (0.05 + tall * 0.055)));
 +    },
-+    sides: countFor(quality, 12, 9, 6), segments: countFor(quality, 14, 10, 7), ribs: 4, ribDepth() {
++    sides: countFor(quality, 10, 8, 6), segments: countFor(quality, 13, 10, 7), ribs: 4, ribDepth() {
 +      return 0.15;
 +    },
-+  }), LOOK.blackWood, true);
++  });
++  // Low down every corner follows the ground under it, higher up less and less.
++  const positions = geometry.getAttribute("position");
++  for (let corner = 0; corner < positions.count; corner += 1) {
++    const height = positions.getY(corner);
++    const share = smoothStep(tall * 0.4, 0, height - ground);
++    positions.setY(corner, height + (heightAt(positions.getX(corner), positions.getZ(corner)) - ground) * share);
++  }
++  geometry.computeVertexNormals();
++  pile.moveTo(0, 0, 0);
++  pile.add(geometry, LOOK.blackWood, true);
 +  if (tall < 1) {
 +    return;
 +  }
 +  for (let root = 0; root < 4; root += 1) {
 +    const heading = root * 1.7 + tall * 5;
-+    const strand = [new THREE.Vector3(pointX, ground + tall * 0.2, pointZ)];
++    const strand = [new THREE.Vector3(pointX, ground + thick * 0.9, pointZ)];
 +    for (let step = 1; step <= 3; step += 1) {
 +      const out = step * tall * 0.24;
 +      const alongX = pointX + Math.cos(heading + step * 0.16) * out;
 +      const alongZ = pointZ + Math.sin(heading + step * 0.16) * out;
-+      strand.push(new THREE.Vector3(alongX, heightAt(alongX, alongZ) + 0.03 - 0.12 * (step === 3), alongZ));
++      strand.push(new THREE.Vector3(alongX, heightAt(alongX, alongZ) + 0.01 - 0.12 * (step === 3), alongZ));
 +    }
 +    pile.add(makeLimb(THREE, strand, { radiusAt(share) {
-+      return thick * 0.55 * (1 - 0.75 * share);
++      return thick * 0.5 * (1 - 0.75 * share);
 +    }, sides: countFor(quality, 5, 4, 3), segments: countFor(quality, 5, 4, 3) }), LOOK.blackWood, true);
 +  }
 +}
@@ -1838,6 +1854,13 @@ index 0000000..264f135
 +function addSunkenBranch(THREE, pile, random, [middleX, middleZ, turn, reach], quality) {
 +  // A limb from a start, `depth` more forks to come.
 +  function grow(start, heading, climb, length, thick, depth) {
++    let sides = countFor(quality, 4, 4, 3);
++    let segments = countFor(quality, 5, 5, 4);
++    // The last twigs are as thin as a finger.
++    if (depth === 0 && quality === "high") {
++      sides = 3;
++      segments = 4;
++    }
 +    const points = [start.clone()];
 +    const place = start.clone();
 +    let way = heading;
@@ -1852,7 +1875,7 @@ index 0000000..264f135
 +    }
 +    pile.add(makeLimb(THREE, points, { radiusAt(share) {
 +      return thick * (1 - 0.72 * share);
-+    }, sides: countFor(quality, 4, 4, 3), segments: countFor(quality, 5, 5, 4) }), LOOK.blackWood, true);
++    }, sides, segments }), LOOK.blackWood, true);
 +    if (depth <= 0) {
 +      return;
 +    }
@@ -1936,7 +1959,7 @@ index 0000000..264f135
 +      radiusAt(share) {
 +        return radius * (1 - 0.42 * share + 1.1 * Math.pow(Math.max(0, 1 - share * 6), 2));
 +      },
-+      sides: countFor(quality, 26, 18, 11), segments: countFor(quality, 18, 12, 8), ribs: 6, ribDepth(share) {
++      sides: countFor(quality, 24, 18, 11), segments: countFor(quality, 16, 12, 8), ribs: 6, ribDepth(share) {
 +        return 0.05 + 0.2 * Math.max(0, 1 - share * 4);
 +      },
 +    }), LOOK.column, true);
@@ -2031,7 +2054,7 @@ index 0000000..264f135
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..c3f4e3c 100644
+index 1f47b6c..ec4e8b5 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2304,16 +2327,21 @@ index 1f47b6c..c3f4e3c 100644
    }, MANGROVES.slice(0, countFor(quality, 20, 20, 8)).concat(wildSpots(countFor(quality, 2, 0, 0), 11, -1.6, 0.4)));
    await breathe();
    // The black-green thicket: thick on top of the cliff and the mesas, in tufts
-@@ -563,7 +436,7 @@ async function addPlants(THREE, parts) {
+@@ -563,8 +436,12 @@ async function addPlants(THREE, parts) {
      }
      shrubs.push({ x: pointX, y: groundHeight(pointX, pointZ) - 0.15, z: pointZ, sx: size * (0.9 + random() * 0.5), sy: size * (0.8 + random() * 0.4), sz: size * (0.9 + random() * 0.5), rotation: random() * FULL_TURN, colour: new THREE.Color().setRGB(light * 1.04, light, light * 0.86) });
    }
 -  for (const spot of scatter(random, countFor(quality, 240, 160, 110), { minimumX: -62, maximumX: 6, minimumZ: -70, maximumZ: 36 }, countFor(quality, 1.3, 1.6, 2), function isCliffTop(pointX, pointZ) {
 +  for (const spot of scatter(random, countFor(quality, 240, 136, 100), { minimumX: -62, maximumX: 6, minimumZ: -70, maximumZ: 36 }, countFor(quality, 1.3, 1.6, 2), function isCliffTop(pointX, pointZ) {
      const top = rockTop(pointX, pointZ);
++    // Nothing grows on the bare slabs that lean in the hollow.
++    if (pointZ > -14 && pointZ < 3 && top < 9) {
++      return false;
++    }
      return top !== null && top > 2.4 && behindLip(pointX, pointZ) > 0.9 && random() < smoothStep(24, 8, Math.hypot(pointX + 22, pointZ + 18) - 16) * 0.7 + 0.3 * fractalNoise(pointX * 0.11, pointZ * 0.11, SEED + 42, 2);
    })) {
-@@ -577,11 +450,21 @@ async function addPlants(THREE, parts) {
+     addShrub(spot.x, spot.z, 1.05 + random() * 1.15, 0.4 + random() * 0.35);
+@@ -577,23 +454,36 @@ async function addPlants(THREE, parts) {
        addShrub(mesa.x + Math.cos(angle) * out, mesa.z + Math.sin(angle) * out, 0.9 + random() * 1.5, 0.5 + random() * 0.4);
      }
    }
@@ -2338,7 +2366,13 @@ index 1f47b6c..c3f4e3c 100644
    })) {
      addShrub(spot.x, spot.z, 0.8 + random() * 1.2, 0.6 + random() * 0.45);
    }
-@@ -594,6 +477,9 @@ async function addPlants(THREE, parts) {
+   const shrub = makeLeafClumps(THREE, random, [new THREE.Vector3(0, 0.82, 0)], { perClump: countFor(quality, 8, 7, 4), size: 1.85, width: 1.5, height: 0.5, isTuft: true });
+   placeInSectors(THREE, group, shrub, sprayMaterial, shrubs, countFor(quality, 3, 1, 1), [0, 0]);
+-  const leaves = new THREE.Mesh(makeLeafClumps(THREE, random, stillLeaves, { perClump: countFor(quality, 8, 6, 3), size: countFor(quality, 2.5, 2.9, 3.6), width: 3.7, height: 0.9 }), sprayMaterial);
++  const leaves = new THREE.Mesh(makeLeafClumps(THREE, random, stillLeaves, { perClump: countFor(quality, 7, 6, 3), size: countFor(quality, 2.6, 2.9, 3.6), width: 3.7, height: 0.9 }), sprayMaterial);
+   leaves.name = "around-leaves";
+   group.add(leaves);
+   const veils = new THREE.Mesh(joinGeometries(THREE, [
      makeVeils(THREE, random, stillVeils, countFor(quality, 2, 2, 1), 2.6),
      // The long curtains under the cliff's roof.
      makeVeils(THREE, random, lip, countFor(quality, 4, 3, 2), 4.8),
@@ -2348,7 +2382,7 @@ index 1f47b6c..c3f4e3c 100644
      // Roots and moss over the rims of the mesas.
      makeVeils(THREE, random, mesaRims(THREE, random, rockTop, countFor(quality, 26, 16, 8)), countFor(quality, 3, 2, 1), 3.4),
    ]), mossMaterial);
-@@ -634,7 +520,7 @@ function rockFeet(random, tops, count) {
+@@ -634,7 +524,7 @@ function rockFeet(random, tops, count) {
    const rocks = MESAS.map(function round(mesa) {
      return { x: mesa.x, z: mesa.z, reach: mesa.radius * 1.8, count };
    });
@@ -2357,7 +2391,7 @@ index 1f47b6c..c3f4e3c 100644
      rocks.push({ x: stone[0], z: stone[1], reach: 5, count: Math.round(count / 3) });
    }
    const feet = [];
-@@ -660,33 +546,33 @@ async function addSedge(THREE, parts, places) {
+@@ -660,33 +550,33 @@ async function addSedge(THREE, parts, places) {
    const { group, random, quality, sway, tops, workMaterial, breathe } = parts;
    const { groundHeight, bareHeight, isOpenWater, isFreeLand, rockTop } = places;
    const tufts = [];
@@ -2398,7 +2432,7 @@ index 1f47b6c..c3f4e3c 100644
    });
    const stones = [];
    const reeds = [];
-@@ -718,7 +604,7 @@ async function addSedge(THREE, parts, places) {
+@@ -718,7 +608,7 @@ async function addSedge(THREE, parts, places) {
    }
    const stonePile = makePile(THREE);
    stonePile.setFootShade(0);
@@ -2407,7 +2441,7 @@ index 1f47b6c..c3f4e3c 100644
    placeMany(THREE, group, stonePile.build(workMaterial, "").geometry, workMaterial, stones);
    const twigPile = makePile(THREE);
    twigPile.setFootShade(0);
-@@ -738,7 +624,27 @@ async function addSedge(THREE, parts, places) {
+@@ -738,7 +628,27 @@ async function addSedge(THREE, parts, places) {
      const size = 0.6 + random() * 0.7;
      reeds.push({ x: spot.x, y: Math.max(groundHeight(spot.x, spot.z), -0.6), z: spot.z, sx: size * 1.7, sy: size, sz: size * 1.7, rotation: random() * FULL_TURN });
    }
@@ -2436,7 +2470,7 @@ index 1f47b6c..c3f4e3c 100644
    placeMany(THREE, group, reed, layMist(makeGrassMaterial(THREE, sway, 0.04, "around-reeds"), "reeds"), reeds);
    await breathe();
  
-@@ -772,7 +678,7 @@ function addDeadWood(THREE, pile, { random, quality, land, pond }) {
+@@ -772,7 +682,7 @@ function addDeadWood(THREE, pile, { random, quality, land, pond }) {
      addTree(THREE, pile, random, { height: 4.4 * stump[2], radius: 0.62 * stump[2], lean: 0.08, limbs: 0, twigs: 0, crownFrom: 0.6, reach: 0.2, rise: 0.3, isBroken: true, look: LOOK.bark, sides: countFor(quality, 6, 4, 3), segments: countFor(quality, 5, 3, 2) });
    }
    // Fallen logs: x, z, turn, length, thickness.
@@ -2445,7 +2479,7 @@ index 1f47b6c..c3f4e3c 100644
      pile.moveTo(log[0], groundHeight(log[0], log[1]) + log[4] * 0.55, log[1], log[2], 0, 0.05);
      const half = log[3] / 2;
      pile.add(makeLimb(THREE, [new THREE.Vector3(-half, 0, 0), new THREE.Vector3(-half * 0.3, 0.14, 0.16), new THREE.Vector3(half * 0.4, 0, -0.14), new THREE.Vector3(half, 0.16, 0.12)], {
-@@ -792,7 +698,7 @@ function addDeadWood(THREE, pile, { random, quality, land, pond }) {
+@@ -792,7 +702,7 @@ function addDeadWood(THREE, pile, { random, quality, land, pond }) {
      }
    }
    pile.setFootShade(0);
@@ -2454,7 +2488,7 @@ index 1f47b6c..c3f4e3c 100644
    for (let index = 0; index < countFor(quality, 11, 7, 4); index += 1) {
      pile.moveTo(mats[index][0], Math.max(WATER_LEVEL - 0.1, groundHeight(mats[index][0], mats[index][1])), mats[index][1], random() * FULL_TURN);
      addRootMat(THREE, pile, random, { strands: countFor(quality, 13, 8, 6), sides: 3, segments: countFor(quality, 5, 4, 3), look: [LOOK.paleBark, LOOK.bark][index % 2] });
-@@ -813,36 +719,54 @@ function noteRim(THREE, geometry) {
+@@ -813,36 +723,54 @@ function noteRim(THREE, geometry) {
      const inside = rimShare(places.getX(index), places.getZ(index));
      shares[index] = 1 - smoothStep(0.45, 0.97, inside);
      if (inside < 0.995 || Math.abs(places.getX(index)) > 108) {
@@ -2520,7 +2554,7 @@ index 1f47b6c..c3f4e3c 100644
    "#endif",
    "#include <fog_fragment>",
  ].join("\n");
-@@ -869,26 +793,6 @@ function mistyGround(material, isDull) {
+@@ -869,26 +797,6 @@ function mistyGround(material, isDull) {
    return layMist(misty, "ground");
  }
  
@@ -2547,7 +2581,7 @@ index 1f47b6c..c3f4e3c 100644
  // Lets a painted bank of mist go as the eye climbs, for from above it would be
  // a stripe across the lake, and as the eye comes near it, where its foot would
  // cut the water in a ruled line.
-@@ -909,10 +813,10 @@ function fadeFromAbove(material) {
+@@ -909,10 +817,10 @@ function fadeFromAbove(material) {
  
  // Puts away what Fishing paints for one point of view and what is built in the
  // round here: the cliff, its ledges, thicket and moss, the flat trees, the far
@@ -2561,7 +2595,7 @@ index 1f47b6c..c3f4e3c 100644
    pond.group.updateMatrixWorld(true);
    const box = new THREE.Box3();
    pond.group.traverse(function look(object) {
-@@ -931,9 +835,6 @@ function putAwayFlatScenery(THREE, pond) {
+@@ -931,9 +839,6 @@ function putAwayFlatScenery(THREE, pond) {
        // Ghost trees, streaks and the far bank.
        isFlat = true;
      }
@@ -2571,7 +2605,7 @@ index 1f47b6c..c3f4e3c 100644
      if (object.position.z === -400) {
        isFlat = true;
      }
-@@ -956,9 +857,9 @@ function isPaintedSheet(mesh, box) {
+@@ -956,9 +861,9 @@ function isPaintedSheet(mesh, box) {
  /* All of it                                                            */
  /* ------------------------------------------------------------------ */
  
@@ -2583,7 +2617,7 @@ index 1f47b6c..c3f4e3c 100644
  
  // How much more light the sky gives here than in Fishing.
  const SHADE_LIFT = 1.8;
-@@ -969,12 +870,28 @@ const SHADE_LIFT = 1.8;
+@@ -969,12 +874,28 @@ const SHADE_LIFT = 1.8;
  function makeMistGreener(pond) {
    const setLook = pond.setWeatherLook;
    let skyLight = null;
@@ -2612,7 +2646,7 @@ index 1f47b6c..c3f4e3c 100644
    function tint(colour) {
      colour.setRGB(colour.r * MIST_TINT[0], colour.g * MIST_TINT[1], colour.b * MIST_TINT[2]);
    }
-@@ -986,6 +903,9 @@ function makeMistGreener(pond) {
+@@ -986,6 +907,9 @@ function makeMistGreener(pond) {
        skyLight.color.b *= 1.2;
      }
      tint(pond.fog.color);
@@ -2622,7 +2656,7 @@ index 1f47b6c..c3f4e3c 100644
      tint(pond.sky.uniforms.hazeColour.value);
    }
    pond.setWeatherLook = function setGreenerLook(look) {
-@@ -995,26 +915,40 @@ function makeMistGreener(pond) {
+@@ -995,26 +919,40 @@ function makeMistGreener(pond) {
    tintAll();
  }
  
@@ -2669,7 +2703,7 @@ index 1f47b6c..c3f4e3c 100644
  // Builds the scenery round the Miasma's lake. `options`: { pond (from
  // buildPond), quality, isMotionReduced, random (seeded), rest (async, a break
  // for the page), onProgress(share) }. Returns what SPEC.md section 9 asks for:
-@@ -1044,36 +978,21 @@ export async function buildAround(THREE, options) {
+@@ -1044,36 +982,21 @@ export async function buildAround(THREE, options) {
    pond.group.traverse(function soften(object) {
      if (object.isMesh === true && sheets.includes(object.name) && object.material.fog === false) {
        fadeFromAbove(object.material);
@@ -2710,7 +2744,7 @@ index 1f47b6c..c3f4e3c 100644
    pools.name = "around-pools";
    pools.receiveShadow = true;
    group.add(pools);
-@@ -1090,6 +1009,7 @@ export async function buildAround(THREE, options) {
+@@ -1090,6 +1013,7 @@ export async function buildAround(THREE, options) {
    const pieces = await addRock(THREE, pile, { quality, scatterRocks: boulderSpots(random, quality, land), breathe });
    const giant = addDeadWood(THREE, pile, { random, quality, land, pond: drawnPond });
    await breathe();
@@ -2718,7 +2752,7 @@ index 1f47b6c..c3f4e3c 100644
    await addWorks(THREE, pile, { random, quality, land, breathe });
    const solid = pile.build(workMaterial, "around-solid");
    group.add(solid);
-@@ -1102,37 +1022,32 @@ export async function buildAround(THREE, options) {
+@@ -1102,37 +1026,32 @@ export async function buildAround(THREE, options) {
    }
    for (let step = 0; step < 24; step += 1) {
      const turn = (step / 23 - 0.5) * 4;
@@ -2762,7 +2796,7 @@ index 1f47b6c..c3f4e3c 100644
  
    // On the best quality whatever faces the glow in the sky would shine white,
    // like snow, so the copy is dull there.
-@@ -1159,6 +1074,7 @@ export async function buildAround(THREE, options) {
+@@ -1159,6 +1078,7 @@ export async function buildAround(THREE, options) {
        return;
      }
      sunkSheet = lakeSheet.geometry;
@@ -2770,7 +2804,7 @@ index 1f47b6c..c3f4e3c 100644
      const places = sunkSheet.getAttribute("position");
      for (let index = 0; index < places.count; index += 1) {
        const share = rimShare(places.getX(index) + lakeSheet.position.x, places.getZ(index) + lakeSheet.position.z);
-@@ -1176,7 +1092,13 @@ export async function buildAround(THREE, options) {
+@@ -1176,7 +1096,13 @@ export async function buildAround(THREE, options) {
        if (Number.isFinite(nearY)) {
          askedHeight = nearY;
        }
@@ -2785,7 +2819,7 @@ index 1f47b6c..c3f4e3c 100644
      },
      // From the map's centre to the furthest corner of the land.
      groundReach: 160,
-@@ -1213,13 +1135,13 @@ export async function buildAround(THREE, options) {
+@@ -1213,13 +1139,13 @@ export async function buildAround(THREE, options) {
        wetness.value = rain;
        sway.swayRain.value = rain;
        sway.swayGust.value = gust;
@@ -2801,7 +2835,7 @@ index 1f47b6c..c3f4e3c 100644
      },
      // Everything here is light enough to stay as it was built.
      setQuality() {},
-@@ -1227,10 +1149,7 @@ export async function buildAround(THREE, options) {
+@@ -1227,10 +1153,7 @@ export async function buildAround(THREE, options) {
        isStill = flag === true;
      },
      dispose() {
