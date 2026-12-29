@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/ponds/midtown-around-canal.js b/main-site/js/explore/ponds/midtown-around-canal.js
-index a3a2e72..806cea1 100644
+index a3a2e72..81fce3d 100644
 --- a/main-site/js/explore/ponds/midtown-around-canal.js
 +++ b/main-site/js/explore/ponds/midtown-around-canal.js
 @@ -4,7 +4,7 @@
@@ -11,7 +11,101 @@ index a3a2e72..806cea1 100644
  import { LOOKS, ivyOn, look, onSide } from "./midtown-around-houses.js";
  import { hangingPath, ordered, sidesOf, widened } from "./midtown-around-shapes.js";
  
-@@ -399,20 +399,20 @@ function closedArch(town, side, middle) {
+@@ -303,10 +303,13 @@ function buildTwinBridge(town) {
+ /* The long walls                                                       */
+ /* ------------------------------------------------------------------ */
+ 
+-// A pale wall along the canal with round posts, a cap and ivy. `path` has the land on
+-// its right.
++// A pale wall along the canal with thin posts and a cap. Opposite the garden only a dark
++// fringe hangs from its cap, with a few drapes, and dark water runs down below them;
++// opposite the marina a thick curtain covers its upper half. `path` has the land on its
++// right.
+ function longWall(town, path, amount) {
+   const { yard, random } = town;
++  const wall = look(paint.CONCRETE, "#dfe6f4", 7);
+   for (let index = 0; index < path.length - 1; index += 1) {
+     const side = sideFrom(path[index], path[index + 1]);
+     const place = onSide(side);
+@@ -321,31 +324,67 @@ function longWall(town, path, amount) {
+         // By the bridge with the banners rust runs down it, as on the banners' wall.
+         yard.picture([place(from, BED), place(to, BED), place(to, FAR_BANK), place(from, FAR_BANK)], RUSTY, [piece * 0.83, -0.1, piece * 0.83 + (to - from) / 12, 0.997]);
+       } else {
+-        yard.face([place(from, BED), place(to, BED), place(to, FAR_BANK), place(from, FAR_BANK)], PALE);
++        yard.face([place(from, BED), place(to, BED), place(to, FAR_BANK), place(from, FAR_BANK)], wall);
+       }
+-      yard.bar(place(from, FAR_BANK + 0.1, 0), place(to, FAR_BANK + 0.1, 0), 1.1, 0.5, CAP, 0.1);
+-      yard.bar(place(from, 1, 0.1), place(to, 1, 0.1), 0.5, 0.4, PALE, 0.1);
++      yard.bar(place(from, FAR_BANK + 0.1, 0), place(to, FAR_BANK + 0.1, 0), 0.9, 0.36, CAP, 0.08);
++      yard.bar(place(from, 1, 0.1), place(to, 1, 0.1), 0.5, 0.4, wall, 0.1);
+       if (!isNear) {
+         continue;
+       }
+-      yard.pipe([place(from, BED, 0.5), place(from, FAR_BANK + 1, 0.12)], [0.62, 0.44], 8, PALE, true);
+-      yard.pipe([place(from + 0.85, BED, 0.2), place(from + 0.85, FAR_BANK - 0.2, 0.12)], 0.16, 5, BRIDGE);
++      // A flat post, thin and pale, with a pipe beside it.
++      yard.bar(place(from, BED, 0.14), place(from, FAR_BANK + 0.6, 0.14), 0.4, 0.62, CAP, 0.08);
++      yard.pipe([place(from + 0.72, BED, 0.16), place(from + 0.72, FAR_BANK - 0.2, 0.12)], 0.1, 5, BRIDGE);
+       if (random() < 0.4) {
+         // A small hatch with a frame.
+         const middle = (from + to) / 2 + random() * 2;
+         yard.bar(place(middle - 0.5, 4.2, 0.04), place(middle + 0.5, 4.2, 0.04), 0.16, 1.7, LOOKS.metal, 0.03);
+       }
+     }
+-    if (isNear) {
+-      for (let along = 1; along < side.long - 5; along += 5 + random() * 5) {
+-        if (random() < amount && (path !== LONG_WALL || index !== 2)) {
+-          ivyOn(town, side, along, along + 4 + random() * 6, FAR_BANK + 0.4, 3 + random() * 4, "hanging", 1.45);
+-        }
++    if (!isNear) {
++      continue;
++    }
++    const isThick = path === LONG_WALL && index >= 4;
++    if (path === LONG_WALL) {
++      drapes(town, side, isThick);
++      continue;
++    }
++    for (let along = 1; along < side.long - 5; along += 5 + random() * 5) {
++      if (random() < amount) {
++        ivyOn(town, side, along, along + 4 + random() * 6, FAR_BANK + 0.4, 3 + random() * 4, "hanging", 1.45);
+       }
+     }
+   }
+ }
+ 
++// The dark growth on the wall across the canal: a fringe all along, drapes of uneven
++// length, streaks where the water runs down; or, when `isThick`, a curtain.
++function drapes(town, side, isThick) {
++  const { yard, random } = town;
++  const place = onSide(side);
++  const streak = look(paint.PLASTER, "#56607c", 3);
++  ivyOn(town, side, 0, side.long, FAR_BANK + 0.45, 1.3, "hanging", 1.5, 0.42);
++  let along = 0.6;
++  while (along < side.long - 2) {
++    let wide = 1.4 + random() * 2.6;
++    let long = 2 + random() * random() * 5.4;
++    let gap = 1 + random() * 3.4;
++    if (isThick) {
++      wide = 3 + random() * 3;
++      long = 3.6 + random() * 2.6;
++      gap = random() * 1.3;
++    }
++    const to = Math.min(side.long - 0.2, along + wide);
++    ivyOn(town, side, along, to, FAR_BANK + 0.3, long, "hanging", 1.5, 0.42);
++    if (!isThick) {
++      // It narrows down to a point near the water.
++      const middle = (along + to) / 2;
++      const low = Math.max(0.4, FAR_BANK - long - 1 - random() * 3);
++      yard.face([place(middle - 0.24, low, 0.03), place(middle + 0.2, low + 0.2, 0.03), place(to - 0.2, FAR_BANK, 0.03), place(along + 0.2, FAR_BANK, 0.03)], streak);
++    }
++    along = to + gap;
++  }
++}
++
+ // A round drain with bars, low on a wall.
+ function drain(town, side, along) {
+   const { yard } = town;
+@@ -399,20 +438,20 @@ function closedArch(town, side, middle) {
    ivyOn(town, side, middle + 1, middle + 7, FAR_BANK + 0.2, 7);
  }
  
@@ -39,7 +133,7 @@ index a3a2e72..806cea1 100644
        yard.face([[first[0], low, first[1]], [second[0], low, second[1]], middle], cloth);
        yard.face([[first[0], low, first[1]], middle, [x, top, z]], cloth);
        yard.face([middle, [second[0], low, second[1]], [x, top, z]], cloth);
-@@ -458,8 +458,8 @@ function smoothed(path, isRound) {
+@@ -458,8 +497,8 @@ function smoothed(path, isRound) {
    return line;
  }
  
@@ -50,7 +144,7 @@ index a3a2e72..806cea1 100644
  function buildShore(town) {
    const { yard, random } = town;
    const garden = planPath([[656, 166], [715, 180], [752, 178], [782, 163], [815, 128], [850, 100], [885, 86], [925, 82], [990, 90], [1060, 104]]);
-@@ -469,21 +469,30 @@ function buildShore(town) {
+@@ -469,21 +508,30 @@ function buildShore(town) {
    }
    const line = smoothed(SHORE, isRound);
    town.shore = line;
@@ -89,7 +183,7 @@ index a3a2e72..806cea1 100644
      if (isLow) {
        top = QUAY + 0.05;
      }
-@@ -492,11 +501,10 @@ function buildShore(town) {
+@@ -492,11 +540,10 @@ function buildShore(town) {
        yard.bar(place(-0.05, top, -0.3), place(side.long + 0.05, top, -0.3), 0.9, 0.34, CAP, 0.07);
        yard.bar(place(-0.05, top - 0.9, 0.06), place(side.long + 0.05, top - 0.9, 0.06), 0.3, 0.22, LOOKS.darkWood, 0.04);
      } else {
@@ -103,7 +197,7 @@ index a3a2e72..806cea1 100644
      }
      past += side.long;
      if (past > 9 || (!isCurved && side.long > 7)) {
-@@ -504,7 +512,7 @@ function buildShore(town) {
+@@ -504,7 +551,7 @@ function buildShore(town) {
        if (!isLow) {
          // An iron post held by a pointed foot, as along the garden.
          yard.bar(place(0, top - 2.6, 0.24), place(0, top + 0.5, 0.24), 0.2, 0.18, LOOKS.metal, 0.04);
@@ -112,7 +206,7 @@ index a3a2e72..806cea1 100644
          yard.face([place(-0.5, top - 2.4, 0.2), place(0, top - 3, 0.16), place(0, top - 1.7, 0.34)], LOOKS.darkMetal);
          yard.face([place(0, top - 3, 0.16), place(0.5, top - 2.4, 0.2), place(0, top - 1.7, 0.34)], LOOKS.darkMetal);
        }
-@@ -538,58 +546,36 @@ export function stairs(town, from, to, wide, side = LOOKS.stone) {
+@@ -538,58 +585,36 @@ export function stairs(town, from, to, wide, side = LOOKS.stone) {
    }
  }
  
@@ -1363,7 +1457,7 @@ index 0000000..e068e14
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/midtown-around-houses.js b/main-site/js/explore/ponds/midtown-around-houses.js
-index 63b80a1..8909599 100644
+index 63b80a1..602c8d8 100644
 --- a/main-site/js/explore/ponds/midtown-around-houses.js
 +++ b/main-site/js/explore/ponds/midtown-around-houses.js
 @@ -1,15 +1,14 @@
@@ -1423,15 +1517,15 @@ index 63b80a1..8909599 100644
 +  green: look(paint.PLASTER, "#587d6e", 6),
 +  seaGreen: look(paint.PLASTER, "#7da394", 6),
 +  darkGreen: look(paint.PLASTER, "#46565a", 6),
-+  navy: look(paint.PLASTER, "#424f92", 6),
++  navy: look(paint.PLASTER, "#4a58a4", 6),
 +  yellow: look(paint.PLASTER, "#f2eab2", 6),
 +  // Concrete and stone.
    concrete: look(paint.CONCRETE, "#e9e6e6", 6),
 -  darkConcrete: look(paint.CONCRETE, "#a6a4ac", 6),
 +  paleConcrete: look(paint.CONCRETE, "#e6ddcc", 6),
 +  tan: look(paint.CONCRETE, "#d3bfa4", 6),
-+  violetConcrete: look(paint.CONCRETE, "#a7a0b2", 6),
-+  blueConcrete: look(paint.CONCRETE, "#7480a6", 6),
++  violetConcrete: look(paint.CONCRETE, "#a89fa8", 6),
++  blueConcrete: look(paint.CONCRETE, "#858ba2", 6),
 +  darkConcrete: look(paint.CONCRETE, "#96929e", 6),
    rubble: look(paint.RUBBLE, "#f4ece4", 6),
 -  tiles: look(paint.TILES, "#d2d2de", 3.2),
@@ -1523,7 +1617,7 @@ index 63b80a1..8909599 100644
        town.yard.box(place(middle, foot + row.foot - 0.34, 0.3), row.wide, 0.3, 0.32, Math.atan2(side.along[1], side.along[0]), LOOKS.copper, 0.03);
        const at = place(middle, foot + row.foot + 0.05, 0.32);
        town.ivy.push({ at, out: side.out, wide: row.wide * 1.1, high: 0.8, kind: "flowers" });
-@@ -119,6 +153,27 @@ function openingRow(town, side, foot, row) {
+@@ -119,8 +153,29 @@ function openingRow(town, side, foot, row) {
    }
  }
  
@@ -1549,8 +1643,20 @@ index 63b80a1..8909599 100644
 +}
 +
  // Ivy that falls from a ledge along a side, or climbs up from the street.
- export function ivyOn(town, side, from, to, top, long, kind = "hanging", size = 1) {
+-export function ivyOn(town, side, from, to, top, long, kind = "hanging", size = 1) {
++export function ivyOn(town, side, from, to, top, long, kind = "hanging", size = 1, light = 1) {
    const place = onSide(side);
+   const step = 1.15 * size;
+   for (let along = from; along <= to; along += step) {
+@@ -129,7 +184,7 @@ export function ivyOn(town, side, from, to, top, long, kind = "hanging", size =
+     if (kind === "climbing") {
+       at = place(along + (town.random() - 0.5) * 0.7, top + deep * 0.5, 0.14 + town.random() * 0.1);
+     }
+-    town.ivy.push({ at, out: side.out, wide: (1.5 + town.random() * 1.1) * size, high: deep, kind });
++    town.ivy.push({ at, out: side.out, wide: (1.5 + town.random() * 1.1) * size, high: deep, kind, light });
+   }
+ }
+ 
 @@ -350,32 +405,65 @@ function wallPipes(town, side, bottom, top) {
    }
  }
@@ -2064,7 +2170,7 @@ index 63b80a1..8909599 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/midtown-around-look.js b/main-site/js/explore/ponds/midtown-around-look.js
-index d19e3ea..0046773 100644
+index d19e3ea..9bf0892 100644
 --- a/main-site/js/explore/ponds/midtown-around-look.js
 +++ b/main-site/js/explore/ponds/midtown-around-look.js
 @@ -1,7 +1,6 @@
@@ -2148,7 +2254,7 @@ index d19e3ea..0046773 100644
 -  "reflectedLight.directDiffuse *= sunShare * vec3(1.82, 1.6, 1.32);",
 -  "reflectedLight.indirectDiffuse *= vec3(1.48, 1.52, 1.66) * (0.66 + 0.34 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
 +  "reflectedLight.directDiffuse *= sunShare * vec3(1.95, 1.7, 1.36);",
-+  "reflectedLight.indirectDiffuse *= vec3(1.12, 1.08, 1.34) * (0.6 + 0.4 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
++  "reflectedLight.indirectDiffuse *= vec3(1.72, 1.36, 1.24) * (0.6 + 0.4 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
  ].join("\n");
  
  // The one material of all that was built. Each corner picks its layer of the stack of
@@ -2165,7 +2271,7 @@ index d19e3ea..0046773 100644
        .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = 0.0;");
 diff --git a/main-site/js/explore/ponds/midtown-around-paint-more.js b/main-site/js/explore/ponds/midtown-around-paint-more.js
 new file mode 100644
-index 0000000..2f9a73b
+index 0000000..8acc6b1
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-paint-more.js
 @@ -0,0 +1,492 @@
@@ -2262,10 +2368,10 @@ index 0000000..2f9a73b
 +    const first = Math.abs(noiseAt(tile, across * 2 + 31, down * 2 + 9) - 0.5);
 +    const second = Math.abs(noiseAt(tile, across * 4 + 70, down * 3 + 90) - 0.5);
 +    const where = smoothStep(0.44, 0.6, noiseAt(tile, across + 130, down + 71));
-+    const off = smoothStep(0.665, 0.69, noiseAt(tile, across * 2 + 200, down * 2 + 44) * 0.8 + fine * 0.2);
++    const off = smoothStep(0.74, 0.76, noiseAt(tile, across * 2 + 200, down * 2 + 44) * 0.8 + fine * 0.2);
 +    let light = 0.8 + 0.18 * broad + 0.12 * (fine - 0.5) - 0.1 * smoothStep(0.5, 0.85, run);
 +    light *= 1 - 0.55 * where * Math.max(smoothStep(0.012, 0.003, first), 0.7 * smoothStep(0.012, 0.002, second));
-+    return lit(mixed([246, 243, 240], [170, 152, 140], off), light * (1 - 0.12 * off));
++    return lit(mixed([246, 243, 240], [204, 186, 172], off), light * (1 - 0.12 * off));
 +  });
 +}
 +
@@ -2662,7 +2768,7 @@ index 0000000..2f9a73b
 +// What paintSheets has to paint after its own layers, in their order.
 +export const MORE_PAINTERS = [paintStarTiles, paintSmallTiles, paintShopDoors, paintTallWindows, paintYardBoards, paintPlazaBoards, paintGoldDisc, paintRoundLights, paintCracked];
 diff --git a/main-site/js/explore/ponds/midtown-around-paint.js b/main-site/js/explore/ponds/midtown-around-paint.js
-index fae78a5..e4a3c33 100644
+index fae78a5..4635b25 100644
 --- a/main-site/js/explore/ponds/midtown-around-paint.js
 +++ b/main-site/js/explore/ponds/midtown-around-paint.js
 @@ -30,7 +30,8 @@ export const LOUVRES = 17;
@@ -2751,7 +2857,7 @@ index fae78a5..e4a3c33 100644
 +    const crack = Math.abs(noiseAt(tile, across * 3 + 77, down * 3 + 19) - 0.5);
 +    const cracked = smoothStep(0.42, 0.6, noiseAt(tile, across + 9, down + 101)) * smoothStep(0.02, 0.004, crack);
 +    const tar = lit([146, 136, 144], (0.66 + 0.4 * fine + 0.34 * (broad - 0.5)) * (1 - 0.5 * cracked));
-+    const worn = smoothStep(0.62, 0.68, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
++    const worn = smoothStep(0.72, 0.77, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
      return mixed(tar, stone, worn);
    });
  }
@@ -2838,7 +2944,7 @@ index fae78a5..e4a3c33 100644
    const texture = new THREE.CanvasTexture(canvas);
 diff --git a/main-site/js/explore/ponds/midtown-around-places.js b/main-site/js/explore/ponds/midtown-around-places.js
 new file mode 100644
-index 0000000..1fe677d
+index 0000000..032d1e8
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-places.js
 @@ -0,0 +1,906 @@
@@ -3615,7 +3721,7 @@ index 0000000..1fe677d
 +    yard.pipe(path, 0.035, 4, LOOKS.metal);
 +  }
 +  // Red and yellow leaves on the ground.
-+  for (let leaf = 0; leaf < 30 + town.level * 60; leaf += 1) {
++  for (let leaf = 0; leaf < 20 + town.level * 50; leaf += 1) {
 +    const angle = random() * 6.3;
 +    const away = Math.sqrt(random()) * 9;
 +    let height = GARDEN_LAWN + 0.05;
@@ -3626,7 +3732,7 @@ index 0000000..1fe677d
 +    if (away < 1.3 || !isInside(planPath([[1676, 756], [1748, 768], [1765, 690], [1810, 640], [1880, 800], [1812, 916], [1746, 856], [1660, 806]]), at[0], at[1])) {
 +      continue;
 +    }
-+    const size = 0.1 + random() * 0.08;
++    const size = 0.045 + random() * 0.05;
 +    yard.face([[at[0] - size, height + 0.02, at[1]], [at[0], height + 0.02, at[1] + size * 0.7], [at[0] + size, height + 0.04, at[1]], [at[0], height + 0.02, at[1] - size * 0.7]], look(paint.PLASTER, ["#c8402c", "#e0a030", "#a85a2c"][leaf % 3], 1));
 +  }
 +  // A wall with a thin rail of steel along the canal, and stepped benches before it.
@@ -3720,7 +3826,7 @@ index 0000000..1fe677d
 +    if (!isInside(MARINA_QUAY, at[0], at[1])) {
 +      continue;
 +    }
-+    const size = 0.1 + random() * 0.08;
++    const size = 0.045 + random() * 0.05;
 +    yard.face([[at[0] - size, BOAT_SHOP + 0.03, at[1]], [at[0], BOAT_SHOP + 0.03, at[1] + size * 0.7], [at[0] + size, BOAT_SHOP + 0.05, at[1]], [at[0], BOAT_SHOP + 0.03, at[1] - size * 0.7]], look(paint.PLASTER, ["#b8382c", "#a85a2c"][leaf % 2], 1));
 +  }
 +  bench(town, 1330, 92, BOAT_SHOP, -0.35 + Math.PI / 2, 2);
@@ -3949,7 +4055,7 @@ index 735965b..6cd2bf6 100644
    if (isCanal(pointX, pointZ)) {
      return null;
 diff --git a/main-site/js/explore/ponds/midtown-around-plants.js b/main-site/js/explore/ponds/midtown-around-plants.js
-index 74f32a5..f8a5c25 100644
+index 74f32a5..fa7d2ae 100644
 --- a/main-site/js/explore/ponds/midtown-around-plants.js
 +++ b/main-site/js/explore/ponds/midtown-around-plants.js
 @@ -1,18 +1,19 @@
@@ -4045,7 +4151,7 @@ index 74f32a5..f8a5c25 100644
          const out = [at[0] - middleOfCrown[0], Math.abs(at[1] - middleOfCrown[1]) + 0.6 * kind.size, at[2] - middleOfCrown[2]];
          const colour = kind.colours[Math.floor(random() * 3)];
          // Dark underneath and inside, bright on the tops.
-@@ -160,9 +172,9 @@ export async function growAll(town, cards, breathe) {
+@@ -160,13 +172,16 @@ export async function growAll(town, cards, breathe) {
      growTree(yard, cards, tree, level);
    }
    await breathe();
@@ -4057,7 +4163,15 @@ index 74f32a5..f8a5c25 100644
        return;
      }
      const colour = greens[Math.floor(random() * 4)];
-@@ -224,11 +236,13 @@ export async function growAll(town, cards, breathe) {
+-    const light = 0.75 + random() * 0.5;
++    let light = 0.75 + random() * 0.5;
++    if (plant.light !== undefined) {
++      light *= plant.light;
++    }
+     let wide = plant.wide;
+     if (level === 0) {
+       wide *= 1.55;
+@@ -224,11 +239,13 @@ export async function growAll(town, cards, breathe) {
  
    // Dry grass on the lawns, thicker along their edges.
    const amount = [320, 1400, 3600][level];
@@ -4073,7 +4187,7 @@ index 74f32a5..f8a5c25 100644
      }
      const wide = [Infinity, -Infinity, Infinity, -Infinity];
      for (const corner of lawn) {
-@@ -244,7 +258,8 @@ export async function growAll(town, cards, breathe) {
+@@ -244,7 +261,8 @@ export async function growAll(town, cards, breathe) {
        const patch = Math.sin(x * 0.9 + z * 0.35) + Math.sin(z * 1.3 - x * 0.4);
        // The stones of the path stay free.
        const isOnStone = STEPPING_PATH.some((stone) => { return Math.hypot(stone[0] - x, stone[1] - z) < 0.72; });
@@ -5313,7 +5427,7 @@ index 95d8975..f4acea9 100644
    }
 diff --git a/main-site/js/explore/ponds/midtown-around-walls.js b/main-site/js/explore/ponds/midtown-around-walls.js
 new file mode 100644
-index 0000000..95327e2
+index 0000000..513c07f
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-walls.js
 @@ -0,0 +1,570 @@
@@ -5330,7 +5444,7 @@ index 0000000..95327e2
 +import { planPlace } from "./midtown-around-plan.js";
 +import { hangingPath, sidesOf } from "./midtown-around-shapes.js";
 +
-+const HOLE = look(paint.CONCRETE, "#3a3438", 3);
++const HOLE = look(paint.CONCRETE, "#5a5054", 3);
 +const WIRE = look(paint.PLASTER, "#1c1a20", 4);
 +
 +/* ------------------------------------------------------------------ */
@@ -5680,7 +5794,7 @@ index 0000000..95327e2
 +  for (let hole = 0; hole < count * town.level * 0.5; hole += 1) {
 +    const along = middle + (random() - 0.5) * reach * 2;
 +    const high = height + (random() - 0.5) * reach * 1.1;
-+    const size = 0.05 + 0.13 * random() * random();
++    const size = 0.03 + 0.09 * random() * random();
 +    if (along < size * 2 || along > side.long - size * 2) {
 +      continue;
 +    }
@@ -6018,3 +6132,289 @@ index f787a37..30874fc 100644
        time.value = seconds;
        sway.swayTime.value = seconds;
        if (isStill) {
+diff --git a/main-site/js/fishing/ponds/midtown-canal.js b/main-site/js/fishing/ponds/midtown-canal.js
+index 5c9c094..37b6782 100644
+--- a/main-site/js/fishing/ponds/midtown-canal.js
++++ b/main-site/js/fishing/ponds/midtown-canal.js
+@@ -15,6 +15,8 @@ const WALL_FOOT = 750;
+ 
+ const SUNLIT_LEAVES = ["#20241a", "#343a1e", "#4f5628", "#747634", "#a09c4c"];
+ const SHADED_LEAVES = ["#141a2c", "#1e2838", "#2a3640", "#38462f", "#4e5a3a"];
++// Growth on the wall across the canal, dark and blue with distance.
++const FAR_LEAVES = ["#1a2230", "#222c38", "#2c3a40", "#38484a", "#4a5a50"];
+ 
+ // Ivy hanging over an edge: strands from along `line` ([across, down] places) that
+ // hang up to `long` down, thickest in the middle of `clumps` ([across, half as wide]).
+@@ -409,15 +411,15 @@ function onWall(across, share) {
+   return top + (longWallFootAt(across) - top) * share;
+ }
+ 
+-// The long canal wall on the right, in blue shade: a pale cap, posts, brown and green
+-// streaks, some ivy, and a tide mark along its foot.
++// The long canal wall on the right, blue-white: a pale cap with a dark fringe of ivy that
++// hangs down in uneven drapes, thin pale posts, dark streaks, a tide mark at its foot.
+ export function paintLongWall(random, grime, scale) {
+   const picture = openPicture(1462, 300, LONG_WALL_END, 1240, scale);
+   const { pen } = picture;
+   const shade = pen.createLinearGradient(1462, 0, 2600, 0);
+-  shade.addColorStop(0, "#7c90c2");
+-  shade.addColorStop(0.3, "#8a9cc8");
+-  shade.addColorStop(1, "#7f92bf");
++  shade.addColorStop(0, "#8ea4c4");
++  shade.addColorStop(0.3, "#9fb3cd");
++  shade.addColorStop(1, "#94a8c6");
+   fillShape(pen, [[1462, onWall(1462, 0)], [LONG_WALL_END, onWall(LONG_WALL_END, 0)], [LONG_WALL_END, onWall(LONG_WALL_END, 1.06)], [1462, onWall(1462, 1.06)]], shade);
+   // Streaks run down from under the cap: thick patches of brown and green, and thin
+   // ones all along. They grow with the wall as it comes nearer.
+@@ -429,7 +431,7 @@ export function paintLongWall(random, grime, scale) {
+     let colour = "70, 78, 116";
+     let strength = 0.24;
+     if (patch > 0.1) {
+-      colour = ["104, 70, 50", "84, 88, 50", "62, 58, 68"][run % 3];
++      colour = ["72, 66, 72", "58, 68, 62", "54, 60, 82"][run % 3];
+       strength = 0.62;
+     }
+     const half = size * (0.8 + random() * 2.4);
+@@ -458,18 +460,24 @@ export function paintLongWall(random, grime, scale) {
+   // Posts, evenly spaced along it, so further apart the nearer they are.
+   for (let depth = 33.2; depth > 3.4; depth -= 5.4) {
+     const across = WALL_END + 1900 / (depth * WALL_FOOT_SLOPE);
+-    const half = 230 / depth;
+-    fillShape(pen, [[across - half, onWall(across - half, 0)], [across + half, onWall(across + half, 0)], [across + half * 1.4, onWall(across + half * 1.4, 1.06)], [across - half * 1.4, onWall(across - half * 1.4, 1.06)]], "#8f93b8");
+-    fillShape(pen, [[across + half * 0.4, onWall(across + half * 0.4, 0)], [across + half, onWall(across + half, 0)], [across + half * 1.4, onWall(across + half * 1.4, 1.06)], [across + half * 0.6, onWall(across + half * 0.6, 1.06)]], "#5c6da4");
++    const half = 130 / depth;
++    fillShape(pen, [[across - half, onWall(across - half, 0)], [across + half, onWall(across + half, 0)], [across + half * 1.4, onWall(across + half * 1.4, 1.06)], [across - half * 1.4, onWall(across - half * 1.4, 1.06)]], "#c3cede");
++    fillShape(pen, [[across + half * 0.4, onWall(across + half * 0.4, 0)], [across + half, onWall(across + half, 0)], [across + half * 1.4, onWall(across + half * 1.4, 1.06)], [across + half * 0.6, onWall(across + half * 0.6, 1.06)]], "#8192b4");
+   }
+   // The cap, bright on top.
+   fillShape(pen, [[1462, onWall(1462, -0.02)], [LONG_WALL_END, onWall(LONG_WALL_END, -0.02)], [LONG_WALL_END, onWall(LONG_WALL_END, 0.1)], [1462, onWall(1462, 0.1)]], "#a8bce0");
+   fillShape(pen, [[1462, onWall(1462, -0.02)], [LONG_WALL_END, onWall(LONG_WALL_END, -0.02)], [LONG_WALL_END, onWall(LONG_WALL_END, 0.03)], [1462, onWall(1462, 0.03)]], "#dbe2f0");
+   fillShape(pen, [[1462, onWall(1462, 0.1)], [LONG_WALL_END, onWall(LONG_WALL_END, 0.1)], [LONG_WALL_END, onWall(LONG_WALL_END, 0.125)], [1462, onWall(1462, 0.125)]], "rgba(40, 50, 96, 0.7)");
+   const edge = [[1462, onWall(1462, 0.02)], [LONG_WALL_END, onWall(LONG_WALL_END, 0.02)]];
+-  paintIvy(pen, random, edge, { clumps: [[1512, 16], [1530, 20], [1546, 8]], long: 96, strands: 150, leaf: 3, colours: SHADED_LEAVES });
+-  paintIvy(pen, random, edge, { clumps: [[1850, 60], [1800, 40]], long: 130, strands: 230, leaf: 4.4, colours: SHADED_LEAVES });
+-  paintIvy(pen, random, edge, { clumps: [[2260, 90], [2360, 60]], long: 210, strands: 300, leaf: 6.5, colours: SHADED_LEAVES });
++  // The fringe on the cap, and the drapes.
++  for (let clump = 0; clump < 26; clump += 1) {
++    const across = 1480 + Math.pow(clump / 26, 1.8) * (LONG_WALL_END - 1500);
++    const size = (across - WALL_END) / 560;
++    paintIvy(pen, random, edge, { clumps: [[across, 34 * size], [across + 40 * size, 30 * size]], long: 16 * size, strands: 70, leaf: Math.min(9, 2 + 3 * size), colours: FAR_LEAVES });
++  }
++  paintIvy(pen, random, edge, { clumps: [[1512, 16], [1530, 20], [1546, 8]], long: 96, strands: 150, leaf: 3, colours: FAR_LEAVES });
++  paintIvy(pen, random, edge, { clumps: [[1850, 60], [1800, 40]], long: 130, strands: 230, leaf: 4.4, colours: FAR_LEAVES });
++  paintIvy(pen, random, edge, { clumps: [[2260, 90], [2360, 60]], long: 210, strands: 300, leaf: 6.5, colours: FAR_LEAVES });
+   paintIvy(pen, random, edge, { clumps: [[2960, 160], [3300, 160], [4300, 240]], long: 320, strands: 460, leaf: 9, colours: SHADED_LEAVES });
+   weatherPicture(picture, grime, 420, 0.7, 0.1);
+   return finishPicture(picture, 0, VEIL_COLOUR);
+@@ -609,30 +617,34 @@ function paintWindow(pen, left, top, wide, tall) {
+   pen.fillRect(left - 5, top + tall, wide + 10, 5);
+ }
+ 
+-// The narrow blue house with its dark tiled roof, ivy down both its edges and a cream
+-// ground floor.
++// The house at the dock with its dark tiled roof, ivy down both its edges, weathered
++// grey-violet floors, and bare pinkish plaster over a navy band at its foot.
+ export function paintBlueHouse(random, grime, scale) {
+   const picture = openPicture(-90, 316, 366, 800, scale);
+   const { pen } = picture;
+   // The upper floors.
+   let wall = pen.createLinearGradient(0, 392, 0, 616);
+-  wall.addColorStop(0, "#5a639a");
+-  wall.addColorStop(0.3, "#7580b4");
+-  wall.addColorStop(1, "#7f8cbe");
++  wall.addColorStop(0, "#625f78");
++  wall.addColorStop(0.3, "#83809a");
++  wall.addColorStop(1, "#9390a6");
+   fillShape(pen, [[-90, 392], [314, 396], [308, 616], [-90, 610]], wall);
+-  fillShape(pen, [[314, 396], [350, 420], [342, 624], [308, 616]], "#4c5688");
+-  paintRuns(pen, random, [[-90, 396], [312, 400]], { from: 20, to: 308, count: 120, long: 210, wide: 3.4, colour: "58, 66, 116", strength: 0.24 });
+-  paintRuns(pen, random, [[-90, 440], [312, 440]], { from: 20, to: 308, count: 90, long: 170, wide: 3, colour: "178, 188, 220", strength: 0.2 });
++  fillShape(pen, [[314, 396], [350, 420], [342, 624], [308, 616]], "#5a566e");
++  paintRuns(pen, random, [[-90, 396], [312, 400]], { from: 20, to: 308, count: 120, long: 210, wide: 3.4, colour: "62, 58, 84", strength: 0.24 });
++  paintRuns(pen, random, [[-90, 440], [312, 440]], { from: 20, to: 308, count: 90, long: 170, wide: 3, colour: "190, 186, 206", strength: 0.2 });
+   const eave = pen.createLinearGradient(0, 392, 0, 470);
+   eave.addColorStop(0, "rgba(24, 22, 48, 0.75)");
+   eave.addColorStop(1, "rgba(24, 22, 48, 0)");
+   fillShape(pen, [[-90, 392], [350, 396], [350, 470], [-90, 470]], eave);
+   // The ground floor.
+   wall = pen.createLinearGradient(-90, 0, 310, 0);
+-  wall.addColorStop(0, "#c6b8b2");
+-  wall.addColorStop(1, "#dacdc2");
++  wall.addColorStop(0, "#a08a80");
++  wall.addColorStop(1, "#bea89a");
+   fillShape(pen, [[-90, 612], [306, 618], [296, 772], [-90, 772]], wall);
+-  fillShape(pen, [[306, 618], [345, 626], [338, 780], [296, 772]], "#cdbcae");
++  fillShape(pen, [[306, 618], [345, 626], [338, 780], [296, 772]], "#a88f82");
++  // The navy band at its foot, its paint worn off at the edge.
++  fillShape(pen, [[-90, 716], [299, 722], [296, 772], [-90, 772]], "#36406f");
++  fillShape(pen, [[299, 722], [341, 728], [338, 780], [296, 772]], "#2c355f");
++  paintRuns(pen, random, [[-90, 716], [299, 722]], { from: -80, to: 294, count: 70, long: 26, wide: 5, colour: "176, 156, 146", strength: 0.4 });
+   paintRuns(pen, random, [[-90, 616], [306, 622]], { from: -60, to: 300, count: 80, long: 120, wide: 3, colour: "128, 108, 104", strength: 0.2 });
+   fillShape(pen, [[-90, 606], [310, 612], [348, 622], [348, 628], [310, 620], [-90, 614]], "#6d5a58");
+   drawLine(pen, [[304, 620], [296, 772]], 5, "#4c3c3e");
+@@ -701,8 +713,8 @@ export function paintGreatHouse(random, grime, scale) {
+   fillShape(pen, [[-1750, -160], [-180, 40], [-180, 540], [-1750, 540]], wall);
+   paintRuns(pen, random, [[-1750, 0], [-180, 90]], { from: -1740, to: -190, count: 170, long: 330, wide: 9, colour: "92, 96, 140", strength: 0.2 });
+   const blue = pen.createLinearGradient(-1000, 0, -180, 0);
+-  blue.addColorStop(0, "#36517e");
+-  blue.addColorStop(1, "#46689a");
++  blue.addColorStop(0, "#2e3868");
++  blue.addColorStop(1, "#44518a");
+   fillShape(pen, [[-1750, 520], [-180, 536], [-180, 800], [-1750, 860]], blue);
+   paintWear(pen, random, [-1740, 540, -190, 790], 190, 60, "rgba(24, 40, 78, 0.16)");
+   paintWear(pen, random, [-1740, 540, -190, 790], 60, 26, "rgba(150, 178, 206, 0.14)");
+@@ -784,7 +796,7 @@ function gardenTopAt(across) {
+ }
+ 
+ // The garden you fish beside, going on to the left: rough grass with square stepping
+-// stones, a great pot of purple flowers and a small bent tree, behind a low white wall.
++// stones, a great pot with a small round tree and the bent tree, behind a low wall.
+ export function paintGarden(random, grime, tile, scale) {
+   const picture = openPicture(-1750, 560, 440, 1040, scale);
+   const { pen } = picture;
+@@ -843,35 +855,37 @@ export function paintGarden(random, grime, tile, scale) {
+     pen.fillStyle = "#8a78c4";
+     pen.fillRect(-300 + random() * 80, 736 + random() * 32, 4, 3);
+   }
+-  // The bent tree in its stone box, in front of the blue house.
+-  fillShape(pen, [[-52, 742], [40, 744], [40, 768], [-52, 768]], "#b9b2b0");
+-  fillShape(pen, [[-56, 736], [44, 738], [44, 745], [-56, 743]], "#d2ccc8");
+-  drawLine(pen, [[-2, 742], [4, 716], [-12, 694], [6, 672], [26, 654]], 11, "#54403a");
+-  drawLine(pen, [[-6, 700], [-34, 676], [-52, 660]], 6, "#54403a");
++  // The bent tree in its dark stone box, in front of the dock's house: a wide flat crown
++  // of bright yellow-green.
++  fillShape(pen, [[-52, 742], [40, 744], [40, 768], [-52, 768]], "#5a4e4a");
++  fillShape(pen, [[-56, 736], [44, 738], [44, 745], [-56, 743]], "#87786f");
++  drawLine(pen, [[-2, 742], [4, 716], [-12, 694], [6, 672], [26, 654]], 11, "#3a2c2a");
++  drawLine(pen, [[-6, 700], [-34, 676], [-52, 660]], 6, "#3a2c2a");
+   for (const heap of [[30, 652, 40, 10], [-52, 662, 34, 9], [78, 668, 26, 8], [-20, 632, 40, 11], [48, 628, 32, 9], [8, 608, 34, 10], [28, 590, 20, 8], [-70, 640, 20, 7], [92, 648, 18, 6], [-8, 670, 26, 7]]) {
+-    paintLeaves(pen, random, heap, Math.round(heap[2] * 9), 3.4, ["#161c16", "#222c1c", "#334024", "#4a562c", "#6c743a"]);
++    paintLeaves(pen, random, heap, Math.round(heap[2] * 9), 3.4, ["#2c3418", "#465020", "#66702a", "#8c9036", "#b4b04c"]);
+   }
+-  // The pot of purple flowers.
++  // The great pot of dark bronze with a small round tree in it.
+   const shade = pen.createLinearGradient(-210, 0, -110, 0);
+-  shade.addColorStop(0, "#5c525c");
+-  shade.addColorStop(0.6, "#8f8086");
+-  shade.addColorStop(1, "#c0afac");
++  shade.addColorStop(0, "#362e2e");
++  shade.addColorStop(0.6, "#5e4f48");
++  shade.addColorStop(1, "#8a7466");
+   fillShape(pen, [[-208, 852], [-112, 852], [-104, 862], [-216, 862]], "#4a4148");
+   fillShape(pen, [[-210, 762], [-110, 762], [-116, 816], [-134, 850], [-186, 850], [-204, 816]], shade);
+-  fillShape(pen, [[-215, 756], [-105, 756], [-106, 768], [-214, 768]], "#a99a9c");
++  fillShape(pen, [[-215, 756], [-105, 756], [-106, 768], [-214, 768]], "#7c6a60");
+   for (let mark = 0; mark < 9; mark += 1) {
+     drawLine(pen, [[-206 + mark * 11, 776], [-200 + mark * 11, 770], [-196 + mark * 11, 776]], 1.4, "rgba(56, 44, 54, 0.7)");
+   }
+-  paintLeaves(pen, random, [-160, 732, 58, 34], 560, 6, ["#12161e", "#1a2222", "#263226", "#38462c", "#505e38"]);
+-  for (let flower = 0; flower < 110; flower += 1) {
++  drawLine(pen, [[-160, 760], [-158, 728], [-164, 700]], 7, "#46362e");
++  paintLeaves(pen, random, [-160, 690, 62, 36], 640, 6, ["#1c2412", "#303a18", "#4c5622", "#6c7430", "#949444"]);
++  for (let flower = 0; flower < 40; flower += 1) {
+     const turn = random() * 6.3;
+     const out = Math.sqrt(random());
+     pen.fillStyle = ["#7f69bc", "#9a86d4", "#b9a8e6"][flower % 3];
+     pen.beginPath();
+-    pen.arc(-160 + Math.cos(turn) * out * 54, 730 + Math.sin(turn) * out * 30, 2.4 + random() * 1.6, 0, 6.3);
++    pen.arc(-160 + Math.cos(turn) * out * 50, 752 + Math.sin(turn) * out * 6, 2.4 + random() * 1.6, 0, 6.3);
+     pen.fill();
+   }
+-  // The low white wall: a worn cap, and its bricks down to the water.
++  // The low wall: thin, with a worn pale cap, and its bricks down to the water.
+   const cap = [];
+   const under = [];
+   const foot = [];
+@@ -881,7 +895,7 @@ export function paintGarden(random, grime, tile, scale) {
+     under.unshift([across, gardenTopAt(across) + near * 0.05]);
+     foot.unshift([across, gardenFootAt(across) + near * 0.05]);
+   }
+-  fillShape(pen, [...cap, ...foot], "#aeb2c4");
++  fillShape(pen, [...cap, ...foot], "#8d93a8");
+   for (let row = 1; row < 4; row += 1) {
+     const line = [];
+     for (let across = -1750; across <= 424; across += 24) {
+diff --git a/main-site/js/fishing/ponds/midtown-city.js b/main-site/js/fishing/ponds/midtown-city.js
+index f6e274c..31f8e97 100644
+--- a/main-site/js/fishing/ponds/midtown-city.js
++++ b/main-site/js/fishing/ponds/midtown-city.js
+@@ -15,7 +15,7 @@ import { smoothStep } from "../scene-terrain.js";
+ export const SHOT = { middle: 770, seaLine: 692, pointShare: 0.001 };
+ 
+ // The colour of the blue haze, under the edges of every picture.
+-export const VEIL_COLOUR = "150, 166, 200";
++export const VEIL_COLOUR = "152, 174, 200";
+ 
+ // The buildings are a little lower than the real ones, so their roofs are in the
+ // picture: heights over this line shrink to this share.
+@@ -205,24 +205,24 @@ function cloudAt(tile, across, down) {
+   return thick * 0.7 + (billow - 0.55) * 2.1;
+ }
+ 
+-// A lilac and blue evening sky with a little pink high up, white billows to the right
+-// of the towers and a long dark bank of cloud low over the city. `step` is how many
++// A pale grey-blue sky with a few faint streaks of pink high up, white billows to the
++// right of the towers and a long dark bank of cloud low over the city. `step` is how many
+ // of the drawing's points each painted one covers.
+ export function paintSky(tile, step) {
+   const picture = openPicture(-1500, -240, 3400, 720, 0.5);
+-  const high = [112, 118, 154];
+-  const middle = [142, 170, 202];
+-  const low = [146, 166, 182];
++  const high = [142, 164, 194];
++  const middle = [164, 190, 212];
++  const low = [178, 200, 214];
+   const pink = [176, 138, 160];
+-  const violet = [126, 122, 150];
++  const violet = [136, 148, 178];
+   const soft = paintSoftly(picture, step, (across, drawn) => {
+     const down = (drawn - SKY_TOP) / SKY_SQUEEZE;
+     let colour = blend(high, middle, smoothStep(-60, 300, down));
+     colour = blend(colour, low, smoothStep(360, 560, down));
+-    // Lilac on the left, clearest blue to the right of the towers.
+-    colour = blend(colour, violet, 0.7 * smoothStep(800, 300, across) * smoothStep(600, 260, down));
++    // Duller on the left, clearest blue to the right of the towers.
++    colour = blend(colour, violet, 0.6 * smoothStep(800, 300, across) * smoothStep(600, 260, down));
+     const streak = noiseAt(tile, across * 0.12 + down * 0.1, down * 0.42 + 40) * 0.62 + noiseAt(tile, across * 0.4, down * 1.2 + 80) * 0.38;
+-    colour = blend(colour, pink, 0.85 * smoothStep(0.42, 0.66, streak) * smoothStep(210, 20, down) * smoothStep(1500, 900, across));
++    colour = blend(colour, pink, 0.36 * smoothStep(0.42, 0.66, streak) * smoothStep(210, 20, down) * smoothStep(1500, 900, across));
+     colour = blend(colour, [198, 206, 218], 0.34 * smoothStep(0.5, 0.78, streak) * smoothStep(80, 220, down));
+     // The dark bank low on the right, with a pale yellow gleam under it.
+     const ragged = (noiseAt(tile, across * 0.12, 12) - 0.5) * 60 + (noiseAt(tile, across * 0.5, 70) - 0.5) * 24;
+@@ -233,7 +233,7 @@ export function paintSky(tile, step) {
+     if (thick > 0.05) {
+       // Lit from the right and above.
+       const light = Math.min(1, Math.max(0, 0.42 + (thick - cloudAt(tile, across + 20, down - 26)) * 1.1));
+-      colour = blend(colour, blend([122, 134, 160], [206, 215, 214], light), 0.86 * smoothStep(0.05, 0.55, thick));
++      colour = blend(colour, blend([122, 134, 160], [222, 230, 234], light), 0.86 * smoothStep(0.05, 0.55, thick));
+     }
+     return [colour[0], colour[1], colour[2], 255];
+   });
+diff --git a/main-site/js/fishing/ponds/midtown.js b/main-site/js/fishing/ponds/midtown.js
+index 2063d0e..fcf2ba7 100644
+--- a/main-site/js/fishing/ponds/midtown.js
++++ b/main-site/js/fishing/ponds/midtown.js
+@@ -2,8 +2,8 @@
+ //
+ // You stand in a small garden at the edge of a canal. A pale wall with two red banners
+ // stands straight in the dark water, with a low bridge on both sides of it and one huge
+-// tower block above; the city goes off into blue haze behind. A blue house, a painted
+-// board and the garden's own low white wall are on the left, and the canal's long wall
++// tower block above; the city goes off into blue haze behind. The dock's house, a painted
++// board and the garden's own low wall are on the left, and the canal's long wall
+ // comes toward you on the right.
+ //
+ // The garden underfoot is solid. Everything over the water is painted
+@@ -52,10 +52,10 @@ const SKY_REACH = 500;
+ // How much of the view the canal mirrors, and how that looks: dark and glassy, with
+ // warm glints on the ripples close to.
+ const MIRROR_AREA = { left: -700, right: 2620, tall: 430 };
+-const MIRROR_LOOK = { middleDepth: BRIDGE_DEPTH, tint: [0.74, 0.74, 0.8], lift: [0.002, 0.003, 0.008], glint: [0.12, 0.075, 0.07], cover: [0.98, 0.5, 0.07, 0.34] };
++const MIRROR_LOOK = { middleDepth: BRIDGE_DEPTH, tint: [0.62, 0.65, 0.74], lift: [0.002, 0.003, 0.008], glint: [0.12, 0.075, 0.07], cover: [0.98, 0.5, 0.07, 0.34] };
+ 
+ // The colour of the haze that rain brings.
+-const HAZE_COLOUR = "#7d8aa6";
++const HAZE_COLOUR = "#7f90a8";
+ 
+ /* ------------------------------------------------------------------ */
+ /* Across the canal                                                     */

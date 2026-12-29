@@ -3590,7 +3590,7 @@ index 0000000..80b112b
 +  shaper.box([-45.8, 5.4, 12], [3.4, 0.12, 8.7], { cells: { top: "plate", bottom: "braced" } });
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
-index b375abd..0b82849 100644
+index b375abd..cc92b20 100644
 --- a/main-site/js/explore/rooms/reestablish-power.js
 +++ b/main-site/js/explore/rooms/reestablish-power.js
 @@ -4,10 +4,13 @@
@@ -3617,7 +3617,7 @@ index b375abd..0b82849 100644
    [-84, -56.4, -12, 21, 1.75, -1, 60],
  ];
  const HOLE = [19.6, 24.6, 36, 41];
-@@ -88,8 +91,11 @@ const UNDER_HOUSES = -10;
+@@ -88,14 +91,21 @@ const UNDER_HOUSES = -10;
  
  // Higher than this, or outside the map, everything that shows is drawn.
  const ALL_ZONES_HEIGHT = 12;
@@ -3630,7 +3630,17 @@ index b375abd..0b82849 100644
  // The halls only open to the street: from higher than this, or from past the
  // ends of the houses, nobody sees into them, and from behind neither.
  const HALLS_HEIGHT = 40;
-@@ -106,10 +112,12 @@ const PLACE_BOXES = [
+ const OWN_HALL_HEIGHT = 20;
+ const HALLS_NEAR = -60;
+ const HALLS_FAR = 100;
++// Lower than this and on the town's side of the cliff, the cliff hides the
++// ravine: it's 29 metres high and more there.
++const RAVINE_HIDDEN_HEIGHT = 20;
++const RAVINE_CLIFF = -36;
+ // Which place of the game an eye is at: [left, right, near, far, low, high,
+ // place]. The first that fits counts.
+ const PLACE_BOXES = [
+@@ -106,10 +116,12 @@ const PLACE_BOXES = [
    [-104, -43.8, -46, 34, -9, 12, "RAVINE"],
  ];
  const LIGHT_SECONDS = 0.35;
@@ -3647,7 +3657,7 @@ index b375abd..0b82849 100644
  
  // Whether a place is in a box of [left, right, near, far].
  function isWithin([left, right, near, far], x, z) {
-@@ -118,16 +126,28 @@ function isWithin([left, right, near, far], x, z) {
+@@ -118,16 +130,28 @@ function isWithin([left, right, near, far], x, z) {
  
  // Whether a place is over one of the houses' roofs.
  function isOverRoof(x, z) {
@@ -3682,7 +3692,7 @@ index b375abd..0b82849 100644
    }
    for (const box of INDOORS) {
      if (nearY > box[5] && nearY < box[6] && isWithin(box, x, z)) {
-@@ -150,7 +170,7 @@ function heightAt(x, z, nearY) {
+@@ -150,7 +174,7 @@ function heightAt(x, z, nearY) {
      return lip;
    }
    if (isWithin(STREET, x, z)) {
@@ -3691,7 +3701,17 @@ index b375abd..0b82849 100644
      if (height < UNDER_HOUSES) {
        return null;
      }
-@@ -186,6 +206,18 @@ function highZones({ x, y, z }) {
+@@ -171,7 +195,8 @@ function placeAt({ x, y, z }) {
+ }
+ // What shows from high up or from outside.
+ function highZones({ x, y, z }) {
+-  const zones = [...HIGH_ZONES];
++  const isRavineHidden = y < RAVINE_HIDDEN_HEIGHT && x > RAVINE_CLIFF;
++  const zones = HIGH_ZONES.filter((zone) => { return zone !== "ravine" || !isRavineHidden; });
+   if (y > HALLS_HEIGHT || z < HALLS_NEAR || z > HALLS_FAR) {
+     return zones;
+   }
+@@ -186,6 +211,18 @@ function highZones({ x, y, z }) {
    return zones;
  }
  
@@ -3710,7 +3730,7 @@ index b375abd..0b82849 100644
  const SPOTS = { CRAWLSPACE, RIGHT_HALL, LEFT_HALL, TUNNEL, RAVINE: RAVINE_SPOT, STREET: STREET_SPOT };
  let light = 1;
  
-@@ -211,25 +243,33 @@ function follow(eye, view, tools, delta) {
+@@ -211,25 +248,33 @@ function follow(eye, view, tools, delta) {
      return;
    }
    const spot = SPOTS[placeAt(eye)];
@@ -3724,10 +3744,11 @@ index b375abd..0b82849 100644
        zones.push("outside");
      }
      tools.setZones(zones);
+-  } else if (eye.y > ALL_ZONES_HEIGHT || view.isOutside || Math.abs(eye.x) > BUILDINGS.rightSpire.back) {
 +  } else if (cabin !== null && !view.isOutside) {
 +    // None of their doors looks at the halls or at another cabin.
 +    tools.setZones(["outside", "far", cabin]);
-   } else if (eye.y > ALL_ZONES_HEIGHT || view.isOutside || Math.abs(eye.x) > BUILDINGS.rightSpire.back) {
++  } else if (eye.y > ALL_ZONES_HEIGHT || eye.z > HALLS_FAR || view.isOutside || Math.abs(eye.x) > BUILDINGS.rightSpire.back) {
      tools.setZones(highZones(eye));
    } else {
      // Between the houses: the street, both halls through their doors, and the
@@ -3747,7 +3768,7 @@ index b375abd..0b82849 100644
      wanted = 1.35;
    }
    openEye(tools, wanted, delta);
-@@ -274,7 +314,8 @@ export const room = {
+@@ -274,7 +319,8 @@ export const room = {
        update({ eye, view }) {
          const place = placeAt(eye);
          const isDeep = shaft.isInside && !shaft.isTownSeen(eye);

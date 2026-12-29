@@ -600,7 +600,7 @@ index a315e9b..7866e7d 100644
    addLedgeStones(loose, random, quality, land);
    await addRubble(loose, random, quality, land, breathe);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-look.js b/main-site/js/explore/ponds/valley-eternity-around-look.js
-index 8139452..852fa69 100644
+index 8139452..2d7027e 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-look.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-look.js
 @@ -10,7 +10,7 @@ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise
@@ -741,7 +741,7 @@ index 8139452..852fa69 100644
 +    // Long thin cracks across whole walls.
 +    if (isRock) {
 +      vec4 wall = grainAt(vPlace / 74.0 + 0.63, share);
-+      light -= (0.30 * wall.b - 0.10 * (wall.g - 0.5)) * smoothstep(0.85, 0.5, facing.y);
++      light -= (0.17 * wall.b - 0.10 * (wall.g - 0.5)) * smoothstep(0.85, 0.5, facing.y);
 +    }
 +    // The great flat wall behind you is broken into plates with stepped joints, and the
 +    // slate boulder has leaning ribs and fine pits. Each plate has its own tone.
@@ -783,15 +783,17 @@ index 8139452..852fa69 100644
      } else if (kind > 0.5) {
        light -= 0.03 + 0.12 * (0.55 - near.g);
      }
-@@ -276,6 +373,7 @@ const STONE_FRAGMENT = `
+@@ -276,6 +373,9 @@ const STONE_FRAGMENT = `
      if (kind < 0.5) {
        // Walls that look at the star keep a clear blue tint and all their grain.
        light -= (0.10 + 0.08 * (0.62 - near.g)) * key * smoothstep(0.75, 0.3, facing.y);
 +      light -= 0.05 * brokenUp;
++      // The rocks round the tower stand in blue shade, all but their tops.
++      light -= 0.17 * smoothstep(-98.0, -116.0, vPlace.z) * smoothstep(-22.0, -40.0, vPlace.x) * smoothstep(0.75, 0.2, facing.y) * (1.0 - smoothstep(26.0, 40.0, vPlace.y));
      }
      vec3 colour = stoneColour(light);
      if (isRock) {
-@@ -287,18 +385,28 @@ const STONE_FRAGMENT = `
+@@ -287,18 +387,28 @@ const STONE_FRAGMENT = `
        vec4 dye = texture2D(dyes, vec2(atan(fromMiddle.x, fromMiddle.y) / 6.2831853 + 0.5 + sway, (vPlace.y + (broad.g - 0.5) * 9.0) / ${glsl(DYE_HEIGHT)}));
        float around = atan(fromMiddle.x, fromMiddle.y);
        float ragged = textureLod(grain, vec2(around * 3.978874, vPlace.y / 90.0), clamp(log2(away / 9.0), 0.0, 6.0)).g;
@@ -822,7 +824,7 @@ index 8139452..852fa69 100644
      } else if (kind < 2.5) {
        // Dull old gold, with a bloom on it, bright along its worn edges.
        float worn = smoothstep(0.5, 0.75, near.g + vShade.w * 0.35);
-@@ -308,28 +416,27 @@ const STONE_FRAGMENT = `
+@@ -308,28 +418,27 @@ const STONE_FRAGMENT = `
        gold += vec3(0.42, 0.36, 0.24) * pow(max(dot(shine, lightWay), 0.0), 22.0) * vShade.y * (1.0 - vPaint.a * 0.3);
        colour = gold;
      } else if (kind < 3.5) {
@@ -865,7 +867,7 @@ index 8139452..852fa69 100644
      colour += vec3(0.20, 0.04, 0.22) * magenta * (0.75 + 0.25 * sin(seconds * 1.3));
      colour *= 1.0 - wetness * 0.16 * smoothstep(0.2, 0.9, facing.y);
  
-@@ -340,11 +447,21 @@ const STONE_FRAGMENT = `
+@@ -340,11 +449,21 @@ const STONE_FRAGMENT = `
      float low = exp(-max(vPlace.y + 0.5, 0.0) / 15.0);
      float eyeLow = exp(-max(cameraPosition.y, 0.0) / 26.0);
      float drift = noise(vPlace.xz * 0.035 + seconds * 0.02) * 0.6 + noise(vPlace.xy * 0.08 - seconds * 0.015) * 0.4;
@@ -882,14 +884,14 @@ index 8139452..852fa69 100644
 +    vec2 toGap = (vPlace.xz - vec2(-68.0, 106.0)) / 32.0;
 +    float bank = exp(-dot(toGap, toGap)) * smoothstep(30.0, 4.0, vPlace.y + 9.0 * drift) * smoothstep(18.0, 70.0, away);
 +    // What stands behind it is pale all the way up.
-+    bank = max(bank, 0.42 * smoothstep(100.0, 112.0, vPlace.z) * smoothstep(-52.0, -56.0, vPlace.x) * smoothstep(60.0, 40.0, vPlace.y));
++    bank = max(bank, 0.52 * smoothstep(100.0, 112.0, vPlace.z) * smoothstep(-52.0, -56.0, vPlace.x) * smoothstep(60.0, 40.0, vPlace.y));
 +    colour = mix(colour, vec3(0.65, 0.77, 0.885) * (0.9 + 0.1 * eyeLow) * dull, 0.92 * bank * airShare / (0.4 + 0.6 * airShare));
 +    float veil = smoothstep(-108.0, -130.0, vPlace.z) * smoothstep(17.0, 0.0, vPlace.y + 5.0 * drift) * smoothstep(30.0, 100.0, away);
 +    colour = mix(colour, vec3(0.573, 0.718, 0.84) * dull, 0.42 * veil);
      // The far edge of the white plain goes under in the dark.
      float edge = length(vPlace.xz - vec2(-5.0, -35.0));
      colour = mix(colour, farColour, smoothstep(6.0, -34.0, vPlace.y) * max(smoothstep(190.0, 330.0, edge), smoothstep(-34.0, -60.0, vPlace.y)));
-@@ -570,9 +687,9 @@ export function makeDiscGlow(THREE, shared) {
+@@ -570,9 +689,9 @@ export function makeDiscGlow(THREE, shared) {
      depthWrite: false,
      fog: false,
    });
@@ -1264,10 +1266,10 @@ index 15fe85c..4e93da6 100644
    // A thin bright line where it touches stone and sand.
    float touch = smoothstep(0.10, 0.0, depth + (waterNoise(point * 3.1 + uWaterTime * 0.22) - 0.5) * 0.09);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-wreck.js b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
-index b6f7759..520886f 100644
+index b6f7759..500b7ad 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-wreck.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
-@@ -1,66 +1,60 @@
+@@ -1,66 +1,61 @@
  // Explore: what people (or the Nine) built in the Valley, in Eternity: the white
 -// slab you start on, and across the lake the wreck of marble and dull gold: a round
 -// floor, the beam that reaches over the water, two great broken prows, blocks,
@@ -1307,19 +1309,21 @@ index b6f7759..520886f 100644
 -const UNDER = [0.13, 0.19, 0.27, 0.86];
 -const DULL_GOLD = [0.40, 0.38, 0.33, 0];
 -const INNER_DARK = [0.10, 0.16, 0.26, 0.9];
+-const CABLE = [0.90, 0.58, 0.24, 0.25];
+-const CABLE_BRIGHT = [0.93, 0.68, 0.40, 0.9];
 +const GREY = [0.42, 0.57, 0.74, 0.6];
 +const DARK_GREY = [0.32, 0.45, 0.62, 0.72];
 +const SHADE_BLUE = [0.34, 0.47, 0.70, 0.72];
-+const TOWER = [0.44, 0.70, 0.94, 0.8];
-+const TOWER_SHADE = [0.31, 0.53, 0.82, 0.82];
-+const VIOLET_RUN = [0.36, 0.36, 0.86];
-+const GREEN_RUN = [0.56, 0.78, 0.66];
++const TOWER = [0.60, 0.85, 1.04, 0.8];
++const TOWER_SHADE = [0.40, 0.64, 0.92, 0.82];
++const VIOLET_RUN = [0.50, 0.40, 1.05];
++const GREEN_RUN = [0.66, 0.98, 0.74];
++const BLUE_RUN = [0.22, 0.34, 1.05];
 +const UNDER = [0.22, 0.31, 0.46, 0.86];
 +const INNER_DARK = [0.12, 0.20, 0.33, 0.9];
 +const NOTCH = [0.30, 0.27, 0.42, 0.85];
 +const WHEEL = [0.34, 0.46, 0.56, 0.85];
- const CABLE = [0.90, 0.58, 0.24, 0.25];
--const CABLE_BRIGHT = [0.93, 0.68, 0.40, 0.9];
++const CABLE = [1.15, 0.68, 0.22, 0.2];
 +const CABLE_BRIGHT = [0.95, 0.68, 0.38, 0.9];
 +const CABLE_RED = [0.60, 0.28, 0.28, 0.4];
 +const CABLE_DARK = [0.26, 0.26, 0.33, 0.4];
@@ -1372,7 +1376,7 @@ index b6f7759..520886f 100644
  }
  
  // Adds a flat plate with any outline: `outline` rows of [x, z], from `bottom` to
-@@ -146,11 +140,23 @@ function circle(middleX, middleZ, radius, corners) {
+@@ -146,11 +141,23 @@ function circle(middleX, middleZ, radius, corners) {
  /* The slab and the floor                                               */
  /* ------------------------------------------------------------------ */
  
@@ -1401,7 +1405,7 @@ index b6f7759..520886f 100644
    }
  }
  
-@@ -171,91 +177,202 @@ function addTurnedBlock(heap, block, look) {
+@@ -171,91 +178,202 @@ function addTurnedBlock(heap, block, look) {
    addBlock(heap, corners, look);
  }
  
@@ -1517,14 +1521,8 @@ index b6f7759..520886f 100644
 +  const two = [0, 1, 2].map((axis) => { return startTwo[axis] - startOne[axis]; });
 +  const out = toLengthOne([one[1] * two[2] - one[2] * two[1], one[2] * two[0] - one[0] * two[2], one[0] * two[1] - one[1] * two[0]]);
 +  return [0, 1, 2].map((axis) => { return spot[axis] + out[axis] * lift; });
- }
- 
--// Hangs one orange cable between two places at the wreck, `sag` metres deep.
--function hangCable(heap, from, to, sag) {
--  const points = [];
--  for (let part = 0; part <= 12; part += 1) {
--    const share = part / 12;
--    points.push(highPlace(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share), from[2] + (to[2] - from[2]) * share - 0.3 * Math.sin(share * Math.PI)));
++}
++
 +// Lays a thin strip on a flat side.
 +function addStrip(heap, side, [fromAlong, toAlong], [fromAcross, toAcross], thick, look) {
 +  const corners = [];
@@ -1532,12 +1530,10 @@ index b6f7759..520886f 100644
 +    for (const [along, across] of [[fromAlong, fromAcross], [fromAlong, toAcross], [toAlong, toAcross], [toAlong, fromAcross]]) {
 +      corners.push(placeOnSide(side, along, across, lift));
 +    }
-   }
--  addBar(heap, points, () => { return 0.085; }, 5, { paint: CABLE });
++  }
 +  addBlock(heap, corners, look);
- }
- 
--// The marble blocks that lie round the floor, and the shards between them.
++}
++
 +// Hangs a cable through places in the world, in one soft line.
 +function addCable(heap, points, radius, paint) {
 +  const smooth = [];
@@ -1580,13 +1576,19 @@ index b6f7759..520886f 100644
 +  addBlock(heap, placesOf([[1.3, 23, 37.9], [1.7, 23, 39.4], [-0.9, 24, 40.6], [-1.7, 24.6, 38.7], [5.5, 28.8, 40.6], [5.7, 28.8, 40.9], [5.5, 29.1, 41], [5.3, 29.1, 40.7]]), { cell: 1.6, wear: 0.02, chips: 0.06, paints: [null, null, SHADE_BLUE, null, null, null] });
 +  addBlock(heap, placesOf([[-0.6, 22.6, 38], [0.7, 22, 38], [0.9, 22, 39.4], [-0.5, 22.6, 39.8], [-1.9, 23.9, 37.8], [2.5, 24, 37.9], [2.7, 24, 39.4], [-1.7, 23.9, 39.8]]), { kind: KINDS.gold, paint: DARK_GOLD, cell: 2, wear: 0.02, chips: 0.05 });
 +  const onHorn = (along, across, lift) => { return placeOnSide(face, along, across, lift); };
-+  addCable(heap, [onHorn(0.58, 0.02, 0.12), onHorn(0.66, 0.5, 0.12), onHorn(0.76, 1, 0.1), wreckPlace(-1.6, 19.6, 34.9), onHorn(0.88, 0.96, 0.12), onHorn(0.86, 0.3, 0.12), onHorn(0.83, 0, 0.12)], 0.11, CABLE);
-+  addCable(heap, [onHorn(0.83, 0, 0.12), wreckPlace(-6.6, 24.4, 37.6), wreckPlace(-8.2, 25.6, 37.4), wreckPlace(-7.6, 24, 37), wreckPlace(-4.6, 22.6, 36.6)], 0.09, CABLE);
++  addCable(heap, [onHorn(0.58, 0.02, 0.12), onHorn(0.66, 0.5, 0.12), onHorn(0.76, 1, 0.1), wreckPlace(-1.6, 19.6, 34.9), onHorn(0.88, 0.96, 0.12), onHorn(0.86, 0.3, 0.12), onHorn(0.83, 0, 0.12)], 0.16, CABLE);
++  addCable(heap, [onHorn(0.83, 0, 0.12), wreckPlace(-6.6, 24.4, 37.6), wreckPlace(-8.2, 25.6, 37.4), wreckPlace(-7.6, 24, 37), wreckPlace(-4.6, 22.6, 36.6)], 0.13, CABLE);
 +  addCable(heap, [wreckPlace(0.2, 22.4, 38), wreckPlace(0.6, 19.4, 37.6), wreckPlace(-0.8, 16.6, 37), wreckPlace(-2.8, 15.6, 36), wreckPlace(-4.6, 16.4, 34.6)], 0.1, CABLE_RED);
 +  addCable(heap, [wreckPlace(0.4, 22.6, 38.8), wreckPlace(3, 22, 40), wreckPlace(5, 19.4, 41), wreckPlace(7, 20, 42)], 0.09, CABLE_DARK);
 +  addRightProw(heap);
-+}
-+
+ }
+ 
+-// Hangs one orange cable between two places at the wreck, `sag` metres deep.
+-function hangCable(heap, from, to, sag) {
+-  const points = [];
+-  for (let part = 0; part <= 12; part += 1) {
+-    const share = part / 12;
+-    points.push(highPlace(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share), from[2] + (to[2] - from[2]) * share - 0.3 * Math.sin(share * Math.PI)));
 +// The prow on the right with the white deck under it, the grey hull beside that, and the
 +// rose-coloured pod before it.
 +function addRightProw(heap) {
@@ -1595,8 +1597,9 @@ index b6f7759..520886f 100644
 +  const top = [prow[2], prow[3], prow[7], prow[6]];
 +  const onProw = (along, across, lift) => { return placeOnSide(top, along, across, lift); };
 +  for (const along of [0.24, 0.52]) {
-+    addCable(heap, [onProw(along, 0, -0.1), onProw(along + 0.02, 0.5, -0.1), onProw(along + 0.05, 1, -0.1), wreckPlace(17 - along * 9.4, 9.6 + along * 7, 31.6 + along * 4.4)], 0.12, CABLE);
-+  }
++    addCable(heap, [onProw(along, 0, -0.1), onProw(along + 0.02, 0.5, -0.1), onProw(along + 0.05, 1, -0.1), wreckPlace(17 - along * 9.4, 9.6 + along * 7, 31.6 + along * 4.4)], 0.16, CABLE);
+   }
+-  addBar(heap, points, () => { return 0.085; }, 5, { paint: CABLE });
 +  addCable(heap, [wreckPlace(7.4, 17, 36.1), wreckPlace(4.6, 14.6, 35.6), wreckPlace(4.4, 13, 35.4), wreckPlace(7.6, 12.4, 35)], 0.09, CABLE);
 +  addCable(heap, [wreckPlace(8, 16.6, 36), wreckPlace(8.4, 14.4, 35.4), wreckPlace(10.6, 13.6, 34.4)], 0.09, CABLE_DARK);
 +  // The deck, and the great white side that slants down from it.
@@ -1611,8 +1614,9 @@ index b6f7759..520886f 100644
 +  addBlock(heap, placesOf([[13, 7.2, 3.4], [15.8, 7.3, 3.8], [15.4, 7.3, 6], [13, 7.2, 5.6], [15.2, 8.7, 4.6], [16.8, 9.1, 4.8], [16.6, 9, 5.4], [15, 8.6, 5.4]]), { cell: 1.4, wear: 0.04, chips: 0.2 });
 +  addBlock(heap, placesOf([[13.6, 1.6, 3.6], [20.6, 1.6, 4.4], [21.4, 1.6, 11], [13.4, 1.6, 11.2], [14.4, 3.46, 4.4], [20, 3.5, 5], [20.6, 3.46, 10.4], [14.4, 3.46, 10.6]]), { cell: 1.6, wear: 0.06, chips: 0.35 });
 +  addBlock(heap, placesOf([[16.2, 1.8, 10.5], [18, 1.8, 10.5], [18, 1.8, 11.24], [16.2, 1.8, 11.3], [16.2, 3.1, 10.2], [18, 3.1, 10.2], [18, 3.1, 10.86], [16.2, 3.1, 10.92]]), { cell: 3, wear: 0, chips: 0, paint: INNER_DARK });
-+}
-+
+ }
+ 
+-// The marble blocks that lie round the floor, and the shards between them.
 +// The blocks of marble that lie round the floor.
  function addBlocks(heap, random) {
 -  const plain = { cell: 1.7, wear: 0.09, chips: 0.5 };
@@ -1670,7 +1674,7 @@ index b6f7759..520886f 100644
    }
  }
  
-@@ -265,167 +382,152 @@ function addBlocks(heap, random) {
+@@ -265,167 +383,163 @@ function addBlocks(heap, random) {
  
  // The paint of the wreck's gold balls: a dark blue band round the middle.
  function bandedGold(way) {
@@ -1914,9 +1918,20 @@ index b6f7759..520886f 100644
 +    }
 +    const across = (spot[0] - foot[0]) * outZ - (spot[2] - foot[1]) * outX;
 +    const streak = (middle, wide) => { return Math.exp(-Math.pow((across - middle + 0.05 * (spot[1] - 20)) / wide, 2)) * (0.55 + 0.9 * fractalNoise(across * 0.5, spot[1] * 0.12, 811, 2)); };
-+    const violet = Math.min(0.8, 0.8 * streak(-10.4, 0.8) + 0.55 * streak(-16.8, 1.1));
-+    const green = Math.min(0.5, 0.5 * streak(-12.2, 0.9) * smoothStep(26, 12, spot[1]));
-+    const mixed = [0, 1, 2].map((channel) => { return TOWER_SHADE[channel] + (VIOLET_RUN[channel] - TOWER_SHADE[channel]) * violet + (GREEN_RUN[channel] - TOWER_SHADE[channel]) * green; });
++    // Violet from the top, a line of green that bends in under it, and deep blue along
++    // the tower's own edge down to the water.
++    const bend = 2.6 * smoothStep(24, 8, spot[1]);
++    const runs = [
++      [VIOLET_RUN, Math.min(0.9, 1.1 * streak(-15.4, 1.5) * smoothStep(10, 26, spot[1]) + 0.55 * streak(-19.4, 0.8))],
++      [GREEN_RUN, Math.min(0.75, 1.1 * streak(-13.4 + bend, 0.75) * smoothStep(30, 24, spot[1]) * smoothStep(3, 10, spot[1]))],
++      [BLUE_RUN, Math.min(0.9, 1.2 * streak(-9.2, 0.9) * smoothStep(25, 14, spot[1]))],
++    ];
++    const mixed = TOWER_SHADE.slice(0, 3);
++    for (const [colour, cover] of runs) {
++      for (let channel = 0; channel < 3; channel += 1) {
++        mixed[channel] += (colour[channel] - mixed[channel]) * cover;
++      }
++    }
 +    return [mixed[0], mixed[1], mixed[2], TOWER_SHADE[3]];
 +  } });
  }
@@ -1952,7 +1967,7 @@ index b6f7759..520886f 100644
    }
  }
  
-@@ -433,36 +535,38 @@ function addTilted({ built, loose }, random, quality, tops) {
+@@ -433,36 +547,38 @@ function addTilted({ built, loose }, random, quality, tops) {
  /* The disc                                                             */
  /* ------------------------------------------------------------------ */
  

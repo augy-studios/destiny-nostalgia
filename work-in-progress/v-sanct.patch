@@ -1920,7 +1920,7 @@ index 0000000..53e579c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..99d26b2 100644
+index e1a6923..cf62650 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -2222,7 +2222,7 @@ index e1a6923..99d26b2 100644
    group.add(leafMesh);
    await breathe();
 -  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1400, 1000, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
-+  const tufts = pickTufts(random, { floor: countFor(quality, 620, 440, 280), ledge: countFor(quality, 820, 660, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
++  const tufts = pickTufts(random, { floor: countFor(quality, 130, 130, 120), ledge: countFor(quality, 760, 620, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
    await breathe();
    const tuftGeometry = makeTuftCards(THREE, countFor(quality, 3, 2, 2));
    const grassPicture = paintGrass(THREE, quality, random);
@@ -2305,7 +2305,7 @@ index e1a6923..99d26b2 100644
 -  placeMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
 +  plantMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
 +  // Dense tufts over the whole grown half of the floor.
-+  const lawn = plantMany(THREE, group, tuftGeometry, grassMaterial, pickLawn(random, countFor(quality, 3000, 1300, 520)));
++  const lawn = plantMany(THREE, group, makeTuftCards(THREE, 2), grassMaterial, pickLawn(random, countFor(quality, 3000, 1300, 520)));
 +  lawn.name = "around-lawn";
 +  grasses.push(lawn);
    onProgress(0.92);
