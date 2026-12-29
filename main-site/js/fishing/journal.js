@@ -3,7 +3,7 @@
 // Nothing here is ranked or shared; it is only the player's own collection.
 // (What was caught on one outing can be shared: see trip.js.)
 
-import { FISH, fishById, PONDS, RARITIES } from "./fish-data.js";
+import { canCatchFish, FISH, fishById, openPonds, RARITIES } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";
 
 export const JOURNAL_STORAGE_KEY = "destinycorridors.fishing.journal";
@@ -354,27 +354,43 @@ export function createJournal({ storage } = {}) {
     return { stepIndex, goal, progress: Math.min(count, goal) };
   }
 
+  // Whether a fish is in the journal: one that can be caught, or was before its last
+  // pond closed.
+  function isListed(fish) {
+    return canCatchFish(fish) || data.fish[fish.id] !== undefined;
+  }
+
+  // The steps of a badge, none of them above the most there is to catch.
+  function stepsUpTo(steps, most) {
+    return [...new Set(steps.map((step) => {
+      return Math.min(step, Math.max(1, most));
+    }))];
+  }
+
   // Works out one badge from the current data.
   function badgeState(badge) {
     let count = data.totalCount;
     if (badge.kind === "species") {
-      const ids = badgeFishIds(badge);
+      const ids = badgeFishIds(badge).filter((fishId) => {
+        return isListed(fishById(fishId));
+      });
       const caught = countCaught(ids);
       if (badge.steps !== undefined) {
-        return steppedState(badge, caught);
+        return steppedState(badge, caught, stepsUpTo(badge.steps, ids.length));
       }
-      return { id: badge.id, title: badge.title, description: badge.description, progress: caught, goal: ids.length, stepIndex: Number(caught >= ids.length), stepCount: 1, isDone: caught >= ids.length };
+      const isDone = ids.length > 0 && caught >= ids.length;
+      return { id: badge.id, title: badge.title, description: badge.description, progress: caught, goal: ids.length, stepIndex: Number(isDone), stepCount: 1, isDone };
     }
     if (badge.kind === "large") {
       count = data.largeCount;
     }
-    return steppedState(badge, count);
+    return steppedState(badge, count, badge.steps);
   }
 
   // The state of a badge with steps, `count` along.
-  function steppedState(badge, count) {
-    const steps = stepProgress(badge.steps, count);
-    return { id: badge.id, title: badge.title, description: badge.description, progress: steps.progress, goal: steps.goal, stepIndex: steps.stepIndex, stepCount: badge.steps.length, isDone: steps.stepIndex >= badge.steps.length };
+  function steppedState(badge, count, badgeSteps) {
+    const steps = stepProgress(badgeSteps, count);
+    return { id: badge.id, title: badge.title, description: badge.description, progress: steps.progress, goal: steps.goal, stepIndex: steps.stepIndex, stepCount: badgeSteps.length, isDone: steps.stepIndex >= badgeSteps.length };
   }
 
   // Every badge with its progress.
@@ -457,11 +473,13 @@ export function createJournal({ storage } = {}) {
       notify();
       return { entry: entryFor(fish.id), isFirst, isNewHeaviest, newBadges };
     },
+    isListed,
     // Counts for the header, the pond cards and the rarity bars. A pond counts
     // its non-Exotic fish; a rarity counts every fish of that rarity.
     summary() {
       const ponds = {};
-      for (const pond of PONDS) {
+      const listed = FISH.filter(isListed);
+      for (const pond of openPonds()) {
         let found = 0;
         let total = 0;
         for (const fish of FISH) {
@@ -480,7 +498,7 @@ export function createJournal({ storage } = {}) {
         let found = 0;
         let total = 0;
         for (const fish of FISH) {
-          if (fish.rarity !== rarity.id) {
+          if (fish.rarity !== rarity.id || !isListed(fish)) {
             continue;
           }
           total += 1;
@@ -492,7 +510,7 @@ export function createJournal({ storage } = {}) {
       }
       return {
         speciesCaught: Object.keys(data.fish).length,
-        speciesTotal: FISH.length,
+        speciesTotal: listed.length,
         totalCount: data.totalCount,
         largeCount: data.largeCount,
         perfectCount: data.perfectCount,

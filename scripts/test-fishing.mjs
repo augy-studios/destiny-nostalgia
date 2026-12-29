@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { randomSource } from "../main-site/js/engine/seed.js";
 import { bandWords, dayText, layOutBand, pictureFileName } from "../main-site/js/fishing/screenshot.js";
 import { activePondIds, isActivePond, nextActivityChange } from "../main-site/js/fishing/activity.js";
-import { FISH, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isIndoorPond, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
+import { FISH, canCatchFish, isOpenPond, openPonds, ownFishRarity, fishById, fishForPond, fishForPondAndRarity, hasVexWeather, isIndoorPond, isUndergroundPond, PONDS, pondById, RARITIES, rarityById } from "../main-site/js/fishing/fish-data.js";
 import { FOCUS_GAIN, FOCUS_MAXIMUM, createFocusMeter } from "../main-site/js/fishing/focus-meter.js";
 import { BADGES, JOURNAL_STORAGE_KEY, JOURNAL_WEATHER_STORAGE_KEY, createJournal } from "../main-site/js/fishing/journal.js";
 import { VISIT_MILLISECONDS, poukaVisitAt } from "../main-site/js/fishing/pouka-visits.js";
@@ -2109,6 +2109,64 @@ for (const pond of PONDS) { // the ground and the water agree on the shore at ev
   const pastUncommon = () => { return 0.54; };
   assert.equal(rollCatch(pastUncommon, { pondId: "neomuna-pouka-pond", isPerfect: false, focusTier: 0 }).rarity, "uncommon");
   assert.equal(rollCatch(pastUncommon, { pondId: "neomuna-pouka-pond", isPerfect: false, focusTier: 0, isPoukaClose: true }).rarity, "rare");
+}
+
+// ---------------------------------------------------- the switch of a pond (isOpen)
+{ // a closed pond is gone from every list, and nothing that needs it breaks
+  assert.ok(PONDS.every((pond) => { return typeof pond.isOpen === "boolean"; }), "every pond has its switch");
+  const day = 86400000;
+  // Closes ponds for the length of one check.
+  const withClosed = (closedIds, check) => {
+    const before = PONDS.map((pond) => { return pond.isOpen; });
+    PONDS.forEach((pond) => { pond.isOpen = !closedIds.includes(pond.id); });
+    try {
+      check();
+    } finally {
+      PONDS.forEach((pond, index) => { pond.isOpen = before[index]; });
+    }
+  };
+  const lastPond = PONDS[PONDS.length - 1].id;
+  withClosed(["midtown", lastPond], () => {
+    assert.equal(isOpenPond("midtown"), false);
+    assert.equal(isOpenPond("nowhere"), false);
+    assert.equal(openPonds().length, PONDS.length - 2);
+    assert.ok(pondById("midtown") !== null, "Explore and old trips still find it");
+    // A trip that was shared before reads as it did.
+    const trip = { pondIds: ["midtown", lastPond], milliseconds: 600000, perfectCount: 0, fish: [{ id: "bass-attacks", count: 1, heaviestKilograms: 2 }] };
+    assert.deepEqual(readTrip(tripCode(trip)).pondIds, trip.pondIds);
+    // The journal has no fish nobody can catch, unless it was caught before.
+    const onlyThere = FISH.filter((fish) => { return !canCatchFish(fish); });
+    assert.deepEqual(onlyThere.map((fish) => { return fish.ponds.length; }), Array.from({ length: 8 }, () => { return 1; }));
+    const journal = createJournal({ storage: createFakeStorage() });
+    assert.equal(journal.summary().speciesTotal, FISH.length - 8);
+    assert.equal(journal.summary().ponds.midtown, undefined);
+    assert.equal(Object.values(journal.summary().rarities).reduce((sum, each) => { return sum + each.total; }, 0), FISH.length - 8);
+    assert.equal(journal.isListed(fishById("bass-attacks")), false);
+    journal.recordCatch({ fishId: "bass-attacks", pondId: "midtown", weightKilograms: 2, isPerfect: false, caughtAt: 1000 });
+    assert.equal(journal.isListed(fishById("bass-attacks")), true);
+    assert.equal(journal.summary().speciesTotal, FISH.length - 7);
+    // Every badge can still be finished with what there is to catch.
+    for (const fish of FISH.filter(canCatchFish)) {
+      for (let count = 0; count < 2; count += 1) {
+        journal.recordCatch({ fishId: fish.id, pondId: fish.ponds.find(isOpenPond), weightKilograms: 20, isPerfect: true, caughtAt: 2000 });
+      }
+    }
+    for (const badge of journal.badges()) {
+      assert.ok(badge.isDone, badge.id);
+    }
+  });
+  // The busy spots are open ponds, however many are left.
+  for (let openCount = 1; openCount <= PONDS.length; openCount += 1) {
+    const closedIds = PONDS.slice(openCount).map((pond) => { return pond.id; });
+    withClosed(closedIds, () => {
+      for (let index = -3; index < 60; index += 1) {
+        const today = activePondIds(Date.UTC(2026, 11, 22, 17) + index * day);
+        assert.equal(today.length, Math.min(3, openCount), openCount + " open");
+        assert.equal(new Set(today).size, today.length, openCount + " open");
+        assert.ok(today.every(isOpenPond), openCount + " open");
+      }
+    });
+  }
 }
 
 console.log("fishing: ok");

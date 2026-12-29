@@ -1,5 +1,5 @@
 {
-  "smallVersions": [],
+  "smallVersions": [202],
   "versions": [
     { "number": 201, "name": "v201", "changes": [
       [{"text":"Info Base:","isBold":true},{"text":" names don't break in the middle of a word on phones anymore. The buttons at the top of an entry have their own line now, so the name gets the full width."}],

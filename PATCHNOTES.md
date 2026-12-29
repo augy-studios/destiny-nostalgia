@@ -3,6 +3,9 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v202 (small)
+- **Fishing:** a pond can now be closed and opened again with a switch. All of them are open.
+
 ### v201
 - **Info Base:** names don't break in the middle of a word on phones anymore. The buttons at the top of an entry have their own line now, so the name gets the full width.
 - **Explore and Fishing:** the cards you pick a place from fit small phones properly.

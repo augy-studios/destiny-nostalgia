@@ -1316,6 +1316,14 @@ of the Lost (13 October to 3 November) and The Dawning (1 December to 5 January)
 The dates and songs are in `js/games/soundtrack-events.js`; the server picks by its own clock,
 in UTC. With none of an event's songs uploaded, the usual music plays.
 
+To take a pond out of Fishing, set its `isOpen` to `false` in `PONDS`
+(`js/fishing/fish-data.js`) and bump `VERSION` in `sw.js`; `true` brings it back.
+It leaves the list, the pond menu, the party lobby, the busy spots and the journal,
+together with the fish that live nowhere else (unless the player has caught them).
+Leave its line and the fish's `ponds` as they are, since shared trips and Explore
+still use them, and keep at least one pond open. Places in Explore have the same
+switch in `js/explore/places.js`; the two don't follow each other.
+
 Fishing plays the music of the place the pond is in with the same player
 (`js/fishing/fishing-music.js`), with 5 to 7 seconds between tracks and the same
 switch, which is in the pond menu. `TRACK_PLACES` in

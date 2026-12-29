@@ -30,7 +30,7 @@ import { qrToSvg } from "./qr.js";
 import { escapeHtml, hydrateIcons, copyText, toast } from "./ui.js";
 import { navigate, viewFromPath } from "./router.js";
 import { askForNameFirst } from "./name-prompt.js";
-import { PONDS, pondById } from "./fishing/fish-data.js";
+import { isOpenPond, openPonds, pondById } from "./fishing/fish-data.js";
 import { companyChoiceHtml, followCompanyChoice, showCompanyChoice } from "./fishing/options.js";
 import { mapById, openMaps } from "./explore/places.js";
 import { exploreOptions } from "./explore/options.js";
@@ -812,7 +812,7 @@ async function startGame() {
 function startFishing() {
   const pond = pondById(findElement("partyPond").value);
   const botCount = chosenBotCount();
-  if (pond === null || (hostPlayers().length < 2 && botCount === 0)) {
+  if (pond === null || !isOpenPond(pond.id) || (hostPlayers().length < 2 && botCount === 0)) {
     return;
   }
   const trip = `FISH-${generateCode()}`;
@@ -1490,7 +1490,7 @@ function syncOffline() {
 // The ponds to pick from, as HTML options.
 function pondOptionsHtml() {
   let html = "";
-  for (const pond of PONDS) {
+  for (const pond of openPonds()) {
     html += `<option value="${escapeHtml(pond.id)}">${escapeHtml(pond.name)}, ${escapeHtml(pond.place)}</option>`;
   }
   return html;

@@ -10,7 +10,7 @@
 // then it shows only the pond the host picked, with the party in it.
 
 import { activePondIds, nextActivityChange } from "./activity.js";
-import { PONDS, FISH, fishById, pondById } from "./fish-data.js";
+import { FISH, fishById, isOpenPond, openPonds, pondById } from "./fish-data.js";
 import { FishingSession } from "./session.js";
 import { companyChoiceHtml, fishingOptions, followCompanyChoice } from "./options.js";
 import { createPondCompany } from "./pond-company.js";
@@ -48,6 +48,17 @@ const SCENE_STYLESHEET_URL = "/css/fishing-scene.css";
 // A time as the player's own clock shows it, like "17:00" or "5:00 PM".
 function clockText(time) {
   return new Date(time).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// The names of ponds as part of a sentence: "The Farm, Midtown and Mothyards".
+function pondNamesText(pondIds) {
+  const names = pondIds.map((pondId) => {
+    return pondById(pondId).name;
+  });
+  if (names.length < 2) {
+    return names.join("");
+  }
+  return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 }
 
 // A scene that does nothing, used when the real one cannot load. Every method
@@ -773,7 +784,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
         if (activeNow.includes(currentPondId)) {
           pondView.announceActivity("The fish have just moved in here. Enjoy!");
         } else if (currentPondId !== null) {
-          pondView.announceActivity("The busy spots have moved to " + pondById(activeNow[0]).name + ", " + pondById(activeNow[1]).name + " and " + pondById(activeNow[2]).name + ".");
+          pondView.announceActivity("The busy spots have moved to " + pondNamesText(activeNow) + ".");
         }
       }
       if (!pickerElement.hidden) {
@@ -793,7 +804,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
     const activeUntil = clockText(nextActivityChange(sharedClock.now()));
     let gameCards = "";
     let moreCards = "";
-    for (const pond of PONDS) {
+    for (const pond of openPonds()) {
       const progress = summary.ponds[pond.id];
       let stars = "";
       let starNames = [];
@@ -982,7 +993,7 @@ export async function mountFishing(root, { routeParts, isCurrent, party = null }
       showJournal();
     } else if (first === "trip" && newRouteParts.length > 1) {
       showSharedTrip(newRouteParts[1]);
-    } else if (pondById(first) !== null) {
+    } else if (isOpenPond(first)) {
       showPond(first);
     } else {
       navigate("/games/fishing", { replace: true });

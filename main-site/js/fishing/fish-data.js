@@ -3,10 +3,14 @@
 // Pure data, no browser needed.
 // Fish ids are the research slugs; recordHash is Bungie's triumph record.
 
+// The switch of a pond is isOpen: false takes it off the list players pick from, out of
+// the busy spots, the party lobby and the journal. Leave its line here, and its id with
+// the fish: shared trips and Explore still need them. A fish that lives nowhere else
+// is hidden from the journal until its pond opens again, unless it was caught before.
 export const PONDS = [
-  { id: "edz", name: "The Outskirts", sentenceName: "the Outskirts", place: "European Dead Zone", shortName: "EDZ", isFromGame: true },
-  { id: "nessus", name: "The Cistern", sentenceName: "the Cistern", place: "Nessus", shortName: "Nessus", isFromGame: true, hasVexWeather: true },
-  { id: "throne-world", name: "The Miasma", sentenceName: "the Miasma", place: "Savathûn's Throne World", shortName: "Throne World", isFromGame: true },
+  { id: "edz", name: "The Outskirts", sentenceName: "the Outskirts", place: "European Dead Zone", shortName: "EDZ", isFromGame: true, isOpen: true },
+  { id: "nessus", name: "The Cistern", sentenceName: "the Cistern", place: "Nessus", shortName: "Nessus", isFromGame: true, hasVexWeather: true, isOpen: true },
+  { id: "throne-world", name: "The Miasma", sentenceName: "the Miasma", place: "Savathûn's Throne World", shortName: "Throne World", isFromGame: true, isOpen: true },
   // Not fishing spots in the game: real places there with water (or Vex milk)
   // that got a pond here. Only add to the end: shared trips count on the order.
   // sentenceName is for the middle of a sentence, when it isn't just the name.
@@ -15,23 +19,23 @@ export const PONDS = [
   // isIndoors: a room, with no weather at all: no rain, no storm, no wind.
   // musicPlace: whose music plays there, when it isn't the shortName's (a raid,
   // a dungeon or a social space, or the place a dungeon is in).
-  { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden", musicPlace: "Garden of Salvation" },
-  { id: "drowned-wishes", name: "Bay of Drowned Wishes", sentenceName: "the Bay of Drowned Wishes", place: "Dreaming City", shortName: "Dreaming City" },
-  { id: "sinking-docks", name: "Sinking Docks", sentenceName: "the Sinking Docks", place: "Titan", shortName: "Titan" },
-  { id: "well-of-infinitude", name: "Well of Infinitude", sentenceName: "the Well of Infinitude", place: "Europa", shortName: "Europa", isUnderground: true, hasVexWeather: true },
-  { id: "forgotten-shore", name: "Forgotten Shore", sentenceName: "the Forgotten Shore", place: "Cosmodrome", shortName: "Cosmodrome" },
-  { id: "selina-morass", name: "Selina Morass", place: "Venus", shortName: "Venus" },
-  { id: "sanctified-mind", name: "The Sanctified Mind", sentenceName: "the Sanctified Mind", place: "Black Garden", shortName: "Sanctified Mind", musicPlace: "Garden of Salvation", hasVexWeather: true },
-  { id: "valley-eternity", name: "Valley, Eternity", place: "Unknown Space", shortName: "Eternity", musicPlace: "Prophecy" },
-  { id: "midtown", name: "Midtown", place: "The Last City", shortName: "Last City" },
-  { id: "simulant-past", name: "Simulant Past", sentenceName: "the Simulant Past", place: "Infinite Forest", shortName: "Mercury" },
-  { id: "sunken-lair", name: "Sunken Lair", sentenceName: "the Sunken Lair", place: "Grasp of Avarice", shortName: "Sunken Lair", musicPlace: "Cosmodrome", isUnderground: true },
-  { id: "the-farm", name: "The Farm", sentenceName: "the Farm", place: "European Dead Zone", shortName: "The Farm", musicPlace: "Farm" },
-  { id: "mothyards", name: "Mothyards", sentenceName: "the Mothyards", place: "Cosmodrome", shortName: "Mothyards", musicPlace: "Cosmodrome" },
-  { id: "neomuna-pouka-pond", name: "Pouka Pond", place: "Neomuna", shortName: "Neomuna", isUnderground: true, isIndoors: true },
-  { id: "gardens-of-esila", name: "Gardens of Esila", sentenceName: "the Gardens of Esila", place: "Dreaming City", shortName: "Gardens of Esila", musicPlace: "Dreaming City" },
-  { id: "the-landing", name: "The Landing", sentenceName: "the Landing", place: "Pale Heart", shortName: "The Landing", musicPlace: "Pale Heart" },
-  { id: "dark-forest", name: "The Dark Forest", sentenceName: "the Dark Forest", place: "European Dead Zone", shortName: "Dark Forest", musicPlace: "EDZ" },
+  { id: "boundless-horizon", name: "Boundless Horizon", place: "Black Garden", shortName: "Black Garden", musicPlace: "Garden of Salvation", isOpen: true },
+  { id: "drowned-wishes", name: "Bay of Drowned Wishes", sentenceName: "the Bay of Drowned Wishes", place: "Dreaming City", shortName: "Dreaming City", isOpen: true },
+  { id: "sinking-docks", name: "Sinking Docks", sentenceName: "the Sinking Docks", place: "Titan", shortName: "Titan", isOpen: true },
+  { id: "well-of-infinitude", name: "Well of Infinitude", sentenceName: "the Well of Infinitude", place: "Europa", shortName: "Europa", isUnderground: true, hasVexWeather: true, isOpen: true },
+  { id: "forgotten-shore", name: "Forgotten Shore", sentenceName: "the Forgotten Shore", place: "Cosmodrome", shortName: "Cosmodrome", isOpen: true },
+  { id: "selina-morass", name: "Selina Morass", place: "Venus", shortName: "Venus", isOpen: true },
+  { id: "sanctified-mind", name: "The Sanctified Mind", sentenceName: "the Sanctified Mind", place: "Black Garden", shortName: "Sanctified Mind", musicPlace: "Garden of Salvation", hasVexWeather: true, isOpen: true },
+  { id: "valley-eternity", name: "Valley, Eternity", place: "Unknown Space", shortName: "Eternity", musicPlace: "Prophecy", isOpen: true },
+  { id: "midtown", name: "Midtown", place: "The Last City", shortName: "Last City", isOpen: true },
+  { id: "simulant-past", name: "Simulant Past", sentenceName: "the Simulant Past", place: "Infinite Forest", shortName: "Mercury", isOpen: true },
+  { id: "sunken-lair", name: "Sunken Lair", sentenceName: "the Sunken Lair", place: "Grasp of Avarice", shortName: "Sunken Lair", musicPlace: "Cosmodrome", isUnderground: true, isOpen: true },
+  { id: "the-farm", name: "The Farm", sentenceName: "the Farm", place: "European Dead Zone", shortName: "The Farm", musicPlace: "Farm", isOpen: true },
+  { id: "mothyards", name: "Mothyards", sentenceName: "the Mothyards", place: "Cosmodrome", shortName: "Mothyards", musicPlace: "Cosmodrome", isOpen: true },
+  { id: "neomuna-pouka-pond", name: "Pouka Pond", place: "Neomuna", shortName: "Neomuna", isUnderground: true, isIndoors: true, isOpen: true },
+  { id: "gardens-of-esila", name: "Gardens of Esila", sentenceName: "the Gardens of Esila", place: "Dreaming City", shortName: "Gardens of Esila", musicPlace: "Dreaming City", isOpen: true },
+  { id: "the-landing", name: "The Landing", sentenceName: "the Landing", place: "Pale Heart", shortName: "The Landing", musicPlace: "Pale Heart", isOpen: true },
+  { id: "dark-forest", name: "The Dark Forest", sentenceName: "the Dark Forest", place: "European Dead Zone", shortName: "Dark Forest", musicPlace: "EDZ", isOpen: true },
 ];
 
 // Lowest rarity first.
@@ -476,6 +480,24 @@ export function pondById(pondId) {
     }
   }
   return null;
+}
+
+// The ponds players can go to.
+export function openPonds() {
+  return PONDS.filter((pond) => {
+    return pond.isOpen;
+  });
+}
+
+// True for a pond players can go to.
+export function isOpenPond(pondId) {
+  const pond = pondById(pondId);
+  return pond !== null && pond.isOpen;
+}
+
+// True for a fish that lives in at least one open pond.
+export function canCatchFish(fish) {
+  return fish.ponds.some(isOpenPond);
 }
 
 // The rarity with this id, or null.

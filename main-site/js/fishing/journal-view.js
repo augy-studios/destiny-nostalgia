@@ -4,7 +4,7 @@
 // detail panel. The pictures are small 3D renders made on demand, loaded
 // lazily as the cards scroll into view, with a drawn fish as the fallback.
 
-import { FISH, PONDS, RARITIES, fishById, hasVexWeather, isIndoorPond, isUndergroundPond, pondById, rarityById } from "./fish-data.js";
+import { FISH, RARITIES, canCatchFish, fishById, hasVexWeather, isIndoorPond, isOpenPond, isUndergroundPond, openPonds, pondById, rarityById } from "./fish-data.js";
 import { isLargeWeight } from "./rules.js";
 import { fishGlyphMarkup, formatWeight } from "./pond-view.js";
 import { escapeHtml } from "../ui.js";
@@ -52,15 +52,19 @@ function formatDate(milliseconds) {
   return new Date(milliseconds).toLocaleDateString();
 }
 
-// Names the ponds a fish lives in, such as "EDZ, Nessus", or "Every pond".
+// Names the ponds a fish lives in, such as "EDZ, Nessus", or "Every pond". Closed
+// ponds are left out, unless the fish lives nowhere else.
 function pondNames(fish) {
-  if (fish.ponds.length === PONDS.length) {
+  const isEverywhere = openPonds().every((pond) => {
+    return fish.ponds.includes(pond.id);
+  });
+  if (isEverywhere) {
     return "Every pond";
   }
   const names = [];
   for (const pondId of fish.ponds) {
     const pond = pondById(pondId);
-    if (pond !== null) {
+    if (pond !== null && (isOpenPond(pondId) || !canCatchFish(fish))) {
       names.push(pond.shortName);
     }
   }
@@ -203,7 +207,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
   // The progress bars per pond and per rarity.
   function progressSectionMarkup(summary) {
     let pondRows = "";
-    for (const pond of PONDS) {
+    for (const pond of openPonds()) {
       const progress = summary.ponds[pond.id];
       pondRows = pondRows + progressMarkup(pond.shortName, progress.found, progress.total);
     }
@@ -254,6 +258,9 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
   // True when a fish shows on the current tab. Exotics you have not caught
   // yet only show on the All tab, so their pond stays a surprise.
   function isOnTab(fish) {
+    if (!journal.isListed(fish)) {
+      return false;
+    }
     if (activeTab === "all") {
       return true;
     }
@@ -269,7 +276,7 @@ export function createJournalView(element, { journal, threeUrl, getThumbnails })
   // The tab buttons.
   function tabsMarkup() {
     const tabs = [{ id: "all", label: "All" }];
-    for (const pond of PONDS) {
+    for (const pond of openPonds()) {
       tabs.push({ id: pond.id, label: pond.shortName });
     }
     let buttons = "";

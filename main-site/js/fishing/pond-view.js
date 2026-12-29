@@ -6,7 +6,7 @@
 // (pointer, Space and Enter) and passes them to the FishingSession. It never
 // decides anything about the fishing itself: the session owns every rule.
 
-import { PONDS, fishById, hasVexWeather, pondById, rarityById } from "./fish-data.js";
+import { fishById, hasVexWeather, openPonds, pondById, rarityById } from "./fish-data.js";
 import { chatBoxMarkup, createChatBox } from "./chat-box.js";
 import { canVibrate, vibrate } from "./haptics.js";
 import { getSettings, onSettingsChange } from "../settings.js";
@@ -138,7 +138,7 @@ let viewCounter = 0;
 // Returns { setPond, setActivePonds, setGuardianCount, show, hide, setReady, setSceneLoaded, getSceneHost, getStage,
 // refreshFocus, showResult, announceCatch, showPartyCatch, showArrival, destroy }.
 export function createPondView(element, { session, journal, getScene, options, getThumbnails, onShare, onScreenshot, onCompanyChoice, onChat, party }) {
-  let pondId = PONDS[0].id;
+  let pondId = openPonds()[0].id;
   // The ponds with increased activity now (activity.js): none until the screen says.
   let activePonds = [];
   // How many people fish at this pond, this player included.
@@ -278,7 +278,7 @@ export function createPondView(element, { session, journal, getScene, options, g
   // Builds the markup of the whole screen.
   function buildMarkup() {
     let pondLinks = "";
-    for (const pond of PONDS) {
+    for (const pond of openPonds()) {
       pondLinks = pondLinks + `<li><a class="fishing-menu-pond" href="/games/fishing/${escapeHtml(pond.id)}" data-pond="${escapeHtml(pond.id)}"><span class="fishing-menu-pond-name">${escapeHtml(pond.name)}</span><span class="fishing-menu-pond-place">${escapeHtml(pond.place)}</span><span class="fishing-active-text" hidden>Increased activity</span></a></li>`;
     }
     let meterSections = "";
@@ -298,7 +298,7 @@ export function createPondView(element, { session, journal, getScene, options, g
       }
     }
     return `
-      <div class="fishing-stage" data-pond="${escapeHtml(PONDS[0].id)}" data-state="idle">
+      <div class="fishing-stage" data-pond="${escapeHtml(pondId)}" data-state="idle">
         <div class="fishing-backdrop" aria-hidden="true"></div>
         <div class="fishing-scene-host"></div>
         <div class="fishing-vignette" aria-hidden="true"></div>
