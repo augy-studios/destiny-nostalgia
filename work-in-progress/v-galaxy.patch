@@ -714,7 +714,7 @@ index 0000000..f14137c
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..2bb94d5 100644
+index 4c76cef..9403e83 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
 @@ -5,7 +5,9 @@
@@ -824,7 +824,7 @@ index 4c76cef..2bb94d5 100644
      vec2 foldFacing = facing.xz * (step(vec2(0.0), vPlace.xz) * 2.0 - 1.0);
      if (fold.y > fold.x) {
        fold = fold.yx;
-@@ -150,42 +181,109 @@ const STONE_FRAGMENT = `
+@@ -150,42 +181,105 @@ const STONE_FRAGMENT = `
      }
      vec3 place = vec3(fold.x, vPlace.y, fold.y);
      vec3 folded = vec3(foldFacing.x, facing.y, foldFacing.y);
@@ -845,7 +845,8 @@ index 4c76cef..2bb94d5 100644
 +      line = min(line, abs(place.z) * 1.1 + 0.012 - 0.05 * fine.w);
 +    }
 +    open *= 1.0 - 0.85 * (0.03 / lineWidth) * smoothstep(lineWidth * 1.5, lineWidth * 0.4, line);
-+
+ 
+-    // The pool lights what looks at it, and a glow round it the rest.
 +    // One outer face of each blade is pecked rough at a third of its height, as if
 +    // flakes had been struck off it.
 +    float turnSide = sign(vPlace.x * vPlace.z * (abs(vPlace.x) - abs(vPlace.z)));
@@ -858,8 +859,7 @@ index 4c76cef..2bb94d5 100644
 +      facing = normalize(facing + (across * (struck.x - 0.5 + 0.5 * (chip.x - 0.5)) + along * (struck.y - 0.35 + 0.5 * (chip.y - 0.5))) * 6.0 * pecked);
 +      open *= 1.0 - 0.7 * pecked * smoothstep(0.60, 0.36, struck.w * 0.6 + chip.w * 0.4);
 +    }
- 
--    // The pool lights what looks at it, and a glow round it the rest.
++
 +    // The pool lights what looks at it. The light that hangs round it reaches the
 +    // rest, but hardly what looks away: that lies in hard black shade.
      vec3 toPool = vec3(0.0, 9.6, 0.0) - vPlace;
@@ -923,10 +923,6 @@ index 4c76cef..2bb94d5 100644
 +    lampSum += vec3(1.0, 0.42, 0.98) * stairLamps * isStraight * 1.15;
      light += lampSum;
  
-+    // Low on the walls of the channels a few hair cracks have caught the light.
-+    float hairs = smoothstep(0.07, 0.16, abs(broad.y - 0.5)) * smoothstep(0.50, 0.62, texture2D(uStone, skin / 31.0).w);
-+    light += vec3(0.07, 0.075, 0.40) * hairs * step(size.y, 0.75) * step(rough, 1.5) * step(place.z, 6.0) * step(18.0, place.x) * step(vPlace.y, 2.6);
-+
      // A breath of blue from the galaxy, wherever it stands now, and of violet
      // from everywhere, so that nothing is quite lost in the dark.
 -    vec3 galaxyWay = normalize(vec3(-uTurn.y * 0.9, 0.44, -uTurn.x * 0.9));
@@ -954,7 +950,7 @@ index 4c76cef..2bb94d5 100644
  
      vec3 way = vPlace - cameraPosition;
      float far = length(way);
-@@ -194,8 +292,8 @@ const STONE_FRAGMENT = `
+@@ -194,8 +288,8 @@ const STONE_FRAGMENT = `
    }
  `;
  
@@ -965,7 +961,7 @@ index 4c76cef..2bb94d5 100644
  const WATER_VERTEX = `
    varying vec3 vPlace;
    void main() {
-@@ -204,14 +302,13 @@ const WATER_VERTEX = `
+@@ -204,14 +298,13 @@ const WATER_VERTEX = `
    }
  `;
  
@@ -981,7 +977,7 @@ index 4c76cef..2bb94d5 100644
    ${GLOW}
  
    // The slope of long, silky waves that hardly rise.
-@@ -269,21 +366,23 @@ const WATER_FRAGMENT = `
+@@ -269,21 +362,23 @@ const WATER_FRAGMENT = `
      vec3 bounced = reflect(way, facing);
      bounced.y = abs(bounced.y);
      float grazing = 1.0 - max(dot(-way, facing), 0.0);
@@ -1012,7 +1008,7 @@ index 4c76cef..2bb94d5 100644
      vec4 blade = bladeLight(vPlace, bounced);
      mirrored = mix(mirrored, blade.rgb, blade.a);
      vec3 colour = mix(milk, mirrored, mirror);
-@@ -350,12 +449,17 @@ const FLARE_VERTEX = `
+@@ -350,12 +445,17 @@ const FLARE_VERTEX = `
    void main() {
      vec3 middle = flare.xyz;
      vKind = flare.w;
@@ -1032,7 +1028,7 @@ index 4c76cef..2bb94d5 100644
      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
      vec3 toEye = normalize(cameraPosition - middle);
-@@ -375,17 +479,11 @@ const FLARE_FRAGMENT = `
+@@ -375,17 +475,11 @@ const FLARE_FRAGMENT = `
      float edge = max(0.0, 1.0 - length(vCorner));
      vec3 light = vec3(0.0);
      if (vKind < 0.5) {
@@ -1053,7 +1049,7 @@ index 4c76cef..2bb94d5 100644
      }
      gl_FragColor = vec4(light * edge * vShare, 1.0);
    }
-@@ -413,6 +511,7 @@ const BEAM_FRAGMENT = `
+@@ -413,6 +507,7 @@ const BEAM_FRAGMENT = `
      float aside = abs(vCorner.x);
      float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
      light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
@@ -1061,7 +1057,7 @@ index 4c76cef..2bb94d5 100644
      gl_FragColor = vec4(vec3(0.92, 0.97, 1.0) * light, 1.0);
    }
  `;
-@@ -421,6 +520,7 @@ const BEAM_FRAGMENT = `
+@@ -421,6 +516,7 @@ const BEAM_FRAGMENT = `
  // keeps the same objects, so a value set once holds for all.
  export function createShades(THREE, shared) {
    const made = [];
@@ -1467,7 +1463,7 @@ index 2fe31ab..6e68ec6 100644
 +  };
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-stone.js b/main-site/js/explore/rooms/galaxy-pools-stone.js
-index 2960539..57d4f51 100644
+index 2960539..ad7de16 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-stone.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-stone.js
 @@ -1,19 +1,17 @@
@@ -1542,8 +1538,17 @@ index 2960539..57d4f51 100644
 +// The leaning wall on one side of the channel at `angle`, in its two bands: the
 +// upper one catches the lamps, the lower one stands steeper and lies in the dark.
 +function addWall(mason, angle, side) {
-+  // One place on the wall, knocked a little out of line.
-+  function corner(out, share, shade, wear) {
++  // One place on the wall, knocked a little out of line: beside the stairs the wall
++  // is rough, further out it is smooth, and its top is straightest. Only the place
++  // decides how much, or the pieces that share a corner would come apart.
++  function corner(out, share, shade) {
++    let wear = 0.05;
++    if (out < 24) {
++      wear = 0.13;
++    }
++    if (share === 1) {
++      wear = 0.03;
++    }
 +    const floor = floorAt(Math.min(out, ARM_END));
 +    const height = floor + (DECK_HEIGHT - 0.12 - floor) * share;
 +    const knock = (chanceAt(Math.round(out * 20), Math.round(share * 50), 51 + side) - 0.5) * 2 * wear;
@@ -1563,24 +1568,15 @@ index 2960539..57d4f51 100644
 +  for (let column = 0; column < columns; column += 1) {
 +    const from = start + ((end - start) * column) / columns;
 +    const to = start + ((end - start) * (column + 1)) / columns;
-+    // Beside the stairs the wall is rough, further out it is smooth.
-+    let wear = 0.05;
-+    if (from < 24) {
-+      wear = 0.13;
-+    }
 +    bands.forEach(({ shares, shades }, band) => {
 +      let rough = 1;
 +      if (band === 0 && from > PITS_FROM) {
 +        rough = 2;
 +      }
 +      for (let row = 0; row < 2; row += 1) {
-+        let upperWear = wear;
-+        if (row === 0) {
-+          upperWear = 0.03;
-+        }
 +        mason.quad(
-+          corner(from, shares[row], shades[row], upperWear), corner(to, shares[row], shades[row], upperWear),
-+          corner(to, shares[row + 1], shades[row + 1], wear), corner(from, shares[row + 1], shades[row + 1], wear), toward, rough,
++          corner(from, shares[row], shades[row]), corner(to, shares[row], shades[row]),
++          corner(to, shares[row + 1], shades[row + 1]), corner(from, shares[row + 1], shades[row + 1]), toward, rough,
 +        );
 +      }
 +    });
@@ -1599,8 +1595,8 @@ index 2960539..57d4f51 100644
 +  const away = placeOn(angle, 1, 0);
 +  const levels = [1, 0.85, CREASE.up, 0.33, -0.06];
 +  for (let index = 1; index < levels.length; index += 1) {
-+    const upper = corner(end, levels[index - 1], 0.3, 0.03);
-+    const lower = corner(end, levels[index], 0.14, 0.03);
++    const upper = corner(end, levels[index - 1], 0.3);
++    const lower = corner(end, levels[index], 0.14);
 +    const back = [upper, lower].map((place) => {
 +      const [x, z] = placeOn(angle, end, side * (ARM_EDGE[ARM_EDGE.length - 1][1] + 0.1));
 +      return [x, place[1], z, 0.2];

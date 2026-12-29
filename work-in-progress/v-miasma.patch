@@ -1546,7 +1546,7 @@ index aa8193b..b378e81 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..25a277c
+index 0000000..4e0c5ea
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
 @@ -0,0 +1,523 @@
@@ -1584,7 +1584,7 @@ index 0000000..25a277c
 +  // Before the stump, on the way ashore.
 +  [4.9, 42.7, 2.15, 0.06], [6, 42.5, 2.25, -0.05], [6.8, 43.3, 1.1, 0.14], [4, 43.4, 0.7, 0.1], [7.8, 42.6, 0.8, 0.1],
 +  // Round the log's root end and along the ridge.
-+  [-9.8, 26.7, 1.3, 0.2], [-10.9, 27.1, 0.9, 0.2], [-3.4, 52, 0.8, 0.2], [7.4, 53, 1.1, 0.1],
++  [-10.2, 26.1, 1.3, 0.2], [-11.2, 26.5, 0.9, 0.2], [-3.4, 52, 0.8, 0.2], [7.4, 53, 1.1, 0.1],
 +];
 +// Branches half under water behind the raft: x, z, turn, how far they reach.
 +const SUNKEN_BRANCHES = [[1.6, 5.2, 0.4, 2.7], [7.6, 6.6, 2.1, 3.3], [-8.6, 2.9, 3.4, 2.3]];
@@ -1750,7 +1750,7 @@ index 0000000..25a277c
 +  const geometry = makeLimb(THREE, points, {
 +    radiusAt(share) {
 +      const above = Math.max(0, (tall + sunk) * share - sunk);
-+      return thick * (Math.max(0.03, Math.pow(1 - above / tall, 0.85)) + 0.85 * Math.exp(-above / (0.06 + tall * 0.09)));
++      return thick * (Math.max(0.03, Math.pow(Math.max(0, 1 - above / tall), 0.85)) + 0.85 * Math.exp(-above / (0.06 + tall * 0.09)));
 +    },
 +    sides: countFor(quality, 10, 8, 6), segments: countFor(quality, 13, 10, 7), ribs: 4, ribDepth() {
 +      return 0.15;

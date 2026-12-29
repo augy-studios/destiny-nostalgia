@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..71b871c 100644
+index 6c1a2f5..8ab986c 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -537,10 +537,14 @@ export const EXPLORE_MAPS = [
@@ -15,7 +15,7 @@ index 6c1a2f5..71b871c 100644
 +      spot("star-glass", "Star glass in the pool", [-52, 5, -38], 1.5, 0.1),
 +      spot("statues", "Three quiet pillars", [27, 3, -3], -1.2, 0.12),
 +      spot("city", "Look, the far city", [-3, 3, 82], -1.68, 0.12),
-+      spot("bridge", "Harps by the white bridge", [-59.6, 12.8, -87.6], -0.52, 0.07),
++      spot("bridge", "Harps by the white bridge", [-62.4, 13, -90.6], -0.84, 0.07),
 +      spot("behind", "Robed figures behind the dome", [-41.6, 13.2, -106.4], -1.3, 0.24),
 +      spot("grove", "The grove of bare trees", [2, 13.6, -121], -1.35, 0.14),
        spot("above", "High above it all", [44, 52, 66], 0.6, -0.42),
@@ -254,7 +254,7 @@ index 0000000..460ca16
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-crags.js b/main-site/js/explore/ponds/gardens-of-esila-around-crags.js
 new file mode 100644
-index 0000000..8c7ce3a
+index 0000000..2063c1d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-crags.js
 @@ -0,0 +1,105 @@
@@ -316,15 +316,15 @@ index 0000000..8c7ce3a
 +    "    float beside = ridges(spot + vec2(-0.16, 0.10));",
 +    "    float light = smoothstep(0.02, 0.24, here - beside + 0.10 * (noise(spot * 7.0) - 0.5));",
 +    // Most of a mountain lies in the dark; the light picks out a few crags.
-+    "    float chosen = smoothstep(0.47, 0.70, noise(vec2(turn * 5.3 + up * 3.0 + number * 9.0, up * 5.0 + 4.0)));",
++    "    float chosen = smoothstep(0.38, 0.62, noise(vec2(turn * 5.3 + up * 3.0 + number * 9.0, up * 5.0 + 4.0)));",
 +    "    float rim = smoothstep(0.050, 0.0, below) * smoothstep(0.42, 0.62, noise(vec2(turn * 13.0 + 7.0, 5.0 + number * 3.0)));",
 +    "    float seen = inside * max(light * chosen, 0.55 * rim * (0.4 + 0.6 * light)) * smoothstep(0.04, 0.20, up);",
 +    "    vec3 lit = mix(" + shown(THREE, "#5f97b8") + ", " + shown(THREE, "#4e9a98") + ", smoothstep(0.14, 0.34, up));",
 +    "    colour = mix(colour, lit, seen);",
 +    // The body itself takes a breath of the sky's light away, softest at its foot.
-+    "    float body = inside * 0.09 * smoothstep(0.05, 0.18, up);",
++    "    float body = inside * 0.13 * smoothstep(0.05, 0.18, up);",
 +    "    colour = mix(colour, " + shown(THREE, "#16304f") + ", body * (1.0 - seen));",
-+    "    cover = max(cover, max(body, (0.52 - 0.14 * number) * seen));",
++    "    cover = max(cover, max(body, (0.44 - 0.12 * number) * seen));",
 +    "  }",
 +    "  float ends = smoothstep(-0.75, -0.25, turn) * smoothstep(2.45, 1.75, turn);",
 +    "  cover *= ends * (1.0 - 0.9 * wind.z) * (1.0 - stormy);",
@@ -1991,7 +1991,7 @@ index cd004f8..34e5bcb 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-look.js b/main-site/js/explore/ponds/gardens-of-esila-around-look.js
-index ec3a57e..07f602e 100644
+index ec3a57e..f02ba07 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-look.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-look.js
 @@ -5,11 +5,11 @@
@@ -2162,12 +2162,12 @@ index ec3a57e..07f602e 100644
 +  "    float ripple = noise(gardenPoint.xz * 1.6 + wind.x * 0.30) - noise(gardenPoint.zx * 1.6 - wind.x * 0.26);",
 +  "    slope = vec2(ripple, -ripple) * (0.012 + 0.10 * wind.z);",
 +  // Dark violet water, through which the bands show only faintly.
-+  "    stone = mix(vec3(0.088, 0.092, 0.180), stone * vec3(0.34, 0.33, 0.44), 0.20 + 0.18 * nearBy); shine = 1.0; wetSky = 1.0;",
++  "    stone = mix(vec3(0.034, 0.036, 0.074), stone * vec3(0.20, 0.20, 0.28), 0.26 + 0.20 * nearBy); shine = 0.9; wetSky = 0.6;",
 +  "  }",
    "} else if (kind < 4.5) {",
    // Star glass: deep blue with sparks and pale drifts in it.
    "  float drifts = drift(wall / 1.9 + 14.0);",
-@@ -571,6 +596,8 @@ const SOLID_COLOUR = [
+@@ -571,10 +596,12 @@ const SOLID_COLOUR = [
    "  float spark = smoothstep(0.12, 0.02, length(spot)) * step(0.62, noise(cell * 7.7 + 3.5)) * (1.0 - smoothstep(18.0, 60.0, away));",
    "  glow = vec3(0.45, 0.62, 1.0) * spark * 0.9 + vec3(0.02, 0.05, 0.17) * smoothstep(0.5, 0.85, drifts);",
    "  face = normalize(mix(face, flatFace, 0.7));",
@@ -2176,6 +2176,11 @@ index ec3a57e..07f602e 100644
    "  shine = 0.8; wetSky = 0.9;",
    "} else if (kind < 5.5) {",
    "  stone = vec3(0.02);",
+-  "  glow = mix(vec3(0.16, 1.05, 1.15), vec3(1.5, 0.16, 0.20), step(0.5, mossy)) * tone;",
++  "  glow = mix(vec3(0.16, 1.05, 1.15), vec3(1.05, 0.045, 0.13), step(0.5, mossy)) * tone;",
+   "} else if (kind < 6.5) {",
+   "  vec3 bark = texture2D(barkMap, gardenPlace.yx * vec2(0.8, 0.22)).rgb;",
+   "  light = greyOf(bark);",
 @@ -594,7 +621,8 @@ const SOLID_COLOUR = [
    "} else if (kind < 9.5) {",
    // Still water in the small pools.
@@ -2212,7 +2217,7 @@ index ec3a57e..07f602e 100644
 +  "  shine = 0.9; wetSky = 0.6;",
 +  "} else if (kind == 16.0) {",
 +  // The far city: blue stone, paler toward the light, dark openings.
-+  "  stone = mix(vec3(0.055, 0.150, 0.330), vec3(0.42, 0.64, 0.88), mossy) * tone * (0.72 + 0.55 * drift(wall / vec2(9.0, 30.0) + 5.0));",
++  "  stone = mix(vec3(0.016, 0.066, 0.165), vec3(0.27, 0.50, 0.74), mossy) * tone * (0.72 + 0.55 * drift(wall / vec2(9.0, 30.0) + 5.0));",
 +  "} else if (kind == 17.0) {",
 +  "  stone = vec3(0.16, 0.13, 0.12) * tone * (0.7 + 0.8 * light);",
 +  "  shine = 0.8; wetSky = 0.35;",
@@ -2223,8 +2228,8 @@ index ec3a57e..07f602e 100644
 +  "  vec2 flow = wall + 0.7 * vec2(noise(wall * 0.55 + 3.0), noise(wall.yx * 0.55 + 27.0));",
 +  "  float streaks = 0.55 * noise(flow * vec2(0.34, 1.25) + 8.0) + 0.30 * noise(flow * vec2(0.9, 3.4) + 30.0) + 0.15 * noise(flow * vec2(2.6, 9.0) + 50.0);",
 +  "  float cloud = drift(wall * vec2(0.42, 0.62) + 90.0);",
-+  "  stone = mix(vec3(0.018, 0.026, 0.072), vec3(0.022, 0.082, 0.122), smoothstep(0.44, 0.66, drift(wall * vec2(0.6, 1.1) + 64.0)));",
-+  "  stone = mix(stone, vec3(0.115, 0.135, 0.290), smoothstep(0.44, 0.70, streaks * 0.75 + 0.25 * cloud));",
++  "  stone = mix(vec3(0.026, 0.038, 0.110), vec3(0.030, 0.105, 0.160), smoothstep(0.44, 0.66, drift(wall * vec2(0.6, 1.1) + 64.0)));",
++  "  stone = mix(stone, vec3(0.190, 0.225, 0.430), smoothstep(0.40, 0.66, streaks * 0.75 + 0.25 * cloud));",
 +  "  stone = mix(stone, vec3(0.50, 0.44, 0.60), smoothstep(0.36, 0.92, mossy + (cloud - 0.5) * 0.9 + (streaks - 0.5) * 0.7));",
 +  "  stone *= tone * mix(1.0, 0.76 + 0.7 * fine, 0.6 * nearBy);",
 +  "  if (gardenPlace.x > 8.0) {",
@@ -2554,7 +2559,7 @@ index 8d5c38e..b9f498a 100644
      } else {
        // Long banks out over the open cloud.
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
-index 94f4375..1af9e48 100644
+index 94f4375..63a219e 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-plan.js
 @@ -10,7 +10,7 @@ export const WATER = -0.2;
@@ -2736,7 +2741,7 @@ index 94f4375..1af9e48 100644
 +// The second garden: its own pair of harps, the white bridge, the round marble
 +// floor, the green pool and the grove before the dome's back door. `height` is its
 +// ground.
-+export const SECOND_HARP = { x: -56.4, z: -97.5, turn: -0.59, height: 10.6, size: 0.94 };
++export const SECOND_HARP = { x: -56.4, z: -97.5, turn: -0.74, height: 10.6, size: 0.94 };
 +export const BRIDGE = { from: [-54.4, 10.72, -98.8], to: [-41.6, 10.72, -107.6], half: 2.5 };
 +export const PLAZA = { x: -21, z: -116, radius: 12, height: 10.6 };
 +export const GREEN_POOL = { x: -4, z: -131, radius: 6.4, height: 10.2 };
@@ -2893,7 +2898,7 @@ index 94f4375..1af9e48 100644
 +});
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js b/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js
 new file mode 100644
-index 0000000..8822eb1
+index 0000000..de9748e
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js
 @@ -0,0 +1,246 @@
@@ -2954,7 +2959,7 @@ index 0000000..8822eb1
 +  const foot = height + FLOOR;
 +  const base = { x, y: foot, z, around: Math.round(52 * fine) };
 +  addTurned(heap, [[radius + 0.5, -0.2], [radius + 0.5, 0.1, true], [radius + 0.34, 0.14, true], [radius + 0.3, 0.62, true], [radius + 0.38, 0.68, true], [radius + 0.36, 0.78, true], [radius + 0.02, 0.8, true]], { ...base, ...LILAC, tone: 0.9 });
-+  addTurned(heap, [[radius + 0.02, 0.8], [radius + 0.03, tall * 0.6], [radius, tall - 0.1], [radius - 0.08, tall, true], [radius - 0.5, tall, true], [radius - 0.56, tall - 0.3]], { ...base, ...LILAC, tone: 0.86, moss: 0.78 });
++  addTurned(heap, [[radius + 0.02, 0.8], [radius + 0.03, tall * 0.6], [radius, tall - 0.1], [radius - 0.08, tall, true], [radius - 0.5, tall, true], [radius - 0.56, tall - 0.3]], { ...base, ...LILAC, tone: 1.08, moss: 0.6 });
 +  addTurned(heap, [[radius - 0.5, tall - 0.16], [radius * 0.5, tall + 0.14], [0, tall + 0.3]], { ...base, ...SOIL, around: Math.round(24 * fine) });
 +  for (const middle of [3.3, 0.9]) {
 +    for (let slat = 0; slat < 9; slat += 1) {
@@ -3145,7 +3150,7 @@ index 0000000..8822eb1
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-second.js b/main-site/js/explore/ponds/gardens-of-esila-around-second.js
 new file mode 100644
-index 0000000..7adb161
+index 0000000..e5ca458
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-second.js
 @@ -0,0 +1,194 @@
@@ -3207,7 +3212,7 @@ index 0000000..7adb161
 +    const out = side * (half + 0.55);
 +    addTurned(heap, [[0.6, -0.8], [0.58, 0.72], [0.52, 0.78, true], [0, 0.82]], { ...LILAC, x: to[0] - ((to[2] - from[2]) / long) * out, y: to[1], z: to[2] + ((to[0] - from[0]) / long) * out, around: Math.max(9, Math.round(16 * fine)) });
 +  }
-+  addCrag(heap, { x: -63, z: -94.4, top: 12.1, foot: 9.4, rows: [[0, 1.5], [0.4, 1.55], [1, 0.9]], rough: 0.5, seed: 417, tone: 0.95, moss: 0.95, dome: 0.5, around: Math.round(16 * fine), up: Math.max(4, Math.round(6 * fine)) });
++  addCrag(heap, { x: -65, z: -96.8, top: 12.1, foot: 9.4, rows: [[0, 1.5], [0.4, 1.55], [1, 0.9]], rough: 0.5, seed: 417, tone: 0.95, moss: 0.95, dome: 0.5, around: Math.round(16 * fine), up: Math.max(4, Math.round(6 * fine)) });
 +}
 +
 +// Adds the pool, the walls and the shrines.
@@ -3449,10 +3454,10 @@ index e3fc43e..1c63844 100644
  }
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-star.js b/main-site/js/explore/ponds/gardens-of-esila-around-star.js
 new file mode 100644
-index 0000000..9dbeff2
+index 0000000..d171690
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-star.js
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,307 @@
 +// Explore: the pool of star glass in the Gardens of Esila (see
 +// gardens-of-esila-around.js): carved shrines of dark blue stone that stand in shallow water over
 +// bands of marble, each with a slim blade of star glass in a white lattice, the
@@ -3482,7 +3487,11 @@ index 0000000..9dbeff2
 +// `hasProngs` says whether two pointed prongs stand beside it too.
 +export function addStarBlade(heap, place, tall, turn, fine, hasProngs = true) {
 +  const [x, y, z] = place;
-+  const wide = tall * 0.05;
++  let wide = tall * 0.05;
++  if (!hasProngs) {
++    // On a shrine it is shorter, but as broad as the others.
++    wide = tall * 0.064;
++  }
 +  const thick = tall * 0.026;
 +  const middle = [x, y + tall / 2, z];
 +  const glass = { kind: KIND.glass, tone: 1, moss: 0, open: 1 };
@@ -3509,7 +3518,7 @@ index 0000000..9dbeff2
 +        const share = step / steps;
 +        const across = side * wide * 1.32 * Math.sin(0.35 + share * 5.4) * (1.35 - 0.4 * share);
 +        const spot = turned(x, z, turn, across, face * thick * (1.75 - 0.3 * share));
-+        bar.push([spot[0], y + tall * (0.02 + 0.46 * share), spot[1], tall * 0.0085 * (1.5 - 0.8 * share)]);
++        bar.push([spot[0], y + tall * (0.02 + 0.46 * share), spot[1], tall * 0.011 * (1.5 - 0.8 * share)]);
 +      }
 +      addTube(heap, bar, { ...CLEAN, around: 4, squash: 0.8 });
 +    }
@@ -3758,10 +3767,10 @@ index 0000000..9dbeff2
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-stonework.js b/main-site/js/explore/ponds/gardens-of-esila-around-stonework.js
 new file mode 100644
-index 0000000..27a68ca
+index 0000000..be42845
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-stonework.js
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,228 @@
 +// Explore: the pieces that the Awoken stonework of the Gardens of Esila is put
 +// together from (see gardens-of-esila-around.js): flat faces with sharp edges,
 +// blocks, steps, long walls, the great squat urns and the lamps of glass.
@@ -3793,7 +3802,8 @@ index 0000000..27a68ca
 +// Adds a flat face with corners of its own, so that its edges stay sharp. It
 +// shows on the side turned away from `behind`, [x, y, z].
 +export function addFace(heap, corners, look, behind) {
-+  const isAway = isAwayFrom(corners[0], corners[1], corners[2], behind);
++  // The first corners of a long outline may lie in one line, so it takes one half way.
++  const isAway = isAwayFrom(corners[0], corners[Math.floor(corners.length / 2)], corners[corners.length - 1], behind);
 +  const mark = markOf(look);
 +  const numbers = corners.map((corner) => {
 +    return heap.corner(corner[0], corner[1], corner[2], mark);

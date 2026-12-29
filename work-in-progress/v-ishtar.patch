@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..d42c856 100644
+index 39971e0..66fc27d 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -66,12 +66,38 @@ index 39971e0..d42c856 100644
  
  export const BASIN = SPIRE_FOOT;
  // The game's own ground is cut off here; the lip goes on from there.
-@@ -42,18 +43,18 @@ const HEIGHTS = [
-   [-37, -40, 14], [-42, -26, 24], [-45, -8, 29], [-47, 16, 31], [-49, 40, 35], [-51, 60, 46], [-42, 86, 54], [-25, 104, 58], [-12, 126, 61], [-10, 160, 63], [0, 210, 65],
+@@ -19,14 +20,17 @@ export const LIP_START = -24;
+ 
+ // The feet of the walls as [x, z]. The open air is on the left-hand side of
+ // the way along each line, seen from above; round the ravine it's the other way.
+-const LEFT_OF_STREET = [[-38, -37], [-40, -16], [-42, 6], [-43, 30], [-44, 56], [-36, 78], [-20, 96], [-7, 118], [-5, 150], [2, 178], [20, 204]];
+-const RIGHT_OF_STREET = [[34, 196], [14, 175], [8, 150], [9, 120], [19, 97], [35, 80], [45, 66], [50, 57], [51.5, 44], [50.5, 25], [48.5, 8], [38, 5], [35.5, -4], [36.5, -18], [40, -28]];
++const LEFT_OF_STREET = [[-38, -37], [-40, -16], [-42, 6], [-43, 30], [-44, 56], [-39, 78], [-32, 97], [-25, 116], [-21, 134], [-23, 152], [-19, 178], [-7, 204], [18, 226], [52, 238]];
++const RIGHT_OF_STREET = [[74, 214], [48, 206], [33, 193], [25, 175], [21, 152], [23, 136], [21, 118], [28, 98], [37, 80], [45, 66], [50, 57], [51.5, 44], [50.5, 25], [48.5, 8], [38, 5], [35.5, -4], [36.5, -18], [40, -28]];
+ const OUTER_LEFT = [[-900, 262], [-640, 268], [-480, 250], [-360, 235], [-270, 215], [-205, 180], [-172, 130], [-168, 70], [-156, 10], [-138, -28], [-114, -46], [-98, -57], [-78, -60], [-58, -56], [-46, -47], [-38, -37]];
+-const OUTER_RIGHT = [[40, -28], [54, -26], [64, -16], [67, 2], [56, 6], [56.5, 17], [68, 24], [74, 36], [75, 52], [74, 64], [64, 66], [62, 78], [52, 81], [51, 94], [42, 98], [40, 112], [44, 126], [58, 136], [72, 148], [84, 164], [96, 180], [112, 186], [128, 176], [133, 152], [134, 124], [136, 104], [146, 84], [166, 72], [190, 76], [214, 90], [238, 104], [250, 140], [262, 200], [300, 232], [380, 245], [500, 255], [660, 270], [900, 262]];
++const OUTER_RIGHT = [[40, -28], [54, -26], [64, -16], [67, 2], [56, 6], [56.5, 17], [68, 24], [74, 36], [75, 52], [74, 64], [64, 66], [62, 78], [52, 81], [51, 94], [48, 100], [48, 113], [50, 126], [58, 136], [72, 148], [84, 164], [96, 180], [112, 186], [128, 176], [133, 152], [134, 124], [136, 104], [146, 84], [166, 72], [190, 76], [214, 90], [238, 104], [250, 140], [262, 200], [300, 232], [380, 245], [500, 255], [660, 270], [900, 262]];
+ // The cliff under the mast, which turns one corner after another into the sun
+ // (02), and what stands before it on the left and on the right (03).
+-const CLIFF = [[73, 38], [75, 52], [74, 64], [64, 66], [62, 78], [52, 81], [51, 94], [42, 98]];
++const CLIFF = [[73, 38], [75, 52], [74, 64], [64, 66], [62, 78], [52, 81], [51, 94], [48, 100]];
+ const LEDGE = [[58, 131], [69, 131], [78, 136], [85, 143], [87, 153]];
++// Heads of rock on both sides of the canyon, which give it its ragged edge (0m40).
++const CANYON_LEFT = [[-32, 97], [-25, 116], [-21, 134], [-23, 152]];
++const CANYON_RIGHT = [[21, 152], [23, 136], [21, 118], [28, 98]];
+ const OUTCROP = [[134, 142], [134, 124], [136, 104], [146, 84]];
+ const FRONT = [[-38, -37], [-26, -38], [-12, -35], [2, -37], [16, -36], [28, -32], [40, -28]];
+ const RAVINE = [[-44, 14.8], [-46, 19], [-52, 26], [-66, 29], [-80, 24], [-85, 8], [-83, -4], [-88, -12], [-104, -16], [-92, -32], [-70, -46], [-52, -44], [-54, -36], [-68, -34], [-62, -20], [-55, -11], [-48.5, -1], [-43.5, 8.8]];
+@@ -39,21 +43,21 @@ const STREET = [...LEFT_OF_STREET, ...RIGHT_OF_STREET, ...FRONT.slice(1, -1).rev
+ 
+ // How high the plain is, as [x, z, height]; between them it's worked out.
+ const HEIGHTS = [
+-  [-37, -40, 14], [-42, -26, 24], [-45, -8, 29], [-47, 16, 31], [-49, 40, 35], [-51, 60, 46], [-42, 86, 54], [-25, 104, 58], [-12, 126, 61], [-10, 160, 63], [0, 210, 65],
++  [-37, -40, 14], [-42, -26, 24], [-45, -8, 29], [-47, 16, 31], [-49, 40, 35], [-51, 60, 46], [-46, 86, 52], [-38, 104, 47], [-31, 122, 41], [-34, 150, 47], [-31, 180, 40], [-10, 214, 36], [16, 238, 40], [-60, 130, 60], [-50, 210, 56],
    [-57, 32, 42], [-68, 36, 53], [-88, 28, 58], [-93, 2, 61], [-112, -18, 66], [-100, -42, 54], [-70, -54, 46], [-48, -46, 28], [-57, -24, 44], [-54, -4, 34],
    [-140, -30, 54], [-162, 60, 60], [-160, 140, 66], [-260, 240, 72], [-600, 300, 78],
 -  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 9], [46, 86, 6.5], [38, 96, 6.5], [36, 108, 12], [24, 106, 33], [15, 126, 60], [16, 160, 62], [40, 210, 64],
-+  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 11], [46, 86, 15], [38, 96, 21], [36, 108, 30], [24, 106, 40], [15, 126, 47], [16, 160, 54], [40, 210, 64],
++  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 11], [46, 86, 15], [40, 96, 20], [36, 106, 27], [32, 119, 39], [33, 134, 42], [33, 158, 37], [38, 188, 44], [62, 216, 52],
    [60, 140, 40], [76, 152, 44], [92, 170, 56], [140, 170, 50], [150, 110, 36], [170, 90, 30], [168, 250, 56], [190, 150, 38], [206, 110, 28], [236, 130, 30], [270, 230, 52], [600, 300, 70],
    [0, 360, 72], [-300, 500, 86], [300, 500, 82], [0, 800, 96],
  ];
@@ -85,12 +111,12 @@ index 39971e0..d42c856 100644
 -  medium: { wall: 2.7, wallRows: 21, outer: 6.6, outerRows: 27, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
 -  high: { wall: 1.9, wallRows: 30, outer: 4.4, outerRows: 40, plain: 5.5, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -28 },
 +  low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 11, plain: 14.6, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
-+  medium: { wall: 3.3, wallRows: 16, outer: 8.4, outerRows: 19, plain: 10.4, floor: 4, lip: 1.8, turns: 104, peak: 15, stackLow: -24 },
-+  high: { wall: 2.6, wallRows: 21, outer: 6, outerRows: 24, plain: 7, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -16 },
++  medium: { wall: 3.3, wallRows: 16, outer: 8.4, outerRows: 19, plain: 10.4, floor: 4, lip: 1.8, turns: 104, peak: 12, stackLow: -24 },
++  high: { wall: 2.6, wallRows: 21, outer: 6, outerRows: 24, plain: 7, floor: 3, lip: 1.1, turns: 156, peak: 18, stackLow: -16 },
  };
  
  // The ground an orb feels out here, in squares of CELL metres.
-@@ -321,7 +322,7 @@ function samplesOf(line, step, isFinerNearby) {
+@@ -321,7 +325,7 @@ function samplesOf(line, step, isFinerNearby) {
      if (away > 340) {
        wide = step * 4;
      } else if (away < 125 && isFinerNearby) {
@@ -99,7 +125,106 @@ index 39971e0..d42c856 100644
      }
      const count = Math.max(1, Math.round(long / wide));
      for (let part = 0; part < count; part += 1) {
-@@ -426,7 +427,7 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
+@@ -340,6 +344,14 @@ function samplesOf(line, step, isFinerNearby) {
+   });
+ }
+ 
++// How far a leaning wall stands out at `share` of its way down (0 at its edge, 1
++// at its foot). Where it leans far back it does so in broken steps.
++function steppedShare(share, along) {
++  const place = share * 3 + (noiseAt(along * 0.045, 7, 2) - 0.5) * 1.4 * Math.sin(share * Math.PI);
++  const level = Math.floor(place);
++  return mix(share, (level + smooth(0.55, 1, place - level)) / 3, 0.7);
++}
++
+ // How many metres of rock lie behind a place on a wall, up to 20.
+ function rockBehind({ x, z, outX, outZ }) {
+   let far = 1;
+@@ -349,12 +361,44 @@ function rockBehind({ x, z, outX, outZ }) {
+   return far;
+ }
+ 
++// Goes along a line of [x, z] and adds a place wherever it crosses one of the
++// two ends of a gap, so that a wall stops right there however long its pieces are.
++function withGapEnds(line, gap) {
++  if (gap === null) {
++    return line;
++  }
++  const result = [line[0]];
++  for (let index = 1; index < line.length; index += 1) {
++    const [fromX, fromZ] = line[index - 1];
++    const [toX, toZ] = line[index];
++    const shares = [gap[0], gap[1]].map((end) => { return (end - fromZ) / (toZ - fromZ); });
++    shares.sort((one, two) => { return one - two; });
++    for (const share of shares) {
++      if (share > 0.001 && share < 0.999) {
++        result.push([mix(fromX, toX, share), mix(fromZ, toZ, share)]);
++      }
++    }
++    result.push([toX, toZ]);
++  }
++  return result;
++}
++
++// The room the tunnel itself takes up: [left, right, near, far, height].
++const TUNNEL_ROOM = [-46, -28, 8, 16, 5.6];
++
++// Whether a piece of wall with these four corners would reach into the tunnel.
++function isInTunnelRoom(places) {
++  const [left, right, near, far, height] = TUNNEL_ROOM;
++  const [allX, allY, allZ] = [0, 1, 2].map((axis) => { return places.map((place) => { return place[axis]; }); });
++  return Math.max(...allX) > left && Math.min(...allX) < right && Math.max(...allZ) > near && Math.min(...allZ) < far && Math.min(...allY) < height;
++}
++
+ // One wall. `low` is where its foot is, topOf(x, z) how high it goes, `lean`
+-// how far its foot stands before its edge, `rubble` the height of the slope of
++// how far its foot stands before its edge (a number, or a function of z), `rubble` the height of the slope of
+ // broken stone at its foot and how far that goes out, `inset` how far the whole
+ // wall stands back. Nothing is built in `gap`.
+ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = null, inset = 0, seed, rough = 1, coarse = 1, gap = null, isFinerNearby = false }) {
+-  const samples = samplesOf(line, step, isFinerNearby);
++  const samples = samplesOf(withGapEnds(line, gap), step, isFinerNearby);
+   // Where the rock is thin, a wall that stands back mustn't come out behind it.
+   const backs = samples.map((sample) => {
+     if (inset === 0) {
+@@ -362,6 +406,12 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
+     }
+     return Math.min(inset, Math.max(1.6, rockBehind(sample) * 0.5));
+   });
++  const leans = samples.map((sample) => {
++    if (typeof lean === "function") {
++      return lean(sample.z);
++    }
++    return lean;
++  });
+   const rows = [];
+   // The rows are closer together towards the edge, which most eyes are near.
+   for (let row = 0; row <= rowCount; row += 1) {
+@@ -374,7 +424,7 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
+       const small = (noiseAt(x * 0.24, y * 0.3 + seed, z * 0.24) - 0.5) * 1.9;
+       const free = mix(1, freedomAt(x, z), smooth(-30, -8, y));
+       const calm = Math.min(1, (top - low) / 16) * rough * free * (1 - 0.6 * smooth(0.86, 1, share));
+-      let out = lean * (1 - share) * free - backs[index] + (big * Math.min(1, share * 4) * (1 - share * 0.7) + ((block.out + 0.9) * (0.35 + 0.65 * block.face) - 2.6) * (0.4 + 0.6 * coarse) * 0.85 + small) * calm;
++      let out = leans[index] * steppedShare(1 - share, along) * free - backs[index] + (big * Math.min(1, share * 4) * (1 - share * 0.7) + ((block.out + 0.9) * (0.35 + 0.65 * block.face) - 2.6) * (0.4 + 0.6 * coarse) * 0.85 + small) * calm;
+       let sand = 0.02 + 0.5 * smooth(0.08, 0, share);
+       let open = 0.42 + 0.58 * block.face;
+       let tone = 0.86 + 0.26 * block.tone;
+@@ -415,8 +465,12 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
+   let keep = null;
+   if (gap !== null) {
+     keep = (row, column) => {
+-      const { place } = rows[row][column];
+-      return samples[column].z < gap[0] || samples[column].z > gap[1] || place[1] > gap[2];
++      const places = [[0, 0], [0, 1], [1, 0], [1, 1]].map(([up, along]) => { return rows[row + up][column + along].place; });
++      if (isInTunnelRoom(places)) {
++        return false;
++      }
++      const middle = (samples[column].z + samples[column + 1].z) / 2;
++      return middle < gap[0] || middle > gap[1] || places[0][1] > gap[2];
+     };
+   }
+   surface.addNet(rows, { keep, isTurned: true });
+@@ -426,7 +480,7 @@ function buildWall(surface, line, { step, rowCount, low, topOf, lean, rubble = n
  // walls leave a gap. It starts at the rim of the game's tunnel.
  function buildMouth(surface) {
    const count = 26;
@@ -108,7 +233,7 @@ index 39971e0..d42c856 100644
    const rows = rings.map(([wide, back]) => {
      return Array.from({ length: count + 1 }, (unused, step) => {
        const angle = (-0.12 + (step / count) * 1.24) * Math.PI;
-@@ -573,43 +574,85 @@ function duneHeight(x, z) {
+@@ -573,43 +627,85 @@ function duneHeight(x, z) {
    const away = Math.hypot(x - SPIRE_AT[0], z - SPIRE_AT[2]);
    const wide = noiseAt(x * 0.0052 + 3, 2, z * 0.0087) - 0.5;
    const long = noiseAt(x * 0.013 + z * 0.006, 6, z * 0.024) - 0.5;
@@ -220,7 +345,29 @@ index 39971e0..d42c856 100644
      return ring(radius, duneHeight, (x, z) => { return { tint: [1.05, 1, 0.94], sand: 0.97, spot: [x / 12, z / 12] }; });
    });
    surface.addNet(sandy.reverse(), { isRound: true });
-@@ -718,7 +761,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -702,6 +798,12 @@ export function lipGroundAt(x, z) {
+   return lipHeight(x, z);
+ }
+ 
++// How far the walls along the street lean back. Beside the houses they are sheer;
++// past them they open into the wide bright V of the canyon (0m35, 3m46).
++function streetLean(z) {
++  return 1.5 + 8 * smooth(84, 116, z);
++}
++
+ // Builds the land. Returns { rock, floor, sand }: the rock, the sand up at the
+ // town, and the basin, one geometry each.
+ // Pauses with rest() between its parts.
+@@ -710,7 +812,7 @@ export async function buildLand(THREE, quality, rest) {
+   const rock = createSurface(THREE);
+   const floor = createSurface(THREE);
+   const sand = createSurface(THREE);
+-  const inner = { step: sizes.wall, rowCount: sizes.wallRows, low: -2.5, topOf: plainHeight, lean: 1.5 };
++  const inner = { step: sizes.wall, rowCount: sizes.wallRows, low: -2.5, topOf: plainHeight, lean: streetLean };
+   buildWall(rock, LEFT_OF_STREET, { ...inner, seed: 3, gap: TUNNEL });
+   buildWall(rock, RIGHT_OF_STREET, { ...inner, seed: 21 });
+   await rest();
+@@ -718,7 +820,7 @@ export async function buildLand(THREE, quality, rest) {
    buildWall(rock, [...RAVINE, RAVINE[0]].reverse(), { ...inner, step: sizes.wall * 2, rowCount: Math.round(sizes.wallRows * 0.6), low: -1.5, lean: -0.6, inset: 7, seed: 60, rough: 0.2, gap: TUNNEL });
    buildMouth(rock);
    await rest();
@@ -229,15 +376,18 @@ index 39971e0..d42c856 100644
    // One wall all round the outside. Past the end of the street it only goes up
    // to the lip.
    buildWall(rock, [...OUTER_LEFT, ...FRONT.slice(1, -1), ...OUTER_RIGHT], {
-@@ -737,6 +780,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -736,7 +838,10 @@ export async function buildLand(THREE, quality, rest) {
+   stackBoulders(rock, quality, CLIFF, { topAt: plainHeight, low: sizes.stackLow, out: 1.5, lean: 0.16, seed: 5 });
    stackBoulders(rock, quality, LEDGE, { topAt() { return -4.5; }, low: sizes.stackLow - 8, out: 2, lean: 0.05, seed: 11, size: 1.3, hasBacks: true });
    stackBoulders(rock, quality, OUTCROP, { topAt: plainHeight, low: sizes.stackLow, out: 1, lean: 0.1, seed: 17, size: 1.2 });
++  stackBoulders(rock, quality, CANYON_LEFT, { topAt(x, z) { return plainHeight(x, z) + 3; }, low: 30, out: 1.5, lean: 0.28, seed: 23, size: 1.45 });
++  stackBoulders(rock, quality, CANYON_RIGHT, { topAt(x, z) { return plainHeight(x, z) + 3; }, low: 24, out: 1.5, lean: 0.28, seed: 31, size: 1.45 });
    await rest();
 +  buildPillars(rock, quality);
    buildPlain(rock, sizes.plain);
    await rest();
    for (const peak of PEAKS) {
-@@ -745,7 +789,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -745,7 +850,7 @@ export async function buildLand(THREE, quality, rest) {
    buildFloor(floor, sizes.floor);
    await rest();
    buildLip(floor, sizes.lip);
