@@ -1,0 +1,1660 @@
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-blocks.js b/main-site/js/explore/ponds/drowned-wishes-around-blocks.js
+new file mode 100644
+index 0000000..485e1e7
+--- /dev/null
++++ b/main-site/js/explore/ponds/drowned-wishes-around-blocks.js
+@@ -0,0 +1,241 @@
++// Explore: cut stone for the Bay of Drowned Wishes (see
++// drowned-wishes-around.js): blocks, slabs, leaning boulders and splinters of
++// crystal with flat faces and chipped edges, as the rock there breaks. Each is a
++// box from which planes cut pieces off, so that every face is truly flat and
++// every edge is sharp.
++
++// A number from 0 to 1 for a block's `number`-th choice.
++function choose(seed, number) {
++  const value = Math.sin(seed * 91.7 + number * 47.3 + 3.1) * 43758.5453;
++  return value - Math.floor(value);
++}
++
++// Cuts away what lies past a plane [x, y, z, away] from a body made of faces
++// ({ corners: [[x, y, z], ...], isEdge }). The cut becomes a new face.
++function cutBy(faces, plane, isEdge) {
++  const kept = [];
++  const rim = [];
++  for (const face of faces) {
++    const corners = [];
++    for (let index = 0; index < face.corners.length; index += 1) {
++      const here = face.corners[index];
++      const next = face.corners[(index + 1) % face.corners.length];
++      const hereOut = here[0] * plane[0] + here[1] * plane[1] + here[2] * plane[2] - plane[3];
++      const nextOut = next[0] * plane[0] + next[1] * plane[1] + next[2] * plane[2] - plane[3];
++      if (hereOut <= 0) {
++        corners.push(here);
++      }
++      if ((hereOut < 0 && nextOut > 0) || (hereOut > 0 && nextOut < 0)) {
++        const share = hereOut / (hereOut - nextOut);
++        const place = [here[0] + (next[0] - here[0]) * share, here[1] + (next[1] - here[1]) * share, here[2] + (next[2] - here[2]) * share];
++        corners.push(place);
++        rim.push(place);
++      }
++    }
++    if (corners.length > 2) {
++      kept.push({ corners, isEdge: face.isEdge });
++    }
++  }
++  if (rim.length < 3) {
++    return kept;
++  }
++  // The rim's points in order round their middle, each once.
++  const middle = [0, 1, 2].map((part) => { return rim.reduce((sum, place) => { return sum + place[part]; }, 0) / rim.length; });
++  let sideX = [plane[1], -plane[0], 0];
++  if (Math.abs(plane[2]) > 0.8) {
++    sideX = [0, plane[2], -plane[1]];
++  }
++  const long = Math.hypot(sideX[0], sideX[1], sideX[2]);
++  sideX = sideX.map((value) => { return value / long; });
++  const sideY = [plane[1] * sideX[2] - plane[2] * sideX[1], plane[2] * sideX[0] - plane[0] * sideX[2], plane[0] * sideX[1] - plane[1] * sideX[0]];
++  const turned = rim.map((place) => {
++    const off = [place[0] - middle[0], place[1] - middle[1], place[2] - middle[2]];
++    return { place, angle: Math.atan2(off[0] * sideY[0] + off[1] * sideY[1] + off[2] * sideY[2], off[0] * sideX[0] + off[1] * sideX[1] + off[2] * sideX[2]) };
++  });
++  turned.sort((first, second) => { return first.angle - second.angle; });
++  const corners = [];
++  for (const row of turned) {
++    const last = corners[corners.length - 1];
++    if (last === undefined || Math.hypot(last[0] - row.place[0], last[1] - row.place[1], last[2] - row.place[2]) > 0.0005) {
++      corners.push(row.place);
++    }
++  }
++  if (corners.length > 2) {
++    kept.push({ corners, isEdge });
++  }
++  return kept;
++}
++
++// Turns a way round x, then z, then y.
++function turnedBy(way, turns) {
++  let [wayX, wayY, wayZ] = way;
++  let cosine = Math.cos(turns[0]);
++  let sine = Math.sin(turns[0]);
++  [wayY, wayZ] = [wayY * cosine - wayZ * sine, wayY * sine + wayZ * cosine];
++  cosine = Math.cos(turns[2]);
++  sine = Math.sin(turns[2]);
++  [wayX, wayY] = [wayX * cosine - wayY * sine, wayX * sine + wayY * cosine];
++  cosine = Math.cos(turns[1]);
++  sine = Math.sin(turns[1]);
++  return [wayX * cosine + wayZ * sine, wayY, -wayX * sine + wayZ * cosine];
++}
++
++// Cuts one block. `given`: { at (its middle), size: [wide, tall, deep], turns:
++// [round x, y, z], seed, cuts (how many corners are broken off), bite (how much
++// goes with them, 0 to 1), chip (metres of the thin faces along the edges, 0 for
++// none), step (no side of a triangle is longer: 0 leaves faces whole), wear (how
++// uneven the faces are, metres), taper (how much narrower the top is) }.
++// Calls `add(place, normal, isEdge)` for the three corners of each triangle.
++export function cutBlock(given, add) {
++  const options = Object.assign({ turns: [0, 0, 0], cuts: 4, bite: 0.4, chip: 0.08, step: 0, wear: 0, taper: 0 }, given);
++  const [halfX, halfY, halfZ] = options.size.map((value) => { return value / 2; });
++  const boxPlanes = [];
++  for (const [axis, half] of [[0, halfX], [1, halfY], [2, halfZ]]) {
++    for (const side of [-1, 1]) {
++      const plane = [0, 0, 0, half];
++      plane[axis] = side;
++      // Sides are never quite square to each other.
++      for (let part = 0; part < 3; part += 1) {
++        if (part !== axis) {
++          plane[part] = (choose(options.seed, axis * 7 + part * 3 + side + 20) - 0.5) * 0.24;
++        }
++      }
++      if (axis !== 1) {
++        plane[1] += options.taper;
++        plane[3] -= options.taper * halfY * 0.4;
++      }
++      const length = Math.hypot(plane[0], plane[1], plane[2]);
++      boxPlanes.push([plane[0] / length, plane[1] / length, plane[2] / length, plane[3] / length]);
++    }
++  }
++  const far = Math.max(halfX, halfY, halfZ) * 4;
++  let faces = [];
++  for (const [first, second, third] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
++    for (const side of [-far, far]) {
++      const corners = [[-far, -far], [far, -far], [far, far], [-far, far]].map((pair) => {
++        const corner = [0, 0, 0];
++        corner[first] = pair[0];
++        corner[second] = pair[1];
++        corner[third] = side;
++        return corner;
++      });
++      faces.push({ corners, isEdge: false });
++    }
++  }
++  for (const plane of boxPlanes) {
++    faces = cutBy(faces, plane, false);
++  }
++  // Corners that broke off.
++  for (let index = 0; index < options.cuts; index += 1) {
++    const signs = [0, 1, 2].map((part) => { return Math.sign(choose(options.seed, index * 5 + part + 40) - 0.5); });
++    const way = [signs[0] * (0.25 + choose(options.seed, index * 5 + 60)) / halfX, signs[1] * (0.25 + choose(options.seed, index * 5 + 61)) / halfY, signs[2] * (0.25 + choose(options.seed, index * 5 + 62)) / halfZ];
++    const length = Math.hypot(way[0], way[1], way[2]);
++    const reach = Math.abs(way[0]) * halfX + Math.abs(way[1]) * halfY + Math.abs(way[2]) * halfZ;
++    faces = cutBy(faces, [way[0] / length, way[1] / length, way[2] / length, (reach / length) * (1 - options.bite * (0.35 + 0.65 * choose(options.seed, index * 5 + 63)))], false);
++  }
++  // The box's edges are worn off a little, each its own way.
++  if (options.chip > 0) {
++    for (let first = 0; first < 6; first += 1) {
++      for (let second = first + 1; second < 6; second += 1) {
++        if (Math.floor(first / 2) === Math.floor(second / 2)) {
++          continue;
++        }
++        const one = boxPlanes[first];
++        const other = boxPlanes[second];
++        const share = 0.35 + 0.3 * choose(options.seed, first * 6 + second + 80);
++        const way = [0, 1, 2].map((part) => { return one[part] * share + other[part] * (1 - share); });
++        const length = Math.hypot(way[0], way[1], way[2]);
++        const reach = (one[3] * share + other[3] * (1 - share)) / length;
++        faces = cutBy(faces, [way[0] / length, way[1] / length, way[2] / length, reach - options.chip * (0.4 + choose(options.seed, first * 6 + second + 120))], true);
++      }
++    }
++  }
++
++  // Uneven faces: every point is pushed the same way for all faces that meet there.
++  function worn(place) {
++    if (options.wear === 0) {
++      return place;
++    }
++    const seed = options.seed;
++    return [
++      place[0] + options.wear * Math.sin(place[1] * 1.9 + seed) * Math.sin(place[2] * 1.3 + seed * 2),
++      place[1] + options.wear * Math.sin(place[0] * 1.6 + seed * 3) * Math.sin(place[2] * 1.7 + seed),
++      place[2] + options.wear * Math.sin(place[1] * 1.5 + seed * 5) * Math.sin(place[0] * 1.8 + seed * 2),
++    ];
++  }
++
++  // Hands on one triangle, halved along its longest side while that is too long.
++  function hand(one, two, three, normal, isEdge) {
++    const sides = [[one, two, three], [two, three, one], [three, one, two]].map((row) => {
++      return { row, length: Math.hypot(row[0][0] - row[1][0], row[0][1] - row[1][1], row[0][2] - row[1][2]) };
++    });
++    sides.sort((first, second) => { return second.length - first.length; });
++    if (options.step > 0 && sides[0].length > options.step) {
++      const [from, to, other] = sides[0].row;
++      const half = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2];
++      hand(from, half, other, normal, isEdge);
++      hand(half, to, other, normal, isEdge);
++      return;
++    }
++    for (const corner of [one, two, three]) {
++      const place = turnedBy(worn(corner), options.turns);
++      add([place[0] + options.at[0], place[1] + options.at[1], place[2] + options.at[2]], normal, isEdge);
++    }
++  }
++
++  for (const face of faces) {
++    const corners = face.corners;
++    // The way it looks: summed over its corners, and outward.
++    const way = [0, 0, 0];
++    const middle = [0, 0, 0];
++    for (let index = 0; index < corners.length; index += 1) {
++      const here = corners[index];
++      const next = corners[(index + 1) % corners.length];
++      way[0] += (here[1] - next[1]) * (here[2] + next[2]);
++      way[1] += (here[2] - next[2]) * (here[0] + next[0]);
++      way[2] += (here[0] - next[0]) * (here[1] + next[1]);
++      for (let part = 0; part < 3; part += 1) {
++        middle[part] += here[part] / corners.length;
++      }
++    }
++    const length = Math.hypot(way[0], way[1], way[2]);
++    if (length < 0.0001) {
++      continue;
++    }
++    let isTurned = false;
++    if (way[0] * middle[0] + way[1] * middle[1] + way[2] * middle[2] < 0) {
++      isTurned = true;
++    }
++    let side = 1;
++    if (isTurned) {
++      side = -1;
++    }
++    const normal = turnedBy([way[0] / length * side, way[1] / length * side, way[2] / length * side], options.turns);
++    for (let index = 1; index < corners.length - 1; index += 1) {
++      if (isTurned) {
++        hand(corners[0], corners[index + 1], corners[index], normal, face.isEdge);
++      } else {
++        hand(corners[0], corners[index], corners[index + 1], normal, face.isEdge);
++      }
++    }
++  }
++}
++
++// Adds a cut block to a heap of the bay's rock (see makeHeap in the stone file).
++// `look`: { kind, tone, moss }.
++export function addCutStone(heap, given, look) {
++  let corners = [];
++  cutBlock(given, function add(place, normal, isEdge) {
++    let tone = look.tone;
++    if (isEdge) {
++      tone *= 1.16;
++    }
++    // Darker toward its foot, where it sits in the shade.
++    const up = (place[1] - given.at[1]) / Math.max(given.size[1], 1);
++    corners.push(heap.corner(place[0], place[1], place[2], [look.kind, tone, look.moss, Math.min(1, 0.78 + 0.4 * up)]));
++    if (corners.length === 3) {
++      heap.face(corners[0], corners[1], corners[2]);
++      corners = [];
++    }
++  });
++}
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
+new file mode 100644
+index 0000000..6871336
+--- /dev/null
++++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
+@@ -0,0 +1,241 @@
++// Explore: how the caves of the Bay of Drowned Wishes look (see
++// drowned-wishes-around-caves.js). Shader pieces only; the look file
++// (drowned-wishes-around-look.js) puts them together with what the rest of the
++// bay uses. The light is worked out beforehand and kept in every corner; the
++// haze is added up along the line of sight, from a small picture of the caves'
++// air seen from above.
++
++import { CAVE_FIELD, POOL } from "./drowned-wishes-around-caves-plan.js";
++import { LAIR } from "./drowned-wishes-around-plan.js";
++
++// A number written for a shader.
++function written(value) {
++  return value.toFixed(3);
++}
++
++// caveAir(eye, point): the haze between the two: its colour, and how much of
++// what lies behind still shows. caveGlowAt(spot): the light from all sides.
++export const CAVE_AIR_GLSL = [
++  "uniform sampler2D caveAirMap;",
++  "uniform sampler2D caveLightMap;",
++  "uniform float airTime;",
++  "vec2 cavePlace(vec2 spot) {",
++  "  return (spot - vec2(" + written(CAVE_FIELD.left) + ", " + written(CAVE_FIELD.far) + ")) / vec2(" + written(CAVE_FIELD.right - CAVE_FIELD.left) + ", " + written(CAVE_FIELD.near - CAVE_FIELD.far) + ");",
++  "}",
++  "vec3 caveGlowAt(vec2 spot) {",
++  "  vec3 root = texture2D(caveLightMap, cavePlace(spot)).rgb;",
++  "  return root * root;",
++  "}",
++  "vec4 caveAir(vec3 eye, vec3 point) {",
++  "  vec3 way = point - eye;",
++  "  float each = length(way) / 7.0;",
++  "  vec3 colour = vec3(0.0);",
++  "  float shows = 1.0;",
++  "  for (int step = 0; step < 7; step += 1) {",
++  "    vec3 here = eye + way * (float(step) + 0.5) / 7.0;",
++  "    vec4 air = texture2D(caveAirMap, cavePlace(here.xz));",
++  "    vec3 tint = air.rgb * air.rgb;",
++  // In the hall the dust is brighter high up, most of all by the hole.
++  "    if (here.x > 107.0 && here.z < -60.0) {",
++  "      vec2 fromHole = here.xz - vec2(" + written(LAIR.holeX) + ", " + written(LAIR.holeZ) + ");",
++  "      float bright = exp(-dot(fromHole, fromHole) / 260.0);",
++  "      tint *= 0.74 + 0.45 * smoothstep(5.0, 18.0, here.y) + 1.5 * bright * smoothstep(9.0, 21.0, here.y);",
++  "      air.a *= 1.0 - 0.75 * smoothstep(20.0, 28.0, here.y);",
++  "    }",
++  "    float gone = 1.0 - exp(-air.a / 12.0 * each);",
++  "    colour += tint * gone * shows;",
++  "    shows *= 1.0 - gone;",
++  "  }",
++  "  return vec4(colour, shows);",
++  "}",
++].join("\n");
++
++// The rock of the caves. mark: stuff (0 rock, 1 crystal, 2 glittering gravel),
++// tone (100 is plain), moss, wet. lit: the light there, as its root.
++export const CAVE_COLOUR = [
++  "float stuff = floor(bayMark.x + 0.5);",
++  "float tone = bayMark.y / 100.0;",
++  "float mossy = bayMark.z / 255.0;",
++  "float wet = bayMark.w / 255.0;",
++  "vec3 toEye = cameraPosition - bayPoint;",
++  "float away = length(toEye);",
++  "toEye /= max(0.001, away);",
++  "vec3 flatFace = normalize(cross(dFdx(bayPoint), dFdy(bayPoint)));",
++  "vec3 face = normalize(bayNormal);",
++  "if (dot(flatFace, face) < 0.0) { flatFace = -flatFace; }",
++  "float cushion = mossy * smoothstep(0.3, 0.8, face.y);",
++  "face = normalize(mix(face, flatFace, 0.5 * (1.0 - 0.9 * cushion)));",
++  "vec3 plainFace = face;",
++  "vec3 share = pow(abs(face), vec3(5.0));",
++  "share /= share.x + share.y + share.z;",
++  "float nearBy = 1.0 - smoothstep(5.0, 26.0, away);",
++  "vec2 wallPlace = bayPoint.xy;",
++  "if (share.x > share.z) { wallPlace = bayPoint.zy; }",
++  "if (share.y > max(share.x, share.z)) { wallPlace = bayPoint.xz; }",
++  "vec3 grain = texture2D(rockMap, bayPoint.zy / 5.3).rgb * share.x + texture2D(rockMap, bayPoint.xz / 5.3).rgb * share.y + texture2D(rockMap, bayPoint.xy / 5.3).rgb * share.z;",
++  "float light = greyOf(grain);",
++  "float wide = greyOf(texture2D(rockMap, wallPlace.yx / 23.0).rgb);",
++  "float fine = texture2D(rockMap, wallPlace / 1.3 + 0.7).g;",
++  "float patchy = drift(wallPlace / 5.0 + 50.0);",
++  // Long cracks along the joints, dark, wandering.
++  "vec2 bent = wallPlace + 0.6 * vec2(noise(wallPlace * 0.8), noise(wallPlace.yx * 0.8 + 9.0));",
++  "float pixel = length(fwidth(wallPlace));",
++  "float oneWay = noise(bent * vec2(0.42, 0.09) + 3.0);",
++  "float otherWay = noise(bent * vec2(0.07, 0.40) + 40.0);",
++  "float crack = abs(oneWay - 0.5) / max(0.0001, fwidth(oneWay)) * pixel;",
++  "if (noise(wallPlace * 0.23 + 60.0) > 0.5) { crack = abs(otherWay - 0.47) / max(0.0001, fwidth(otherWay)) * pixel; }",
++  "float crackWide = 0.07 * smoothstep(0.30, 0.75, noise(wallPlace * 0.9 + 21.0));",
++  "float split = (1.0 - smoothstep(0.3 * crackWide, crackWide + pixel, crack)) * smoothstep(0.0, 0.03, crackWide) * smoothstep(0.40, 0.58, patchy);",
++  "vec2 slope = slopeOf(rockMap, wallPlace, 5.3, greyOf(texture2D(rockMap, wallPlace / 5.3).rgb)) * 0.15 + slopeOf(rockMap, wallPlace.yx, 23.0, wide).yx * 0.18;",
++  "slope = clamp(slope, vec2(-1.1), vec2(1.1)) * (1.0 - 0.8 * step(0.5, stuff) * step(stuff, 1.5));",
++  "if (share.y > max(share.x, share.z)) { face += vec3(slope.x, 0.0, slope.y); }",
++  "else if (share.x > share.z) { face += vec3(0.0, slope.y, slope.x); }",
++  "else { face += vec3(slope, 0.0); }",
++  "face = normalize(face);",
++  // Plain grey-brown stone: its hue in each cave comes from the light.
++  "vec3 stone = mix(vec3(0.105, 0.088, 0.080), vec3(0.440, 0.365, 0.325), smoothstep(-0.08, 0.72, light)) * (0.66 + 1.35 * wide) * tone;",
++  "stone *= mix(1.0, 0.55 + 1.5 * fine, 0.65 * nearBy);",
++  // Water stains that run down the walls, and paler worn places.
++  "stone *= mix(1.0, 0.62, 0.8 * smoothstep(0.50, 0.68, drift(wallPlace / vec2(2.6, 10.0) + 20.0)) * (1.0 - share.y));",
++  "stone = mix(stone, vec3(0.40, 0.37, 0.35) * (0.35 + 2.0 * light) * tone, 0.45 * smoothstep(0.55, 0.72, patchy));",
++  "stone *= 1.0 - 0.62 * split;",
++  // Pebbles and grit on the floors.
++  "float level = smoothstep(0.75, 0.95, plainFace.y) * (1.0 - cushion);",
++  "vec2 pebbles = texture2D(plateMap, bayPoint.xz / 3.4).rg;",
++  "stone *= mix(1.0, (0.62 + 0.7 * pebbles.r) * mix(0.62, 1.0, pebbles.g), 0.7 * level * nearBy * smoothstep(0.35, 0.6, drift(bayPoint.xz / 3.1 + 11.0)));",
++  "float mossHere = smoothstep(0.28, 0.72, face.y * 0.8 + (patchy - 0.5) * 0.9 + (light - 0.2) * 0.7) * mossy;",
++  "vec3 moss = mix(vec3(0.115, 0.085, 0.024), vec3(0.265, 0.205, 0.058), drift(bayPoint.xz / 2.4 + 8.0)) * (0.35 + 2.6 * light) * (0.45 + 1.9 * fine);",
++  "stone = mix(stone, moss, mossHere);",
++  "vec3 lit = bayLit.rgb / 255.0;",
++  "lit = lit * lit * 3.0;",
++  // The bumps of the stone turn a little to the light.
++  "vec3 mostly = normalize(vec3(0.34, 0.78, 0.30));",
++  "lit *= clamp(1.0 + 1.15 * (dot(face, mostly) - dot(plainFace, mostly)), 0.3, 1.8);",
++  "vec3 glow = vec3(0.0);",
++  "if (stuff > 0.5 && stuff < 1.5) {",
++  // Clear blue crystal: every face its own blue, pale at the edges, with clouds
++  // and thin veils inside that shift as one passes.
++  "  float slant = 0.5 + 0.5 * dot(flatFace, normalize(vec3(-0.45, 0.35, 0.82)));",
++  "  vec3 within = bayPoint - toEye * 0.9;",
++  "  float cloud = drift(within.xy * 0.7 + within.z * 0.5) * 0.6 + 0.4 * drift(within.zy * 1.7 + within.x);",
++  "  float veil = smoothstep(0.10, 0.0, abs(noise(within.zy * 0.9 + within.x * 0.8) - 0.5)) * noise(within.xy * 1.3 + 4.0);",
++  "  float edge = smoothstep(1.35, 1.75, tone);",
++  "  float rim = pow(1.0 - clamp(abs(dot(face, toEye)), 0.0, 1.0), 3.0);",
++  "  vec3 body = mix(vec3(0.030, 0.105, 0.33), vec3(0.20, 0.50, 0.80), smoothstep(0.25, 0.95, slant * 0.75 + cloud * 0.55));",
++  "  body = mix(body, vec3(0.50, 0.80, 0.98), 0.75 * edge + 0.4 * veil + 0.45 * rim);",
++  "  body *= mix(0.75, 1.0, fine) * min(tone, 1.15);",
++  "  stone = body * 0.5;",
++  "  glow = body * lit * 0.55;",
++  "  wet = 0.25;",
++  "}",
++  "if (stuff > 1.5) {",
++  // Dark gravel of broken crystal: every grain flashes from its own side.
++  "  vec2 cell = floor(wallPlace * 9.0);",
++  "  float pick = noise(cell * 0.73 + 3.0);",
++  "  float side = noise(cell * 1.37 + 40.0) * 6.28;",
++  "  float flash = pow(max(0.0, 0.5 + 0.5 * cos(side + dot(toEye, vec3(9.0, 5.0, 7.0)))), 12.0) * step(0.58, pick) * nearBy;",
++  "  vec3 hue = mix(vec3(1.0, 0.45, 0.16), vec3(0.48, 0.30, 1.0), step(0.5, fract(pick * 17.0)));",
++  "  hue = mix(hue, vec3(0.5, 0.75, 1.0), step(0.55, fract(pick * 31.0)));",
++  "  stone = vec3(0.075, 0.080, 0.150) * (0.4 + 1.5 * fine) * tone;",
++  "  glow = hue * flash * (0.25 + 1.6 * dot(lit, vec3(0.33))) * smoothstep(0.42, 0.18, length(fract(wallPlace * 9.0) - 0.5));",
++  "}",
++  "stone *= 1.0 - 0.42 * wet;",
++].join("\n");
++
++// Puts light, wet shine and dark backs together.
++export const CAVE_LIGHTING = [
++  "float dim = 1.0 - 0.22 * bayWind.z;",
++  "vec3 seen = (stone * lit + glow) * dim;",
++  // Wet stone gives back the light air at a low angle, in torn streaks.
++  "float sheen = wet * pow(1.0 - clamp(dot(normalize(mix(plainFace, face, 0.35)), toEye), 0.0, 1.0), 4.0) * smoothstep(0.36, 0.60, drift(bayPoint.xz * vec2(1.5, 0.8)) + (light - 0.25) * 0.5);",
++  "seen += lit * vec3(0.80, 0.95, 1.10) * sheen * 1.5 * dim;",
++  "if (!gl_FrontFacing) { seen *= 0.12; }",
++  "outgoingLight = seen;",
++].join("\n");
++
++// The same for wood, leaves and grass that stand in the caves: lit from all
++// sides, and from above under the hole.
++export const CAVE_PLANT_LIGHTING = [
++  "vec3 allRound = caveGlowAt(bayPoint.xz);",
++  "vec2 offHole = bayPoint.xz - vec2(" + written(LAIR.holeX) + ", " + written(LAIR.holeZ) + ");",
++  "float fromAbove = exp(-dot(offHole, offHole) / 420.0) * step(107.0, bayPoint.x) * step(bayPoint.z, -60.0);",
++  "vec3 lit = allRound * (0.8 + 0.3 * face.y) + vec3(1.32, 1.02, 0.98) * fromAbove * (0.35 + 0.65 * max(0.0, dot(face, normalize(vec3(offHole.x * -0.05, 1.0, offHole.y * -0.05)))));",
++  "outgoingLight = (stone * lit * 1.35 + glow) * (1.0 - 0.22 * bayWind.z);",
++].join("\n");
++
++export const CAVE_FOG = [
++  "vec4 between = caveAir(cameraPosition, bayPoint);",
++  "gl_FragColor.rgb = gl_FragColor.rgb * between.a + between.rgb * (1.0 - 0.22 * bayWind.z);",
++].join("\n");
++
++/* ------------------------------------------------------------------ */
++/* The pool                                                             */
++/* ------------------------------------------------------------------ */
++
++// The still water in the cave of plants: dark, with rafts of green duckweed, and
++// the plants' light drawn out toward whoever looks. `glows` are rows of
++// [x, y, z, reach] for the banks of plants it mirrors.
++export function makePoolWater(THREE, shared, cornerNoise, glows) {
++  const geometry = new THREE.PlaneGeometry(38, 27, 1, 1);
++  geometry.rotateX(-Math.PI / 2);
++  geometry.translate(POOL.x + 3.4, POOL.water, POOL.z - 0.6);
++  const material = new THREE.ShaderMaterial({
++    uniforms: { airTime: shared.airTime, caveAirMap: shared.caveAirMap, caveLightMap: shared.caveLightMap, cornerNumbers: shared.cornerNumbers },
++    vertexShader: ["varying vec3 place;", "void main() {", "  place = (modelMatrix * vec4(position, 1.0)).xyz;", "  gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);", "}"].join("\n"),
++    fragmentShader: [
++      "varying vec3 place;",
++      cornerNoise,
++      CAVE_AIR_GLSL,
++      "void main() {",
++      "  vec3 toEye = normalize(cameraPosition - place);",
++      "  float away = distance(cameraPosition, place);",
++      "  vec2 ripple = vec2(noise(place.xz * 1.6 + airTime * 0.11), noise(place.zx * 1.7 - airTime * 0.09)) - 0.5;",
++      "  ripple += 0.5 * (vec2(noise(place.xz * 6.0 + airTime * 0.3), noise(place.zx * 6.3 + 9.0 - airTime * 0.25)) - 0.5);",
++      "  vec3 upward = normalize(vec3(ripple.x * 0.09, 1.0, ripple.y * 0.09));",
++      "  vec3 back = reflect(-toEye, upward);",
++      "  float shine = 0.03 + 0.97 * pow(1.0 - clamp(dot(upward, toEye), 0.0, 1.0), 5.0);",
++      "  vec3 colour = vec3(0.010, 0.020, 0.024) + caveGlowAt(place.xz) * vec3(0.20, 0.28, 0.32) * shine;",
++      // Each bank of plants, as far as the mirrored line of sight passes it by.
++      ...glows.map((glow) => {
++        return [
++          "  {",
++          "    vec3 toGlow = vec3(" + written(glow[0]) + ", " + written(glow[1]) + ", " + written(glow[2]) + ") - place;",
++          "    float along = max(0.0, dot(toGlow, back));",
++          "    vec3 past = back * along - toGlow;",
++          "    colour += vec3(0.55, 1.15, 1.20) * exp(-dot(past.xz, past.xz) / " + written(glow[3] * glow[3]) + " - past.y * past.y / 1.1) * (0.06 + shine) * 1.5;",
++          "  }",
++        ].join("\n");
++      }),
++      // Duckweed: rafts of small round leaves, thickest round the plants.
++      "  float raft = smoothstep(0.50, 0.62, 0.62 * noise(place.xz * 0.34 + 4.0) + 0.38 * noise(place.xz * 1.5 + 20.0) + 0.16 * exp(-dot(place.xz - vec2(" + written(glows[0][0]) + ", " + written(glows[0][2]) + "), place.xz - vec2(" + written(glows[0][0]) + ", " + written(glows[0][2]) + ")) / 60.0));",
++      "  vec2 cell = floor(place.xz * 4.4);",
++      "  float leaf = 0.0;",
++      "  float ring = 0.0;",
++      "  float hue = 0.0;",
++      "  for (int row = -1; row <= 1; row += 1) {",
++      "    for (int column = -1; column <= 1; column += 1) {",
++      "      vec2 home = cell + vec2(float(column), float(row));",
++      "      vec2 seat = home + 0.5 + 0.7 * (vec2(noise(home * 0.71 + 5.0), noise(home * 0.83 + 31.0)) - 0.5);",
++      "      float wide = 0.26 + 0.42 * noise(home * 0.57 + 70.0);",
++      "      float off = length(place.xz * 4.4 - seat) / wide;",
++      "      if (off < 1.0) { leaf = 1.0; ring = smoothstep(0.62, 0.95, off); hue = noise(home * 0.91 + 12.0); }",
++      "    }",
++      "  }",
++      "  float far = smoothstep(14.0, 30.0, away);",
++      "  leaf = mix(leaf, 0.75, far) * raft;",
++      "  vec3 light = caveGlowAt(place.xz);",
++      "  {",
++      "    vec2 off = place.xz - vec2(" + written(glows[0][0]) + ", " + written(glows[0][2]) + ");",
++      "    light += vec3(0.60, 1.30, 1.20) * exp(-dot(off, off) / 46.0);",
++      "  }",
++      "  vec3 green = mix(vec3(0.060, 0.155, 0.030), vec3(0.135, 0.260, 0.045), hue) * (0.75 + 0.9 * ring);",
++      "  colour = mix(colour, green * light * 1.5, leaf);",
++      "  vec4 between = caveAir(cameraPosition, place);",
++      "  gl_FragColor = vec4(colour * between.a + between.rgb, 1.0);",
++      "}",
++    ].join("\n"),
++  });
++  const mesh = new THREE.Mesh(geometry, material);
++  mesh.name = "around-cave-pool";
++  return mesh;
++}
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
+new file mode 100644
+index 0000000..2445b91
+--- /dev/null
++++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
+@@ -0,0 +1,491 @@
++// Explore: the caves of the Bay of Drowned Wishes as numbers (see
++// drowned-wishes-around.js). One function says for any point how deep it lies
++// in the rock; the walls, the floor an orb rests on and the light are all worked
++// out of that, so they always agree.
++//
++// The way through: the porch under the great slab, a low dark tunnel past two
++// slabs of blue crystal, a ledge over a long hall full of pink dust, down into
++// its grassy hollow and up to the blue terrace at the far end. From there a wet
++// passage runs back inside the cliff and drops into the blue cavern behind the
++// cave mouth, with a pool of glowing plants beside it. All of it is one loop.
++//
++// No drawing here. x to the right, -z ahead, in metres.
++
++import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
++import { DOOR, LAIR, MOUTH } from "./drowned-wishes-around-plan.js";
++
++// The still water in the cave of plants, and how far the caves' maps of light
++// and air reach.
++export const POOL = { x: 71, z: 88, wide: 13.4, deep: 11.4, water: 0.6 };
++export const CAVE_FIELD = { left: -16, right: 156, far: -136, near: 118 };
++// The chest at the end of the hall.
++export const CHEST = { x: 127, y: 9.42, z: -57.4 };
++// The two slabs of crystal in the tunnel stand round here.
++export const CRYSTALS = { x: 101.6, z: -118.6 };
++
++// Passages: a middle line of [x, floor, z, half width, height], and for those
++// under leaning slabs ("tent") how far to one side the roof's ridge lies (-1 to
++// 1). `rough` is how far the blocks of their walls stand out (metres).
++const PASSAGES = [
++  // The recess before the door, wide open to the bay.
++  { line: [[82, 3.7, -117.5, 9, 11.5], [84.4, 3.7, -117.5, 7.4, 9.6], [86.6, 3.75, -117.5, 5, 6.8]], roof: "arch", rough: 0.5 },
++  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.2, -114, 5.4, 9]], roof: "arch", rough: 1.1 },
++  // Out behind the terrace, and all the way back through the cliff.
++  {
++    line: [
++      [136.6, 9, -57, 2, 3.8], [138.4, 8.6, -51, 2.7, 5.4], [140.6, 8.1, -41, 3.5, 6.8], [140, 7.5, -30, 2.7, 6.2], [134, 7.2, -14, 2.5, 6], [128, 7, 0, 3, 6.6],
++      [112, 5.6, 28, 2.6, 5.8], [84, 4.7, 46, 3, 6.4], [60, 4.4, 63, 2.7, 6], [51.5, 4.2, 77, 2.8, 5.6], [47.5, 3.6, 87, 3, 6],
++    ],
++    roof: "tent", peak: 0.35, rough: 0.9,
++  },
++  // From the mouth to the blue cavern.
++  { line: [[11, 0.1, 64, 14.5, 17], [11.4, 0.1, 67.4, 12.5, 13.5], [12.6, 0.2, 71, 10.2, 9.8], [13.6, 0.45, 76, 8.8, 8.4], [15.6, 0.8, 83, 7.6, 7.6], [21.6, 1.3, 90.5, 6.6, 7.4], [30, 1.7, 95.5, 6, 7.6]], roof: "arch", rough: 1.2 },
++  // The dark gap to the pool, over a step of rubble.
++  { line: [[49, 1.9, 97, 2.9, 6.6], [54.5, 2.6, 95.4, 2.4, 5.8], [60, 1.2, 93, 3.2, 6.6]], roof: "tent", peak: -0.3, rough: 0.8 },
++  // The pool's far arm, the tent-shaped gap, and the red-brown cave past it.
++  { line: [[80, 0.7, 86.4, 5.4, 7.4], [86.4, 0.9, 83.6, 5, 6.6], [90.4, 1.1, 80.6, 2.3, 4.8], [93.6, 1.2, 78, 3.6, 5.4], [98.6, 1.4, 73.4, 3.8, 5.2], [102.4, 1.8, 69.6, 3, 4]], roof: "tent", peak: 0.2, rough: 0.8 },
++];
++
++// Bodies of rock inside the caves: middle [x, y, z], half sizes, and how far
++// blocks stand out on them.
++const BODIES = [
++  // The hall's two mossy domes and the one before the terrace.
++  { at: [126, 3.6, -97], half: [3.5, 4.1, 3.3], rough: 0.25 },
++  { at: [125, 3.4, -85.4], half: [3.1, 5.6, 3], rough: 0.25 },
++  { at: [130.6, 3.4, -77.6], half: [3.7, 6.2, 3.3], rough: 0.25 },
++  // The pale pillar by the second tree.
++  { at: [138.6, 6, -98], half: [3.3, 10.4, 3.4], rough: 1.3 },
++  // Rubble: on the tunnel's right, under the crystal, and in the gap to the pool.
++  { at: [97.8, 4.2, -114.4], half: [3.6, 3.4, 2.1], rough: 0.7 },
++  { at: [105.6, 6.6, -113.4], half: [3.4, 2.9, 1.7], rough: 0.4 },
++  { at: [54.6, 1.4, 97], half: [2.4, 2.6, 1.4], rough: 0.6 },
++  { at: [102.6, 1, 69.4], half: [2.6, 3.2, 2.6], rough: 0.8 },
++  // The sloping rock over the cavern's bank of plants, and a boulder by its wall.
++  { at: [30.4, 4.6, 107.4], half: [9, 2.2, 3.4], rough: 0.5 },
++  { at: [47, 1.6, 104.6], half: [2.6, 2.6, 2.2], rough: 0.6 },
++  // The banks the plants grow on.
++  { at: [68.6, 0, 82.6], half: [5.2, 1, 3.6], rough: 0 },
++  { at: [86.8, 0.4, 87.2], half: [4.2, 1.2, 2], rough: 0 },
++  { at: [33.4, 1.4, 104], half: [6, 1.2, 3], rough: 0 },
++  { at: [143.6, 7.4, -36.4], half: [2, 1.3, 3.6], rough: 0 },
++];
++
++/* ------------------------------------------------------------------ */
++/* Blocks of stone                                                      */
++/* ------------------------------------------------------------------ */
++
++// A list of numbers from 0 to 1 that never changes, read by whole numbers.
++const CHANCES = new Float32Array(4096);
++for (let index = 0; index < CHANCES.length; index += 1) {
++  const value = Math.sin(index * 127.1 + 74.7) * 43758.5453;
++  CHANCES[index] = value - Math.floor(value);
++}
++
++// How far the stone stands out at a point, 0 to 1: a wall broken along clean
++// joints into blocks, each with its own depth and slant. Read in all three
++// directions, so that it goes round corners.
++function blocksIn(pointX, pointY, pointZ, wide, tall, seed) {
++  const placeX = (pointX + 0.9 * Math.sin(pointY * 0.31 + pointZ * 0.17 + seed)) / wide;
++  const placeY = (pointY + 0.7 * Math.sin(pointX * 0.23 + seed) + 0.7 * Math.sin(pointZ * 0.27)) / tall;
++  const placeZ = (pointZ + 0.9 * Math.sin(pointY * 0.27 - pointX * 0.21 + seed)) / wide;
++  const firstX = Math.floor(placeX - 0.5);
++  const firstY = Math.floor(placeY - 0.5);
++  const firstZ = Math.floor(placeZ - 0.5);
++  let nearest = 9;
++  let depth = 0;
++  for (let column = firstX; column <= firstX + 1; column += 1) {
++    for (let row = firstY; row <= firstY + 1; row += 1) {
++      for (let layer = firstZ; layer <= firstZ + 1; layer += 1) {
++        const number = Math.imul(column, 73856093) ^ Math.imul(row, 19349663) ^ Math.imul(layer, 83492791) ^ (seed * 977);
++        const offX = placeX - column - 0.24 - 0.52 * CHANCES[number & 4095];
++        const offY = placeY - row - 0.24 - 0.52 * CHANCES[(number >> 3) & 4095];
++        const offZ = placeZ - layer - 0.24 - 0.52 * CHANCES[(number >> 6) & 4095];
++        const away = Math.max(Math.abs(offX), Math.abs(offY), Math.abs(offZ)) + 0.18 * (Math.abs(offX) + Math.abs(offY) + Math.abs(offZ));
++        if (away < nearest) {
++          nearest = away;
++          depth = CHANCES[(number >> 9) & 4095] + (CHANCES[(number >> 11) & 4095] - 0.5) * offX * 1.2 + (CHANCES[(number >> 13) & 4095] - 0.6) * offY * 1.2 + (CHANCES[(number >> 15) & 4095] - 0.5) * offZ * 1.2;
++        }
++      }
++    }
++  }
++  return depth;
++}
++
++/* ------------------------------------------------------------------ */
++/* The rooms                                                            */
++/* ------------------------------------------------------------------ */
++
++// What a room says about a point: how far it is into the wall or the roof, how
++// far under the floor (both below 0 in the air), and how rough the wall is.
++const room = { wall: 0, under: 0, rough: 0 };
++
++// Asks a passage. Returns false when the point is well away from it.
++function askPassage(passage, pointX, pointY, pointZ) {
++  if (pointX < passage.least[0] || pointX > passage.most[0] || pointZ < passage.least[2] || pointZ > passage.most[2] || pointY < passage.least[1] || pointY > passage.most[1]) {
++    return false;
++  }
++  const line = passage.line;
++  let nearest = Infinity;
++  let aside = 0;
++  let past = -Infinity;
++  let number = 1;
++  let along = 0;
++  for (let index = 1; index < line.length; index += 1) {
++    const from = line[index - 1];
++    const wayX = line[index][0] - from[0];
++    const wayZ = line[index][2] - from[2];
++    const length = Math.sqrt(wayX * wayX + wayZ * wayZ);
++    const offX = pointX - from[0];
++    const offZ = pointZ - from[2];
++    const here = (offX * wayX + offZ * wayZ) / (length * length);
++    const share = Math.min(1, Math.max(0, here));
++    const awayX = offX - wayX * share;
++    const awayZ = offZ - wayZ * share;
++    const away = awayX * awayX + awayZ * awayZ;
++    if (away < nearest) {
++      nearest = away;
++      number = index;
++      along = share;
++      aside = (offX * -wayZ + offZ * wayX) / length;
++      past = -Infinity;
++      if ((index === 1 && here < 0) || (index === line.length - 1 && here > 1)) {
++        past = Math.abs(here - share) * length;
++      } else if (here !== share) {
++        // Outside a bend: round it.
++        aside = Math.sign(aside) * Math.sqrt(away);
++      }
++    }
++  }
++  const from = line[number - 1];
++  const to = line[number];
++  const floor = from[1] + (to[1] - from[1]) * along;
++  const half = from[3] + (to[3] - from[3]) * along;
++  const tall = from[4] + (to[4] - from[4]) * along;
++  const up = pointY - floor;
++  let wall = 0;
++  if (passage.roof === "arch") {
++    // Low and wide: upright at the sides, nearly flat above.
++    const across = Math.min(3, Math.abs(aside) / half);
++    const height = Math.min(3, Math.max(0, up) / tall);
++    wall = (Math.pow(across * across * across + height * height * height, 1 / 3) - 1) * Math.min(half, tall);
++  } else {
++    // Two leaning slabs that meet in a ridge.
++    const ridge = passage.peak * half;
++    const right = Math.hypot(tall * 0.78, half - ridge);
++    const left = Math.hypot(tall * 0.78, half + ridge);
++    wall = Math.max(
++      ((aside - ridge) * tall * 0.78 + (up - tall) * (half - ridge)) / right,
++      ((ridge - aside) * tall * 0.78 + (up - tall) * (half + ridge)) / left,
++      Math.abs(aside) - half,
++    );
++  }
++  room.wall = Math.max(wall, past);
++  room.under = -up;
++  room.rough = passage.rough;
++  return true;
++}
++
++// The hall's floor: the ledge one comes in on, a broken edge and a slope down
++// to the hollow, and the rocky rise to the terrace at the far end.
++function hallFloorAt(pointX, pointZ) {
++  const ragged = (fractalNoise(pointX * 0.24 + 9, pointZ * 0.12 + 40, 673, 2) - 0.5) * 3.4;
++  const edge = pointZ + 105.8 + ragged;
++  const broad = (fractalNoise(pointX * 0.13 + 5, pointZ * 0.13 + 60, 671, 2) - 0.5) * 1.5;
++  let height = 4.4 + broad;
++  height = Math.max(height, 7.4 - Math.max(0, edge) * 0.42);
++  height += (9.5 + broad * 0.18 - height) * smoothStep(0.5, -0.4, edge);
++  // Up to the terrace in broken steps.
++  const rise = smoothStep(-73.5, -65, pointZ + ragged * 0.6);
++  const steps = Math.floor(rise * 6 + 0.35) / 6;
++  height += (9 - height) * (rise * 0.35 + steps * 0.65);
++  // The terrace's own low steps lie across it.
++  height += 0.42 * smoothStep(-60.4, -59.8, pointZ + ragged * 0.7 + 0.12 * (pointX - 125)) * smoothStep(131, 129, pointX);
++  return height;
++}
++
++// Asks the hall.
++function askHall(pointX, pointY, pointZ) {
++  if (pointX < 100 || pointX > 152 || pointZ < -134 || pointZ > -40 || pointY > 60) {
++    return false;
++  }
++  const bend = (fractalNoise(pointX * 0.07 + 11, pointZ * 0.07 + 30, 675, 2) - 0.5) * 7;
++  // Its outline: a long room with cut corners.
++  const offX = Math.abs(pointX - 124.8) - 14.6 - bend * 0.6;
++  const offZ = Math.abs(pointZ + 87.4) - 34 - bend * 0.4;
++  let outline = Math.max(offX, offZ, (offX + offZ) * 0.7071 + 3.4);
++  // The wall of stacked blocks that hides half the terrace from the ledge.
++  const jut = Math.max(Math.abs(pointX - 111.6) - 5.6, Math.abs(pointZ + 92.2) - 6.4 - 0.1 * pointY);
++  outline = Math.max(outline, -jut);
++  // The roof: high in the middle, lower over the ledge and the terrace.
++  const vault = 19.6 - 2.6 * smoothStep(-104, -114, pointZ) - 4.4 * smoothStep(-76, -62, pointZ) + bend * 0.4;
++  let wall = Math.max(outline, pointY - vault, (outline + pointY - vault) * 0.7071 + 2.4);
++  // The hole up to the sky.
++  const fromHole = Math.hypot(pointX - LAIR.holeX, pointZ - LAIR.holeZ);
++  const shaft = Math.max(fromHole - LAIR.holeRadius - 2.4 * smoothStep(24, 17, pointY) - 0.8 * smoothStep(34, 42, pointY), 12 - pointY);
++  room.wall = Math.min(wall, shaft);
++  room.under = hallFloorAt(pointX, pointZ) - pointY;
++  room.rough = 1.9;
++  // The shaft is smoother.
++  if (pointY > 24) {
++    room.rough = 0.9;
++  }
++  return true;
++}
++
++// Asks one of the two round caves: middle, half sizes, floor and roof.
++function askRound(pointX, pointY, pointZ, sizes) {
++  const offX = (pointX - sizes.x) / sizes.wide;
++  const offZ = (pointZ - sizes.z) / sizes.deep;
++  if (Math.abs(offX) > 1.9 || Math.abs(offZ) > 1.9) {
++    return false;
++  }
++  const out = Math.sqrt(offX * offX + offZ * offZ);
++  const height = Math.max(0, pointY - sizes.floor) / sizes.tall;
++  room.wall = (Math.pow(Math.pow(out, 3.4) + Math.pow(height, 3.4), 1 / 3.4) - 1) * Math.min(sizes.wide, sizes.deep, sizes.tall);
++  room.under = sizes.floor + sizes.bowl * smoothStep(0.99, 0.75, out) - pointY;
++  room.rough = 1.3;
++  return true;
++}
++const CAVERN = { x: 39.4, z: 98, wide: 12, deep: 11.4, floor: 1.7, tall: 9, bowl: 0 };
++// The pool's bed is a shallow bowl under the water.
++const POOL_CAVE = { x: POOL.x, z: POOL.z, wide: POOL.wide, deep: POOL.deep, floor: 0.95, tall: 9.4, bowl: -0.75 };
++
++// The slanted opening to the tunnel: its corners as [across, up], as one sees
++// it from the bay (left is -z), a little larger than the slabs that frame it.
++const OPENING = [[-2.6, -0.4], [-1.55, 4.7], [3, 1.9], [2.8, -0.4]];
++function askOpening(pointX, pointY, pointZ) {
++  if (Math.abs(pointX - 88.3) > 3.4 || Math.abs(pointZ - DOOR.z) > 8 || pointY > 14) {
++    return false;
++  }
++  const across = pointZ - DOOR.z;
++  const up = pointY - DOOR.floor;
++  let wall = Math.abs(pointX - 88.3) - 2.6;
++  for (let index = 0; index < OPENING.length; index += 1) {
++    const from = OPENING[index];
++    const to = OPENING[(index + 1) % OPENING.length];
++    const wayX = to[0] - from[0];
++    const wayY = to[1] - from[1];
++    wall = Math.max(wall, ((across - from[0]) * -wayY + (up - from[1]) * wayX) / Math.hypot(wayX, wayY));
++  }
++  room.wall = wall;
++  room.under = DOOR.floor + 0.08 - pointY;
++  room.rough = 0;
++  return true;
++}
++
++for (const passage of PASSAGES) {
++  passage.least = [Infinity, Infinity, Infinity];
++  passage.most = [-Infinity, -Infinity, -Infinity];
++  for (const corner of passage.line) {
++    const reach = corner[3] + 9;
++    passage.least = [Math.min(passage.least[0], corner[0] - reach), Math.min(passage.least[1], corner[1] - 9), Math.min(passage.least[2], corner[2] - reach)];
++    passage.most = [Math.max(passage.most[0], corner[0] + reach), Math.max(passage.most[1], corner[1] + corner[4] + 9), Math.max(passage.most[2], corner[2] + reach)];
++  }
++}
++
++// How deep a point lies in the rock (metres, below 0 in the air). With `isRough`
++// the walls are broken into blocks; without it is quicker and nearly the same.
++export function rockAt(pointX, pointY, pointZ, isRough) {
++  let deep = 9;
++  let blocks = -1;
++  // Takes in what a room has said: the air of all rooms together.
++  function addRoom() {
++    let wall = room.wall;
++    if (isRough && room.rough > 0 && wall < 3 && wall > -4) {
++      if (blocks < 0) {
++        blocks = blocksIn(pointX, pointY, pointZ, 4.4, 3.5, 3) * 0.78 + blocksIn(pointX, pointY, pointZ, 1.7, 1.4, 11) * 0.22;
++      }
++      wall += room.rough * (blocks - 0.35);
++    }
++    deep = Math.min(deep, Math.max(wall, room.under));
++  }
++  for (const passage of PASSAGES) {
++    if (askPassage(passage, pointX, pointY, pointZ)) {
++      addRoom();
++    }
++  }
++  if (askHall(pointX, pointY, pointZ)) {
++    addRoom();
++  }
++  if (askRound(pointX, pointY, pointZ, CAVERN)) {
++    addRoom();
++  }
++  if (askRound(pointX, pointY, pointZ, POOL_CAVE)) {
++    addRoom();
++  }
++  if (askOpening(pointX, pointY, pointZ)) {
++    addRoom();
++  }
++  if (isRough && deep > -1 && deep < 1) {
++    // Small lumps, mostly for the floors.
++    deep += (fractalNoise(pointX * 0.55 + 40, pointZ * 0.55 + pointY * 0.4 + 40, 681, 2) - 0.5) * 0.42;
++  }
++  for (const body of BODIES) {
++    const offX = (pointX - body.at[0]) / body.half[0];
++    const offY = (pointY - body.at[1]) / body.half[1];
++    const offZ = (pointZ - body.at[2]) / body.half[2];
++    const out = offX * offX + offY * offY + offZ * offZ;
++    if (out > 12) {
++      continue;
++    }
++    let inside = (1 - Math.sqrt(out)) * Math.min(body.half[0], body.half[1], body.half[2]);
++    if (isRough && body.rough > 0 && inside > -2 && inside < 2) {
++      inside += body.rough * (blocksIn(pointX, pointY, pointZ, 1.9, 1.5, 5) - 0.45) + 0.5 * (fractalNoise(pointX * 0.4 + 70, pointZ * 0.4 + pointY * 0.4 + 70, 685, 2) - 0.5);
++    }
++    deep = Math.max(deep, inside);
++  }
++  return deep;
++}
++
++/* ------------------------------------------------------------------ */
++/* Light and air                                                        */
++/* ------------------------------------------------------------------ */
++
++// The caves' own light and air, place by place: x, z, reach, the light that
++// comes from all sides, the colour of the air, and how thick that is (share
++// taken away by a metre). In between they run into each other.
++const PLACES = [
++  // The porch and the tunnel: grey-brown, nearly black above.
++  [80, -117.5, 5, [0.30, 0.26, 0.36], [0.05, 0.05, 0.10], 0],
++  [88.5, -117.5, 3.4, [0.20, 0.17, 0.30], [0.06, 0.06, 0.14], 0.004],
++  [95, -118, 5, [0.185, 0.155, 0.16], [0.035, 0.03, 0.036], 0.008],
++  // By the crystals, all in cyan.
++  [102, -118.8, 3.6, [0.20, 0.36, 0.52], [0.10, 0.20, 0.33], 0.018],
++  // The hall, full of pink dust.
++  [113, -113, 7, [0.50, 0.37, 0.37], [0.30, 0.195, 0.205], 0.026],
++  [130, -112, 9, [0.56, 0.41, 0.40], [0.33, 0.215, 0.22], 0.030],
++  [122, -96, 12, [0.44, 0.32, 0.30], [0.315, 0.195, 0.20], 0.034],
++  [125, -80, 10, [0.34, 0.24, 0.235], [0.27, 0.17, 0.185], 0.034],
++  // The terrace: deep blue.
++  [125, -62, 8, [0.075, 0.125, 0.27], [0.026, 0.055, 0.155], 0.022],
++  [130, -52, 8, [0.07, 0.115, 0.26], [0.024, 0.05, 0.15], 0.020],
++  // The wet passage.
++  [139, -44, 6, [0.12, 0.155, 0.28], [0.075, 0.10, 0.215], 0.024],
++  [140, -30, 8, [0.13, 0.17, 0.30], [0.085, 0.115, 0.24], 0.028],
++  [131, -7, 14, [0.12, 0.155, 0.27], [0.075, 0.10, 0.215], 0.026],
++  [114, 24, 18, [0.12, 0.155, 0.27], [0.075, 0.10, 0.215], 0.026],
++  [84, 46, 18, [0.12, 0.155, 0.28], [0.075, 0.11, 0.225], 0.026],
++  [58, 66, 10, [0.13, 0.18, 0.33], [0.085, 0.13, 0.28], 0.028],
++  // The blue cavern: thick bright air.
++  [40, 98, 10, [0.17, 0.26, 0.50], [0.075, 0.155, 0.40], 0.050],
++  [30, 104, 6, [0.24, 0.38, 0.62], [0.14, 0.29, 0.58], 0.050],
++  // The pool, and the red-brown end past it.
++  [70, 88, 9, [0.16, 0.215, 0.31], [0.062, 0.100, 0.165], 0.022],
++  [85, 84, 4, [0.15, 0.20, 0.29], [0.055, 0.085, 0.14], 0.018],
++  [97, 75, 5, [0.36, 0.20, 0.135], [0.052, 0.030, 0.024], 0.010],
++  // The mouth: grey-blue, with daylight mist toward the opening.
++  [19, 88, 7, [0.15, 0.19, 0.31], [0.060, 0.088, 0.175], 0.030],
++  [12.5, 74, 7, [0.17, 0.205, 0.31], [0.115, 0.145, 0.235], 0.022],
++  [11, 62, 5, [0.30, 0.32, 0.42], [0.2, 0.22, 0.32], 0],
++];
++
++// Works out the light and air at a place: fills in `answer` with [light red,
++// green, blue, air red, green, blue, thickness].
++export function placeLightAt(pointX, pointZ, answer) {
++  answer.fill(0);
++  let total = 0.0000001;
++  for (const place of PLACES) {
++    const offX = pointX - place[0];
++    const offZ = pointZ - place[1];
++    const weight = Math.exp(-(offX * offX + offZ * offZ) / (place[2] * place[2]) * 1.4) + 0.0000001;
++    total += weight;
++    for (let part = 0; part < 3; part += 1) {
++      answer[part] += place[3][part] * weight;
++      answer[part + 3] += place[4][part] * weight;
++    }
++    answer[6] += place[5] * weight;
++  }
++  for (let part = 0; part < 7; part += 1) {
++    answer[part] /= total;
++  }
++  return answer;
++}
++
++// Lamps, which light what faces them: [x, y, z, reach, red, green, blue].
++const LAMPS = [
++  // Daylight in the porch, and the violet glow on the jambs behind it.
++  [76, 10, -116, 9, 1.0, 0.86, 1.0],
++  [89.6, 5.6, -117.6, 3.2, 0.55, 0.55, 2.3],
++  // The crystals.
++  [CRYSTALS.x + 1, 8.6, CRYSTALS.z + 0.4, 4.2, 0.42, 1.35, 2.2],
++  [104.6, 10.6, -115.4, 3.4, 0.30, 1.0, 1.9],
++  // The blue over the terrace, the chest, the pale light in the exit.
++  [123, 15.6, -63, 9, 0.05, 0.19, 0.75],
++  [CHEST.x, CHEST.y + 2.4, CHEST.z + 0.6, 4.2, 0.35, 0.95, 1.25],
++  [139.4, 11, -48, 4, 0.55, 0.62, 1.1],
++  // The glowing plants: by the wet passage, the cavern's, the pool's two.
++  [142.6, 9.9, -36.6, 5.4, 0.75, 1.75, 2.0],
++  [33.4, 3.9, 103.2, 6.4, 0.95, 2.1, 2.6],
++  [68.6, 2.4, 83.6, 7.4, 0.70, 1.55, 1.75],
++  [86.6, 2.6, 86.4, 4.4, 0.50, 1.15, 1.25],
++  // A warm patch in the red-brown cave.
++  [96.6, 5.6, 76, 4.4, 0.75, 0.38, 0.22],
++  // The bright day outside the mouth.
++  [9, 5, 60, 13, 1.25, 1.35, 1.75],
++];
++const lightHere = new Float32Array(7);
++
++// How openly a point lies before a surface, 0 to 1: dark in corners and cracks.
++function opennessAt(pointX, pointY, pointZ, normalX, normalY, normalZ) {
++  let open = 1;
++  for (const away of [0.7, 1.7, 3.4]) {
++    const air = -rockAt(pointX + normalX * away, pointY + normalY * away, pointZ + normalZ * away, false);
++    open -= Math.max(0, away - Math.max(0, air)) / away * 0.36;
++  }
++  return Math.max(0.12, open);
++}
++
++// All the light on a spot of a surface in the caves, written into `answer` as
++// red, green and blue.
++export function caveLightAt(pointX, pointY, pointZ, normalX, normalY, normalZ, answer) {
++  placeLightAt(pointX, pointZ, lightHere);
++  const open = opennessAt(pointX, pointY, pointZ, normalX, normalY, normalZ);
++  const upward = 0.72 + 0.34 * normalY;
++  answer[0] = lightHere[0] * open * upward;
++  answer[1] = lightHere[1] * open * upward;
++  answer[2] = lightHere[2] * open * upward;
++  for (const lamp of LAMPS) {
++    const offX = lamp[0] - pointX;
++    const offY = lamp[1] - pointY;
++    const offZ = lamp[2] - pointZ;
++    const away = Math.sqrt(offX * offX + offY * offY + offZ * offZ);
++    if (away > lamp[3] * 2.6) {
++      continue;
++    }
++    const facing = Math.max(0, (offX * normalX + offY * normalY + offZ * normalZ) / Math.max(0.2, away));
++    const strength = Math.exp(-Math.pow(away / lamp[3], 1.7)) * (0.22 + 0.78 * facing) * (0.35 + 0.65 * open);
++    answer[0] += lamp[4] * strength;
++    answer[1] += lamp[5] * strength;
++    answer[2] += lamp[6] * strength;
++  }
++  // The day that falls through the hall's roof, spread by the dust.
++  if (pointX > 104 && pointZ < -60) {
++    const offX = LAIR.holeX - pointX;
++    const offY = 32 - pointY;
++    const offZ = LAIR.holeZ - pointZ;
++    const level = offX * offX + offZ * offZ;
++    let strength = 0;
++    if (pointY > 22) {
++      // In the shaft itself.
++      strength = 0.35 + 1.5 * smoothStep(24, 42, pointY);
++    } else {
++      const facing = Math.max(0, (offX * normalX + offY * normalY + offZ * normalZ) / Math.sqrt(level + offY * offY));
++      strength = (0.15 + 0.95 * facing) * Math.exp(-level / 420) * (0.3 + 0.7 * open);
++    }
++    answer[0] += 1.32 * strength;
++    answer[1] += 1.02 * strength;
++    answer[2] += 0.98 * strength;
++  }
++  return answer;
++}
++
++// The pieces the caves are drawn in, so that those out of sight cost nothing:
++// boxes [least x, y, z] to [most x, y, z], side by side without gaps.
++export const CAVE_PIECES = [
++  { name: "around-tunnel", from: [84.6, 0, -132], to: [107, 20, -104] },
++  { name: "around-hall", from: [107, 0, -132], to: [152, 48, -47] },
++  { name: "around-passage-far", from: [120, 3, -47], to: [152, 18, 8] },
++  { name: "around-passage-near", from: [50, -3, 8], to: [140, 17, MOUTH.z + 1.2] },
++  { name: "around-cavern", from: [-10, -3, MOUTH.z + 1.2], to: [54, 18, 116] },
++  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
++];
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves.js b/main-site/js/explore/ponds/drowned-wishes-around-caves.js
+new file mode 100644
+index 0000000..89070e1
+--- /dev/null
++++ b/main-site/js/explore/ponds/drowned-wishes-around-caves.js
+@@ -0,0 +1,532 @@
++// Explore: builds the caves of the Bay of Drowned Wishes (see
++// drowned-wishes-around-caves-plan.js for their shape and light). The rock's
++// skin is drawn round the air: space is cut into small cubes, and wherever a
++// cube has both rock and air in it, it gets one corner of the skin. Loose cut
++// blocks, slabs and crystals are added to the same meshes.
++
++import { countFor } from "../../fishing/scene-parts.js";
++import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
++import { cutBlock } from "./drowned-wishes-around-blocks.js";
++import { CAVE_FIELD, CAVE_PIECES, CRYSTALS, POOL, caveLightAt, placeLightAt, rockAt } from "./drowned-wishes-around-caves-plan.js";
++import { DOOR, LAIR } from "./drowned-wishes-around-plan.js";
++
++// What a corner is made of, for the shader.
++export const STUFF = { rock: 0, crystal: 1, sparks: 2 };
++// Whole cubes of this many steps are asked first, and left out where they lie
++// well inside the rock or the air.
++const LUMP = 4;
++// Light is kept in bytes as its root, so that the dark keeps its steps.
++const BRIGHTEST = 3;
++
++/* ------------------------------------------------------------------ */
++/* Gathering corners                                                    */
++/* ------------------------------------------------------------------ */
++
++// A list of corners for one mesh.
++function makeSkin() {
++  return { positions: [], normals: [], marks: [], lights: [], indices: [] };
++}
++
++const lightHere = [0, 0, 0];
++
++// Adds a corner and works out its light. `mark` is [stuff, tone, moss, wet].
++function addCorner(skin, place, normal, mark) {
++  skin.positions.push(place[0], place[1], place[2]);
++  skin.normals.push(normal[0], normal[1], normal[2]);
++  skin.marks.push(mark[0], Math.min(255, Math.max(0, mark[1] * 100)), Math.min(255, Math.max(0, mark[2] * 255)), Math.min(255, Math.max(0, mark[3] * 255)));
++  caveLightAt(place[0], place[1], place[2], normal[0], normal[1], normal[2], lightHere);
++  for (const part of lightHere) {
++    skin.lights.push(Math.min(255, 255 * Math.sqrt(Math.max(0, part) / BRIGHTEST)));
++  }
++  skin.lights.push(255);
++  return skin.positions.length / 3 - 1;
++}
++
++// How wet, mossy and light the rock is at a place, and where it is crystal.
++function markFor(pointX, pointY, pointZ, upward, answer) {
++  let tone = 0.92 + 0.3 * (fractalNoise(pointX * 0.11 + 20, pointZ * 0.11 + pointY * 0.13 + 20, 691, 2) - 0.5);
++  let mossy = 0;
++  let wet = 0;
++  let stuff = STUFF.rock;
++  if (pointX > 107 && pointZ < -47) {
++    // The hall. Its ledge is pale and worn, its hollow full of grass.
++    const isFloor = upward > 0.45 && pointY < 12;
++    if (isFloor && pointZ < -104) {
++      tone = 1.42;
++    }
++    const inHollow = smoothStep(-106, -101, pointZ) * smoothStep(-68, -73, pointZ);
++    const patch = fractalNoise(pointX * 0.17 + 3, pointZ * 0.17 + 90, 687, 2);
++    mossy = inHollow * smoothStep(12, 8, pointY) * Math.max(smoothStep(0.26, 0.42, patch), smoothStep(6, 6.8, pointY) * smoothStep(118, 121, pointX) * smoothStep(136, 133, pointX));
++    if (pointY > 8 && pointY < 24) {
++      mossy = Math.max(mossy, 0.5 * smoothStep(0.5, 0.62, patch));
++    }
++    if (Math.hypot(pointX - 138.6, pointZ + 98) < 5) {
++      tone = 1.45;
++    }
++    // Crystal looks out of the roof, most of it over the terrace.
++    const vein = fractalNoise(pointX * 0.12 + 9, pointZ * 0.12 + 9, 683, 2) + 0.13 * smoothStep(-80, -64, pointZ);
++    if (pointY > 11.6 && pointY < 23 && upward < 0.2 && vein > 0.53) {
++      stuff = STUFF.crystal;
++      tone = 0.8;
++    }
++    // The dark glittering bank beside the exit.
++    if (pointZ > -60 && pointX > 131 && pointY > 9.6 && upward > -0.4 && vein > 0.5) {
++      stuff = STUFF.sparks;
++    }
++    if (pointZ > -66) {
++      wet = 0.35;
++      tone *= 0.95;
++    }
++    return fillMark(answer, stuff, tone, mossy, wet);
++  }
++  if (pointZ < -47) {
++    // The tunnel, with a skirt of glittering gravel under the hanging crystal.
++    if (Math.hypot(pointX - 105.6, pointZ + 113.4) < 4.4 && pointY < 10.4 && upward > 0.05) {
++      stuff = STUFF.sparks;
++    }
++    if (upward > 0.5) {
++      tone += 0.12;
++    }
++    return fillMark(answer, stuff, tone, 0, 0);
++  }
++  if (pointZ < 74 && pointX > 50) {
++    // The wet passage.
++    wet = 0.95 * smoothStep(0.3, 0.8, upward);
++    if (pointX > 88 && pointZ > 62) {
++      wet = 0;
++      tone = 0.95;
++    }
++    return fillMark(answer, stuff, tone, 0.05, wet);
++  }
++  // The caves behind the mouth.
++  mossy = 0.12;
++  wet = 0.45 * smoothStep(0.3, 0.8, upward);
++  if (pointX < 26) {
++    mossy = 0;
++    wet = smoothStep(0.3, 0.8, upward) * smoothStep(94, 80, pointZ);
++  }
++  if (Math.hypot(pointX - POOL.x, pointZ - POOL.z) < 15) {
++    wet = smoothStep(2.2, 1, pointY);
++    mossy = 0.5 * smoothStep(1.8, 0.9, pointY);
++  }
++  if (pointX > 91) {
++    wet = 0;
++    mossy = 0;
++  }
++  if (pointX < 40 && pointZ > 101) {
++    tone = 1.4;
++  }
++  return fillMark(answer, stuff, tone, mossy, wet);
++}
++
++// Writes a mark's four numbers.
++function fillMark(answer, stuff, tone, mossy, wet) {
++  answer[0] = stuff;
++  answer[1] = tone;
++  answer[2] = mossy;
++  answer[3] = wet;
++  return answer;
++}
++
++/* ------------------------------------------------------------------ */
++/* The skin of the rock                                                 */
++/* ------------------------------------------------------------------ */
++
++// Reads how deep every crossing of the lines lies in the rock, for one piece.
++async function readRock(piece, step, breathe) {
++  // The first and last line each way: one more on every side than is drawn.
++  const least = piece.from.map((value) => { return Math.floor(value / step) - 1; });
++  const most = piece.to.map((value) => { return Math.floor(value / step) + 1; });
++  const counts = least.map((value, axis) => { return most[axis] - value + 1; });
++  const [countX, countY, countZ] = counts;
++  const depths = new Float32Array(countX * countY * countZ);
++  const farthest = LUMP * step * 0.87 + 1.6;
++  for (let lumpZ = 0; lumpZ < countZ; lumpZ += LUMP) {
++    for (let lumpX = 0; lumpX < countX; lumpX += LUMP) {
++      for (let lumpY = 0; lumpY < countY; lumpY += LUMP) {
++        const whole = rockAt((least[0] + lumpX + LUMP / 2) * step, (least[1] + lumpY + LUMP / 2) * step, (least[2] + lumpZ + LUMP / 2) * step, false);
++        const isPlain = Math.abs(whole) > farthest;
++        for (let row = lumpZ; row < Math.min(countZ, lumpZ + LUMP); row += 1) {
++          for (let level = lumpY; level < Math.min(countY, lumpY + LUMP); level += 1) {
++            for (let column = lumpX; column < Math.min(countX, lumpX + LUMP); column += 1) {
++              const place = (row * countY + level) * countX + column;
++              if (isPlain) {
++                depths[place] = whole;
++              } else {
++                depths[place] = rockAt((least[0] + column) * step, (least[1] + level) * step, (least[2] + row) * step, true);
++              }
++            }
++          }
++        }
++      }
++    }
++    await breathe();
++  }
++  return { depths, least, counts, step };
++}
++
++// Draws the skin between rock and air of one piece into `skin`.
++async function drawSkin(rock, skin, breathe) {
++  const { depths, least, counts, step } = rock;
++  const [countX, countY, countZ] = counts;
++  const nextRow = countX * countY;
++  const numbers = new Int32Array(depths.length).fill(-1);
++  const mark = [0, 0, 0, 0];
++  const corners = [0, 1, countX, countX + 1, nextRow, nextRow + 1, nextRow + countX, nextRow + countX + 1];
++  const edges = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
++  for (let row = 0; row < countZ - 1; row += 1) {
++    for (let level = 0; level < countY - 1; level += 1) {
++      for (let column = 0; column < countX - 1; column += 1) {
++        const place = (row * countY + level) * countX + column;
++        let inRock = 0;
++        for (const corner of corners) {
++          if (depths[place + corner] > 0) {
++            inRock += 1;
++          }
++        }
++        if (inRock === 0 || inRock === 8) {
++          continue;
++        }
++        // The middle of the points where the skin cuts the cube's edges.
++        let sumX = 0;
++        let sumY = 0;
++        let sumZ = 0;
++        let cuts = 0;
++        for (const [first, second] of edges) {
++          const one = depths[place + corners[first]];
++          const other = depths[place + corners[second]];
++          if ((one > 0) === (other > 0)) {
++            continue;
++          }
++          const share = one / (one - other);
++          sumX += (first & 1) + ((second & 1) - (first & 1)) * share;
++          sumY += ((first >> 1) & 1) + (((second >> 1) & 1) - ((first >> 1) & 1)) * share;
++          sumZ += (first >> 2) + ((second >> 2) - (first >> 2)) * share;
++          cuts += 1;
++        }
++        const normal = [0, 0, 0];
++        for (let corner = 0; corner < 8; corner += 1) {
++          const deep = depths[place + corners[corner]];
++          for (let axis = 0; axis < 3; axis += 1) {
++            if (((corner >> axis) & 1) === 1) {
++              normal[axis] -= deep;
++            } else {
++              normal[axis] += deep;
++            }
++          }
++        }
++        const length = Math.max(0.000001, Math.hypot(normal[0], normal[1], normal[2]));
++        normal[0] /= length;
++        normal[1] /= length;
++        normal[2] /= length;
++        const pointX = (least[0] + column + sumX / cuts) * step;
++        const pointY = (least[1] + level + sumY / cuts) * step;
++        const pointZ = (least[2] + row + sumZ / cuts) * step;
++        numbers[place] = addCorner(skin, [pointX, pointY, pointZ], normal, markFor(pointX, pointY, pointZ, normal[1], mark));
++      }
++    }
++    await breathe();
++  }
++  // Every edge between rock and air gets a face through the four cubes round it.
++  function addFace(first, second, third, fourth, isTurned) {
++    if (first < 0 || second < 0 || third < 0 || fourth < 0) {
++      return;
++    }
++    if (isTurned) {
++      skin.indices.push(first, third, second, second, third, fourth);
++    } else {
++      skin.indices.push(first, second, third, second, fourth, third);
++    }
++  }
++  for (let row = 1; row < countZ - 1; row += 1) {
++    for (let level = 1; level < countY - 1; level += 1) {
++      for (let column = 1; column < countX - 1; column += 1) {
++        const place = (row * countY + level) * countX + column;
++        const isRock = depths[place] > 0;
++        if (isRock !== depths[place + 1] > 0) {
++          addFace(numbers[place - countX - nextRow], numbers[place - nextRow], numbers[place - countX], numbers[place], !isRock);
++        }
++        if (isRock !== depths[place + countX] > 0) {
++          addFace(numbers[place - 1 - nextRow], numbers[place - 1], numbers[place - nextRow], numbers[place], !isRock);
++        }
++        if (isRock !== depths[place + nextRow] > 0) {
++          addFace(numbers[place - 1 - countX], numbers[place - countX], numbers[place - 1], numbers[place], !isRock);
++        }
++      }
++    }
++    await breathe();
++  }
++}
++
++// Finds the floor and the roof in every column of a piece: the tallest stretch
++// of air in it. Returns { floors, roofs }, NaN where there is no air.
++function findFloors(rock) {
++  const { depths, least, counts, step } = rock;
++  const [countX, countY, countZ] = counts;
++  const floors = new Float32Array(countX * countZ).fill(NaN);
++  const roofs = new Float32Array(countX * countZ).fill(NaN);
++  for (let row = 0; row < countZ; row += 1) {
++    for (let column = 0; column < countX; column += 1) {
++      let tallest = 1.2;
++      let start = NaN;
++      for (let level = 1; level < countY; level += 1) {
++        const place = (row * countY + level) * countX + column;
++        const below = depths[place - countX];
++        const here = depths[place];
++        const isEnd = level === countY - 1;
++        if (below > 0 && here <= 0) {
++          start = (least[1] + level - 1 + below / (below - here)) * step;
++        } else if (below <= 0 && (here > 0 || isEnd) && !Number.isNaN(start)) {
++          let end = (least[1] + level) * step;
++          if (here > 0) {
++            end = (least[1] + level - 1 + below / (below - here)) * step;
++          }
++          if (end - start > tallest) {
++            tallest = end - start;
++            floors[row * countX + column] = start;
++            roofs[row * countX + column] = end;
++            // Open to the sky.
++            if (isEnd) {
++              roofs[row * countX + column] = Infinity;
++            }
++          }
++        }
++      }
++    }
++  }
++  return { floors, roofs };
++}
++
++/* ------------------------------------------------------------------ */
++/* Cut blocks                                                           */
++/* ------------------------------------------------------------------ */
++
++// Loose blocks and slabs: [x, y (its middle), z, wide, tall, deep, turned round
++// x, y, z, tone]. Broken square, as the rock breaks there.
++const BLOCKS = [
++  // The frame of the slanted door, from inside the porch: the leaning upright on
++  // the left, the flat slab that slopes down to the right, the grey block there.
++  [86.9, 6, -121.1, 2.6, 7.6, 1.9, 0.27, 0.1, 0.05, 1.05], [86.6, 7.6, -115.9, 3, 1.5, 7.4, 0.6, 0.05, 0.08, 0.92], [86.5, 4.5, -112.9, 3.2, 4.2, 3.2, 0.3, 0.3, -0.1, 1.5],
++  [85.2, 4.1, -121.9, 1.5, 1.1, 1.2, 0.1, 0.6, 0.2, 1.1], [85.8, 3.95, -120.6, 0.7, 0.5, 0.8, 0.2, 0.3, 0.2, 1.2], [85.2, 3.9, -113.6, 1, 0.7, 0.8, 0.1, 0.9, 0.1, 1.3],
++  // The tunnel's stacked blocks on the left, stepping up toward the wall.
++  [91.4, 4.7, -121, 3.2, 2, 2.5, 0.05, 0.12, 0.04, 1.2], [94.6, 6.2, -122.3, 3, 4.4, 2.4, 0.06, -0.2, 0.08, 1.1], [92, 7.1, -122.2, 2.6, 2.9, 2, -0.08, 0.3, -0.05, 1], [97.2, 5.6, -122.5, 2.4, 1.7, 2.1, 0.1, 0.5, 0.06, 1.15],
++  [94, 4.65, -119.8, 1.6, 0.9, 1.3, 0.05, 0.7, 0.06, 1.25], [98.4, 5.2, -121, 2.2, 0.5, 1.8, 0.02, 0.2, 0.05, 1.2],
++  // On the rubble on its right.
++  [96.6, 6.9, -114.6, 1.9, 1.2, 1.4, 0.4, 0.3, 0.2, 0.9], [99, 7, -114.6, 1.3, 1, 1.2, 0.2, 0.9, 0.4, 0.85], [97.9, 5.4, -116, 1.2, 0.7, 0.9, 0.3, 1.2, 0.2, 0.95], [93.4, 4.8, -114.4, 2, 1.4, 1.5, 0.1, 0.4, 0.1, 0.95],
++  // Dark stones strewn on the blue floor.
++  [103.2, 6.75, -116.7, 0.9, 0.4, 0.6, 0.1, 0.5, 0.1, 0.6], [104.6, 7.3, -117.2, 0.7, 0.35, 0.5, 0.1, 1.5, 0.1, 0.6], [102.4, 6.6, -120.6, 0.8, 0.5, 0.7, 0.1, 0.8, 0.1, 0.6], [105.4, 7.7, -118.6, 0.6, 0.3, 0.5, 0.1, 0.2, 0.1, 0.6],
++  // The hall: the wall of blocks that juts in from the bay's side.
++  [116.6, 7.4, -96, 3.4, 6, 3.8, 0.04, 0.15, -0.05, 1.05], [116.2, 12.6, -94.4, 3.6, 4.4, 4.6, -0.03, 0.1, 0.06, 1.15], [115.8, 6.4, -89.6, 3.4, 4.2, 4, 0.05, -0.2, 0.05, 0.95], [116.8, 10.9, -90, 3, 4.8, 3.4, 0.05, 0.25, 0.1, 1.1],
++  [115.6, 16.2, -92, 3.6, 3.6, 5.6, 0.02, 0.05, -0.06, 1], [114.6, 5.2, -84.2, 2.4, 2, 2.6, 0.1, 0.5, 0.05, 0.95], [116.6, 5.2, -99.6, 1.8, 1.5, 2, 0.1, 0.8, 0.1, 1.1],
++  // Slabs of the ledge's broken face, and plates that lie on it.
++  [120, 7.8, -104.6, 4.6, 2.2, 1.7, 0.08, 0.1, 0.03, 1.35], [126, 7.6, -104.2, 5.4, 2.6, 1.9, 0.12, -0.12, -0.04, 1.3], [132.4, 7.7, -104.6, 4.4, 2.2, 1.8, 0.06, 0.18, 0.05, 1.35], [123.4, 5.6, -101.8, 2.2, 1.3, 1.6, 0.2, 0.7, 0.1, 1.15], [130, 5.4, -101, 1.7, 1, 1.4, 0.15, 0.3, 0.15, 1.15],
++  [133.8, 9.8, -112.6, 5, 0.7, 4, 0.03, 0.4, 0.03, 1.4], [119, 9.7, -116.6, 4, 0.6, 3, 0.02, 0.2, 0.02, 1.35],
++  // The rise to the terrace.
++  [118, 6.6, -70.8, 4.4, 1.6, 3, 0.05, 0.3, 0.06, 0.95], [122.6, 5.9, -72.4, 3.4, 1.1, 2.6, 0.04, -0.2, 0.05, 0.95], [127.4, 6.4, -71, 3.8, 1.4, 2.8, 0.08, 0.15, -0.05, 0.95], [133.6, 6.8, -70, 3.6, 2.4, 3, 0.1, 0.5, 0.1, 0.9], [136, 8.6, -66.6, 3.4, 3.4, 3.4, 0.06, 0.2, 0.06, 0.85],
++  // The terrace's flat broken slabs, one step above another.
++  [122, 8.95, -62.6, 6.6, 0.6, 3.6, 0.015, 0.1, 0.012, 1.15], [129.4, 8.95, -61.6, 5.6, 0.55, 3.2, 0.012, -0.16, 0.01, 1.1], [126.4, 9.25, -57.6, 7.4, 0.6, 3.4, 0.01, 0.06, 0.01, 1.2], [118.8, 9.4, -57.8, 5, 0.9, 4, 0.015, -0.1, 0.02, 1.1], [134.2, 9.05, -57.8, 5, 0.7, 2.4, 0.02, 0.12, 0.02, 1.1],
++  // The tall back wall behind the chest.
++  [120.6, 13, -53.6, 5, 8.4, 2.6, 0.04, 0.08, 0.03, 0.95], [126, 12.6, -53.2, 4.6, 7.6, 2.4, -0.03, -0.06, 0.05, 1.05], [131, 13.4, -53.6, 4.4, 9, 2.8, 0.05, 0.1, -0.05, 0.95], [116, 12, -56, 3.4, 6, 3.4, 0.03, 0.4, 0.06, 0.9],
++  [133, 9.7, -55.6, 1.3, 0.8, 1, 0.1, 0.6, 0.1, 1], [131.6, 9.6, -55.4, 0.9, 0.6, 0.8, 0.2, 0.2, 0.2, 1.05],
++  // The wet passage: leaning slabs on both sides.
++  [136.4, 11, -43.4, 1.1, 7, 4.2, 0.05, 0.1, -0.34, 1.1], [137, 10.4, -33.6, 1, 6.4, 3.8, 0.03, -0.1, -0.3, 1.05], [142.8, 10.6, -28, 1, 6.4, 4, 0.02, 0.1, 0.38, 1], [138.6, 9.2, -24, 1.2, 4, 2, 0.1, 0.4, -0.3, 1.1], [143.2, 12.4, -39, 1.4, 5, 5, 0.04, 0.05, 0.62, 1.35],
++  // The mouth: the upright wall of blocks on the bay's right, a few steps.
++  [22.4, 2.6, 73, 3.2, 6.6, 3.6, 0.02, 0.2, 0.06, 1], [23, 1.6, 77.6, 3, 4.2, 3.4, 0.05, -0.15, 0.05, 1.05], [21.2, 0.8, 70.2, 2.2, 1.8, 2, 0.1, 0.5, 0.1, 1.05], [3.8, 0.7, 72.4, 2.4, 1.4, 2.2, 0.08, 0.6, 0.1, 0.9], [4.8, 0.9, 77.6, 2, 1.3, 2.4, 0.1, 0.2, 0.05, 0.95], [6.4, 0.7, 74.6, 1, 0.6, 0.9, 0.1, 1, 0.2, 0.9],
++  // The pool's square blocks, one on the other, and the ones by the gap.
++  [60.4, 1.7, 96.6, 3.6, 2.6, 3.2, 0.02, 0.2, 0.03, 1.5], [59.6, 4.2, 97.4, 3.4, 2.4, 2.8, 0.03, -0.12, 0.05, 1.45], [64.2, 1.2, 98.2, 3, 1.7, 2.6, 0.05, 0.4, 0.04, 1.3], [62.2, 3.4, 98.6, 2.4, 2.6, 2.2, 0.04, 0.2, -0.04, 1.3], [57.6, 3.6, 90.6, 2, 7, 2.4, 0.05, 0.3, 0.05, 1.05], [80, 1.6, 93.4, 3, 2.4, 2.6, 0.1, 0.3, 0.1, 1.1], [77.6, 1.1, 95.6, 2, 1.4, 1.8, 0.1, 0.8, 0.1, 1.1],
++  // The rubble ledge in the dark gap.
++  [54.2, 3.4, 95.6, 2.4, 1.1, 2.6, 0.05, 0.3, 0.08, 1.05], [52.2, 2.7, 96.8, 1.6, 0.8, 1.4, 0.1, 0.9, 0.1, 1], [56.2, 2.4, 94, 1.5, 0.8, 1.3, 0.1, 0.4, 0.12, 1],
++  // The red-brown cave: leaning slabs, and the heap that closes it.
++  [95.4, 4, 80.4, 1.2, 6, 4.4, 0.1, 0.6, 0.36, 1.1], [94, 3.8, 74.4, 1.1, 5.6, 4, 0.1, 0.7, -0.34, 1], [100.6, 2.9, 70.2, 2.2, 1.8, 2, 0.3, 0.5, 0.2, 1.05], [102.4, 3.8, 71.4, 1.8, 1.5, 1.7, 0.2, 1, 0.3, 1], [99.6, 2.2, 71.6, 1.2, 0.9, 1, 0.2, 0.2, 0.2, 1.1], [101.6, 2.3, 72.8, 1.4, 1.1, 1.3, 0.3, 0.6, 0.1, 1.1],
++  // The cavern: broken shelves over the plants, a step in the floor.
++  [31, 7.6, 104.4, 10, 1.2, 3.4, 0.24, 0.1, 0.06, 1.5], [37.6, 8.4, 105.6, 5, 0.9, 2.6, 0.2, -0.3, -0.1, 1.4], [44.6, 2.7, 103.6, 2.6, 2.2, 2.4, 0.1, 0.4, 0.1, 1.1], [41, 2, 92.6, 2.6, 0.9, 2, 0.05, 0.5, 0.05, 1.05],
++];
++
++// Splinters of blue crystal: the same numbers. The first two are the slabs in
++// the tunnel: one upright, one that hangs down from the roof.
++const SPLINTERS = [
++  [CRYSTALS.x, 8.9, -121.2, 1.5, 7.6, 1.3, 0.16, 0.4, -0.12, 1.05], [CRYSTALS.x + 1.4, 8.2, -121.8, 1.1, 5.6, 1, 0.1, 0.9, -0.2, 0.8], [CRYSTALS.x - 1.4, 7.9, -121.9, 0.8, 5, 0.7, 0.05, 0.2, 0.08, 0.7],
++  [104.2, 11.4, -116.4, 1.6, 8.4, 1.3, -0.9, 0.35, 0.3, 1.1], [105.6, 12.2, -115, 1.1, 5.4, 0.9, -1.1, 0.1, 0.5, 0.95], [103.4, 9.4, -114.6, 0.7, 3.4, 0.6, -0.6, 0.6, 0.6, 1],
++  // At the ledge's foot, and in the hall's roof.
++  [118.2, 7, -103.4, 1.7, 5.2, 0.9, 0.4, 0.5, 0.35, 0.85],
++  [119.6, 17.2, -108, 3.4, 5.4, 4.4, 0.7, 0.3, 0.5, 0.75], [126.6, 18, -105.4, 5, 3.2, 3.6, 0.3, 0.7, -0.3, 0.7], [135.4, 16.6, -108.6, 3.6, 4.6, 3.8, -0.5, 0.2, 0.4, 0.7],
++  // The great crystal belly over the terrace.
++  [121, 15, -66.6, 7, 4.4, 5.6, 0.3, 0.3, 0.25, 0.85], [127.6, 15.6, -64.4, 6.6, 4.6, 6, -0.25, 0.6, -0.2, 0.95], [133.4, 14.4, -62.4, 5, 4.4, 5, 0.35, 0.2, 0.3, 0.85], [117.4, 13.6, -61.6, 4, 4.6, 4.6, 0.2, 0.5, 0.4, 0.75], [126, 14.6, -58.6, 4.4, 2.8, 3.8, 0.2, 0.9, 0.15, 0.8],
++  // Beside the exit.
++  [140, 12.6, -56.4, 2.6, 6.6, 2.4, 0.2, 0.4, -0.3, 0.75], [139.4, 10.2, -58.4, 1.6, 3.4, 1.4, -0.3, 0.6, -0.4, 0.7],
++];
++
++// Puts a cut block into the piece it stands in, and lifts that piece's floor
++// where the block can be stood on.
++function addCaveBlock(pieces, row, number, stuff, step) {
++  const piece = pieces.find((candidate) => {
++    return row[0] >= candidate.from[0] && row[0] < candidate.to[0] && row[2] >= candidate.from[2] && row[2] < candidate.to[2];
++  });
++  if (piece === undefined) {
++    return;
++  }
++  const given = { at: [row[0], row[1], row[2]], size: [row[3], row[4], row[5]], turns: [row[6], row[7], row[8]], seed: number + 7, step, wear: 0.05 * Math.min(1, row[3] / 3), chip: 0.05 + 0.02 * Math.min(row[3], row[4], row[5]) };
++  if (stuff === STUFF.crystal) {
++    // Long clean faces that end in slanted points.
++    Object.assign(given, { cuts: 6, bite: 0.62, chip: 0.07, wear: 0, taper: 0.06 });
++  }
++  let corners = [];
++  const mark = [0, 0, 0, 0];
++  cutBlock(given, function add(place, normal, isEdge) {
++    markFor(place[0], place[1], place[2], normal[1], mark);
++    mark[0] = stuff;
++    mark[1] = row[9] * 0.95;
++    if (isEdge) {
++      mark[1] *= 1.3;
++      if (stuff === STUFF.crystal) {
++        mark[1] = 1.9;
++      }
++    }
++    mark[2] *= smoothStep(0.5, 0.9, normal[1]) * 0.6;
++    corners.push(addCorner(piece.skin, place, normal, mark));
++    piece.raise(place[0], place[2], place[1]);
++    if (corners.length === 3) {
++      piece.skin.indices.push(corners[0], corners[1], corners[2]);
++      corners = [];
++    }
++  });
++}
++
++/* ------------------------------------------------------------------ */
++/* All of it                                                            */
++/* ------------------------------------------------------------------ */
++
++// Turns a skin into a geometry.
++function finishSkin(THREE, skin) {
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(skin.positions), 3));
++  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(skin.normals), 3));
++  geometry.setAttribute("mark", new THREE.BufferAttribute(new Uint8Array(skin.marks), 4));
++  geometry.setAttribute("lit", new THREE.BufferAttribute(new Uint8Array(skin.lights), 4));
++  geometry.setIndex(skin.indices);
++  geometry.computeBoundingSphere();
++  return geometry;
++}
++
++// Paints the caves' air (colour and thickness) and their light from all sides as
++// two small pictures seen from above, one dot to a metre. The shader reads them
++// for everything that isn't rock, and for the haze along a line of sight.
++export function paintCaveAir(THREE) {
++  const wide = CAVE_FIELD.right - CAVE_FIELD.left;
++  const deep = CAVE_FIELD.near - CAVE_FIELD.far;
++  const air = new Uint8Array(wide * deep * 4);
++  const light = new Uint8Array(wide * deep * 4);
++  const here = new Float32Array(7);
++  for (let row = 0; row < deep; row += 1) {
++    for (let column = 0; column < wide; column += 1) {
++      placeLightAt(CAVE_FIELD.left + column + 0.5, CAVE_FIELD.far + row + 0.5, here);
++      const place = (row * wide + column) * 4;
++      for (let part = 0; part < 3; part += 1) {
++        air[place + part] = 255 * Math.sqrt(here[part + 3]);
++        light[place + part] = 255 * Math.sqrt(here[part]);
++      }
++      air[place + 3] = 255 * Math.min(1, here[6] * 12);
++      light[place + 3] = 255;
++    }
++  }
++  return [air, light].map((dots) => {
++    const picture = new THREE.DataTexture(dots, wide, deep, THREE.RGBAFormat);
++    picture.magFilter = THREE.LinearFilter;
++    picture.minFilter = THREE.LinearFilter;
++    picture.needsUpdate = true;
++    return picture;
++  });
++}
++
++// Builds the caves. Returns { pieces: [{ name, geometry }], floorAt(x, z),
++// caveAt(x, z, nearY, answer), isInside(x, y, z) }.
++export async function buildCaves(THREE, quality, breathe) {
++  const step = countFor(quality, 0.56, 0.8, 1.08);
++  const pieces = [];
++  for (const plan of CAVE_PIECES) {
++    const rock = await readRock(plan, step, breathe);
++    const skin = makeSkin();
++    await drawSkin(rock, skin, breathe);
++    const { floors, roofs } = findFloors(rock);
++    const [countX, , countZ] = rock.counts;
++
++    // The number of the column nearest to a place, or -1.
++    function columnAt(pointX, pointZ) {
++      const column = Math.round(pointX / step) - rock.least[0];
++      const row = Math.round(pointZ / step) - rock.least[2];
++      if (column < 0 || row < 0 || column >= countX || row >= countZ) {
++        return -1;
++      }
++      return row * countX + column;
++    }
++    pieces.push({
++      ...plan, skin, columnAt, floors, roofs,
++      // Lifts the floor under something that stands there.
++      raise(pointX, pointZ, height) {
++        const column = columnAt(pointX, pointZ);
++        if (column >= 0 && height > floors[column] && height < floors[column] + 3.2) {
++          floors[column] = height;
++        }
++      },
++    });
++    rock.depths = null;
++  }
++  const blockStep = countFor(quality, 1.3, 2.4, 0);
++  BLOCKS.forEach((row, number) => { addCaveBlock(pieces, row, number, STUFF.rock, blockStep); });
++  SPLINTERS.forEach((row, number) => { addCaveBlock(pieces, row, number + 200, STUFF.crystal, blockStep); });
++  await breathe();
++
++  // Finds the piece and column of a place: fills in `found`, says if there is one.
++  const found = { floor: 0, roof: 0 };
++  function findAt(pointX, pointZ) {
++    for (const piece of pieces) {
++      if (pointX < piece.from[0] || pointX >= piece.to[0] || pointZ < piece.from[2] || pointZ >= piece.to[2]) {
++        continue;
++      }
++      const column = piece.columnAt(pointX, pointZ);
++      if (column < 0 || Number.isNaN(piece.floors[column])) {
++        return false;
++      }
++      found.floor = piece.floors[column];
++      found.roof = piece.roofs[column];
++      return true;
++    }
++    return false;
++  }
++
++  // The floor and the roof of the caves at a place, for one at `nearY`. Fills in
++  // `answer` ({ height, ceiling }) and returns whether there is a cave.
++  function caveAt(pointX, pointZ, nearY, answer) {
++    if (!findAt(pointX, pointZ) || nearY > found.roof + 1.4) {
++      return false;
++    }
++    answer.height = found.floor;
++    // The pool is water to rest on.
++    if (Math.hypot((pointX - POOL.x) / 1.2, pointZ - POOL.z) < POOL.wide + 2) {
++      answer.height = Math.max(answer.height, POOL.water);
++    }
++    answer.ceiling = undefined;
++    if (found.roof < 100) {
++      answer.ceiling = found.roof;
++    }
++    return true;
++  }
++
++  return {
++    pieces: pieces.map((piece) => {
++      return { name: piece.name, geometry: finishSkin(THREE, piece.skin) };
++    }),
++    caveAt,
++    // The height of the floor at a place, 0 where there is no cave.
++    floorAt(pointX, pointZ) {
++      if (findAt(pointX, pointZ)) {
++        return found.floor;
++      }
++      return 0;
++    },
++    // Whether a point lies in the caves, with a roof over it.
++    isInside(pointX, pointY, pointZ) {
++      return findAt(pointX, pointZ) && pointY < found.roof + 0.4 && (pointY < 22 || Math.hypot(pointX - LAIR.holeX, pointZ - LAIR.holeZ) > LAIR.holeRadius) && pointX > DOOR.x - 100;
++    },
++  };
++}
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
+index aefce47..af599f0 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-plan.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
+@@ -3,8 +3,8 @@
+ //
+ // The player looks along -z over the dark pool. The cliff runs along the whole
+ // right side and closes the back, the open side is on the left, and the way in
+-// the game goes from the cave mouth behind, along the cliff, to the door with
+-// the blue light. In metres; the water stands at -0.2.
++// the game goes from the cave mouth behind, along the cliff, to the slanted
++// door with the violet light. In metres; the water stands at -0.2.
+ //
+ // The pond of Fishing draws the three great boulders small and near, for one who
+ // stands still. Here they have their true size, and stand 1.8 times as far off,
+@@ -19,11 +19,14 @@ export const SUN_WAY = [0.668, 0.5, -0.551];
+ // The block of ground and light that is worked out: least and most x and z.
+ export const FIELD = { left: -150, right: 96, near: 96, far: -196 };
+ 
+-// The chamber inside the cliff, its tunnel's door, and the hole in its roof.
+-export const LAIR = { x: 126, z: -118, radius: 19, floor: 5, top: 21, holeX: 129, holeZ: -122, holeRadius: 6.5 };
+-export const DOOR = { x: 82, z: -117.5, floor: 3.7, halfWide: 3.7, tall: 5 };
+-// The cave one comes in by, at the back.
+-export const MOUTH = { x: 11, z: 66, halfWide: 8, tall: 9.5, floor: 0.1 };
++// The hall inside the cliff, and the hole in its roof (see the caves' plan).
++export const LAIR = { x: 124.8, z: -87.4, top: 22, holeX: 132, holeZ: -98, holeRadius: 6.5 };
++// The recess in the cliff in which the slanted door lies, and the mouth of the
++// cave one comes in by, at the back. `outline` is the hole in the cliff's face:
++// corners [across, up] in metres from the middle of its foot, as seen from the
++// bay for the door (-z is left) and from inside for the mouth (-x is left).
++export const DOOR = { x: 82, z: -117.5, floor: 3.7, outline: [[-6.2, -2], [-5.4, 7.2], [-2.6, 8.8], [5.2, 6], [6, -2]] };
++export const MOUTH = { x: 11, z: 66, floor: 0.1, outline: [[-9, -2], [-7.7, 7.2], [-6.2, 8.1], [7.2, 5.1], [8.3, 2.4], [8, -2]] };
+ // The free pinnacle in front of the cliff, and the spire far out.
+ export const PINNACLE = { x: 67, z: -57 };
+ export const SPIRE = { x: 122, z: -272 };
+@@ -58,7 +61,7 @@ export const CLIFF = [
+ ];
+ 
+ // The way of the game along the cliff's foot, and up to the door.
+-export const PATH = [[14, 60], [20, 34], [36, 4], [49, -24], [56, -50], [55, -78], [58, -98], [66, -110], [84, -117.5]];
++export const PATH = [[14, 60], [22, 43], [36, 30], [41, 4], [49, -24], [56, -50], [55, -78], [58, -98], [66, -110], [84, -117.5]];
+ // The second way: from the bend to the pale ledges at the far end.
+ export const LEDGE_PATH = [[58, -98], [56, -118], [50, -134]];
+ 
+@@ -75,6 +78,20 @@ export function awayFrom(line, pointX, pointZ) {
+   return nearest;
+ }
+ 
++// How far a place is outside an outline of corners [across, up], in metres
++// (below 0 within it).
++export function outsideOf(outline, across, up) {
++  let most = -Infinity;
++  for (let index = 0; index < outline.length; index += 1) {
++    const from = outline[index];
++    const to = outline[(index + 1) % outline.length];
++    const wayX = to[0] - from[0];
++    const wayY = to[1] - from[1];
++    most = Math.max(most, ((up - from[1]) * wayX - (across - from[0]) * wayY) / Math.hypot(wayX, wayY));
++  }
++  return most;
++}
++
+ // How far a point is on the bay's side of the cliff's foot (metres, below 0
+ // under the cliff). Only roughly right far out.
+ export function awayFromCliff(pointX, pointZ) {
+@@ -107,9 +124,9 @@ function pool(pointX, pointZ, middleX, middleZ, radiusX, radiusZ, seed) {
+ export function grassAt(pointX, pointZ) {
+   const path = Math.min(awayFrom(PATH, pointX, pointZ), awayFrom(LEDGE_PATH, pointX, pointZ));
+   const patches = fractalNoise(pointX * 0.13 + 70, pointZ * 0.13 + 70, 811, 3);
+-  const zone = smoothStep(24, -14, pointZ) * smoothStep(-168, -146, pointZ) * smoothStep(26, 40, pointX - 0.16 * Math.max(0, -40 - pointZ));
+-  const beside = smoothStep(2.6, 5.4, path + (patches - 0.5) * 5) * (1 - smoothStep(13, 19, path + (patches - 0.5) * 9));
+-  return zone * beside * smoothStep(0.3, 0.5, patches + 0.08);
++  const zone = smoothStep(44, 26, pointZ) * smoothStep(-168, -146, pointZ) * smoothStep(26, 40, pointX - 0.16 * Math.max(0, -40 - pointZ) + 15 * smoothStep(-4, 16, pointZ));
++  const beside = smoothStep(1.9, 3.6, path + (patches - 0.5) * 3.4) * (1 - smoothStep(15, 23, path + (patches - 0.5) * 9));
++  return zone * beside * smoothStep(0.26, 0.4, patches + 0.08);
+ }
+ 
+ // The height of the ground at a place, before the grid rounds it off.
+@@ -140,7 +157,12 @@ export function groundHeight(pointX, pointZ) {
+   // The bank up to the door.
+   height += 1.3 * smoothStep(17, 3, Math.hypot(pointX - DOOR.x, pointZ - DOOR.z));
+   // The path is trodden a little into the ground.
+-  height -= 0.16 * (1 - smoothStep(1.5, 4.4, awayFrom(PATH, pointX, pointZ))) * smoothStep(30, 10, pointZ);
++  height -= 0.16 * (1 - smoothStep(1.5, 4.4, awayFrom(PATH, pointX, pointZ))) * smoothStep(50, 34, pointZ);
++  // Level before the mouth, and out of the way of the caves' own floors.
++  const atMouth = smoothStep(17, 9, Math.hypot(pointX - MOUTH.x, pointZ - 65));
++  height += (0.12 + lumps * 0.3 - height) * atMouth;
++  height -= 3 * smoothStep(67.4, 69.6, pointZ) * smoothStep(16, 13, Math.abs(pointX - 10));
++  height -= 3 * smoothStep(85, 87.2, pointX) * smoothStep(13, 10, Math.abs(pointZ - DOOR.z));
+   // The rim sinks under the mist.
+   const rim = Math.min(pointX - FIELD.left, pointZ - FIELD.far, FIELD.near + 14 - pointZ);
+   return height - 2.6 * (1 - smoothStep(0, 26, rim + broad * 14));
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-stone.js b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
+index 4be8a98..7489355 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-stone.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
+@@ -8,7 +8,7 @@
+ // open it is to the sky.
+ 
+ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+-import { CLIFF, DOOR, LAIR, MOUTH, PINNACLE } from "./drowned-wishes-around-plan.js";
++import { CLIFF, DOOR, LAIR, MOUTH, PINNACLE, outsideOf } from "./drowned-wishes-around-plan.js";
+ 
+ export const KIND = { rock: 0, cliff: 1, spire: 2, glow: 3, cave: 4, pale: 6 };
+ 
+@@ -429,20 +429,19 @@ function cliffAt(share) {
+ // are cut by the shader (openingAt in the look file), or their rims would be
+ // steps of the size of the cliff's squares.
+ function drawnIn(pointX, pointZ, up) {
+-  let inside = 9;
++  let away = 9;
+   if (Math.abs(pointX - DOOR.x) < 12) {
+-    const along = pointZ - DOOR.z;
+-    inside = Math.hypot((along + 0.22 * (up - DOOR.floor - 2.4)) / DOOR.halfWide, (up - DOOR.floor - 2.3) / DOOR.tall);
++    away = outsideOf(DOOR.outline, pointZ - DOOR.z, up - DOOR.floor);
+   }
+   if (Math.abs(pointZ - MOUTH.z) < 12) {
+-    inside = Math.min(inside, Math.hypot((pointX - MOUTH.x) / MOUTH.halfWide, (up - MOUTH.floor - 2.2) / MOUTH.tall));
++    away = Math.min(away, outsideOf(MOUTH.outline, pointX - MOUTH.x, up - MOUTH.floor));
+   }
+-  return 1.2 * smoothStep(1.6, 1, inside);
++  return 1.2 * smoothStep(2.4, 0.2, away);
+ }
+ 
+ // How far across the cliff's top its rows of corners lie, 0 to 1: closest at the
+ // edge and round the hole over the chamber.
+-const TOP_SHARES = [0.012, 0.035, 0.065, 0.105, 0.155, 0.215, 0.285, 0.35, 0.4, 0.43, 0.455, 0.48, 0.505, 0.53, 0.555, 0.58, 0.61, 0.66, 0.73, 0.82, 0.91, 1];
++const TOP_SHARES = [0.012, 0.035, 0.065, 0.105, 0.155, 0.215, 0.285, 0.355, 0.42, 0.46, 0.49, 0.515, 0.54, 0.565, 0.59, 0.615, 0.64, 0.665, 0.7, 0.76, 0.84, 0.92, 1];
+ 
+ // Adds a stretch of the cliff, from one share of its length to another: its face
+ // toward the bay, its top, and its back down into the mist.

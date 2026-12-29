@@ -34,7 +34,7 @@ index a09932a..e94163e 100644
    floor, after a plan players drew, is `js/games/solve-the-riddle-map.js`. The screen draws only `viewFor`.
  - The screen is `js/play/solve-the-riddle.js` with `css/solve-the-riddle.css`. The fifteen symbols and the map are
 diff --git a/main-site/css/solve-the-riddle.css b/main-site/css/solve-the-riddle.css
-index 0a06217..e617c6a 100644
+index 0a06217..2c55b1b 100644
 --- a/main-site/css/solve-the-riddle.css
 +++ b/main-site/css/solve-the-riddle.css
 @@ -14,6 +14,7 @@
@@ -68,11 +68,13 @@ index 0a06217..e617c6a 100644
  
  /* What's where you stand. */
  .rd-here { display: flex; flex-direction: column; gap: 6px; }
-@@ -161,6 +171,19 @@
+@@ -161,6 +171,21 @@
  .rd-lenses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
  .rd-lens { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 3px 6px; align-items: center; align-content: space-between; padding: 4px 6px; border: 1px solid #56517a; border-radius: var(--radius); background: var(--rd-stone); }
  .rd-lens.is-in-beam { border: 2px solid var(--rd-gold); background: #4a3520; }
 +.rd-lens.is-locked { border-style: double; border-width: 4px; padding: 2px 4px; }
++/* The word Locked needs nearly the whole width of its button. */
++.rd-lens.is-locked .rd-second { padding-inline: 2px; }
 +.rd-lens.is-locked .rd-lens-note { color: var(--rd-gold); font-weight: 700; }
 +.rd-lens.is-locked .rd-lens-note::before, .rd-tag.is-locked::before {
 +  content: "";
@@ -88,7 +90,7 @@ index 0a06217..e617c6a 100644
  .rd-lens-dial { width: 40px; height: 40px; color: var(--rd-soft); }
  .rd-lens-words { grid-column: 1 / -1; min-width: 0; font-size: 0.78rem; line-height: 1.25; }
  .rd-lens-aim { display: block; }
-@@ -183,7 +206,7 @@
+@@ -183,7 +208,7 @@
  .rd .is-hinted { box-shadow: 0 0 0 3px var(--rd-gold), 0 0 18px rgba(255, 217, 138, 0.6); animation: rd-glow 1.6s ease-in-out infinite alternate; }
  @keyframes rd-glow { to { box-shadow: 0 0 0 3px var(--rd-gold), 0 0 5px rgba(255, 217, 138, 0.2); } }
  .rd-map, .rd-strip, .rd-here { transition: opacity 0.3s; }
@@ -97,7 +99,7 @@ index 0a06217..e617c6a 100644
  
  .rd button:focus-visible { outline: 3px solid #ffffff; outline-offset: 1px; }
  .rd-bar-tools button:focus-visible { outline-color: var(--brand-ink); }
-@@ -219,6 +242,7 @@
+@@ -219,6 +244,7 @@
  /* The words that float over things in the room: names, hits and the numbers of the lenses. */
  .rd-tag { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 7px; background: rgba(11, 10, 19, 0.72); color: var(--rd-text); font-size: 0.75rem; font-weight: 700; line-height: 1.35; white-space: nowrap; pointer-events: none; text-align: center; }
  .rd-tag.is-action { background: var(--rd-gold); color: #1b1405; }
@@ -105,7 +107,7 @@ index 0a06217..e617c6a 100644
  .rd-tag.is-door { background: rgba(43, 41, 66, 0.72); font-weight: 600; }
  .rd-tag.is-foe { background: none; text-shadow: 0 0 4px #000000, 0 0 4px #000000; min-width: 84px; }
  .rd-tag-health { display: block; height: 6px; margin-top: 2px; border: 1px solid #ffffff; background: rgba(0, 0, 0, 0.6); }
-@@ -291,7 +315,7 @@
+@@ -291,7 +317,7 @@
    .rd.has-room .rd-bar-tools { gap: 6px; }
    /* Without the dark table behind them, only what's in these boxes fades while the wheels turn. */
    .rd.has-room.is-settling .rd-strip, .rd.has-room.is-settling .rd-here { opacity: 1; }
@@ -1462,7 +1464,7 @@ index dbdb9d2..9ae64bf 100644
      wheels.dispose();
      figures.dispose();
 diff --git a/main-site/js/play/solve-the-riddle.js b/main-site/js/play/solve-the-riddle.js
-index be5c3ce..24209d6 100644
+index be5c3ce..06753f1 100644
 --- a/main-site/js/play/solve-the-riddle.js
 +++ b/main-site/js/play/solve-the-riddle.js
 @@ -24,7 +24,7 @@ import { AREA_NAMES, autoAction, NODES, ROOMS, stepsBetween, SYMBOL_NAMES, viewF
@@ -1768,7 +1770,7 @@ index be5c3ce..24209d6 100644
 -    if (node.isInBeam && node.kind === "socket") {
 +    if (node.isLocked) {
 +      state = "Locked. Its light stays on until the truth is whole";
-+      shownState = "Locked, light on";
++      shownState = "Locked";
 +    } else if (node.isInBeam && node.kind === "socket") {
        // It breaks at the last of these turns.
        const safeTurns = node.liveTurnsLeft - 1;

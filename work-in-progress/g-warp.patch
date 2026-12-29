@@ -709,22 +709,23 @@ index 76b46e8..57dde48 100644
        let name = member.name;
        if (member.isYou) {
 diff --git a/main-site/js/play/warpriest-scene-effects.js b/main-site/js/play/warpriest-scene-effects.js
-index a82fc56..e9823ab 100644
+index a82fc56..126dacc 100644
 --- a/main-site/js/play/warpriest-scene-effects.js
 +++ b/main-site/js/play/warpriest-scene-effects.js
-@@ -268,6 +268,19 @@ export async function createEffects(kit, scene, hall, clock, rest) {
+@@ -268,6 +268,20 @@ export async function createEffects(kit, scene, hall, clock, rest) {
    claimerHalo.scale.set(2.3, 2.3, 1);
    claimerHalo.visible = false;
    scene.add(claimerHalo);
 +  // What leads the Claimer to the Brand: a pillar of light on its holder, and an arrow that bobs
-+  // over their head.
++  // over their head. Both shine through rock, or a holder on another plate would be hard to find.
 +  const markUniforms = { moment: clock, amount: { value: 0 } };
 +  const markPillar = addGlow(new THREE.CylinderGeometry(1.05, 1.05, 11, 28, 1, true), kit.glowMaterial(markUniforms, "uniform float moment; uniform float amount;", `
 +    float rising = pow(0.5 + 0.5 * sin(place.y * 34.0 + moment * 5.0), 4.0) * 0.35;
-+    float light = (0.3 + rising) * smoothstep(1.0, 0.1, place.y);
-+    result = vec4(vec3(0.66, 0.84, 1.0) * light * amount, 1.0);`, {}), 5);
-+  const markArrow = new THREE.Mesh(kit.own(new THREE.ConeGeometry(0.42, 0.95, 4)), kit.own(new THREE.MeshBasicMaterial({ color: 0xf4fbff, fog: false })));
++    float light = (0.3 + rising) * smoothstep(1.0, 0.1, place.y) * smoothstep(0.0, 0.25, place.y);
++    result = vec4(vec3(0.66, 0.84, 1.0) * light * amount, 1.0);`, { depthTest: false }), 6);
++  const markArrow = new THREE.Mesh(kit.own(new THREE.ConeGeometry(0.42, 0.95, 4)), kit.own(new THREE.MeshBasicMaterial({ color: 0xf4fbff, fog: false, depthTest: false, transparent: true })));
 +  markArrow.rotation.x = Math.PI;
++  markArrow.renderOrder = 7;
 +  scene.add(markArrow);
 +  const markPlace = new THREE.Vector3();
 +  let markTarget = 0;
@@ -732,29 +733,32 @@ index a82fc56..e9823ab 100644
    const blight = makeDarkBall(1);
  
    /* Sparks: small dots that fly, fall and go out. */
-@@ -537,6 +550,13 @@ export async function createEffects(kit, scene, hall, clock, rest) {
+@@ -537,6 +551,13 @@ export async function createEffects(kit, scene, hall, clock, rest) {
      dome.scale.setScalar(0.7 + brandAmount * 0.3 + beat * 0.02);
      brandLight.intensity = brandAmount * (24 + beat * 16);
      claimer.rotation.y = seconds * 1.4;
 +    markAmount = ease(markAmount, markTarget, 9, delta);
 +    markUniforms.amount.value = markAmount;
 +    markPillar.visible = markAmount > 0.01;
-+    markArrow.visible = markAmount > 0.4;
++    markArrow.visible = markAmount > 0.1;
 +    markPillar.position.set(markPlace.x, markPlace.y + 5.5, markPlace.z);
 +    markArrow.position.set(markPlace.x, markPlace.y + 3.5 + Math.sin(seconds * 4.4) * 0.22, markPlace.z);
 +    markArrow.rotation.y = seconds * 1.6;
      let portalTarget = 0;
      if (isWon) {
        portalTarget = 1;
-@@ -660,6 +680,14 @@ export async function createEffects(kit, scene, hall, clock, rest) {
+@@ -660,6 +681,17 @@ export async function createEffects(kit, scene, hall, clock, rest) {
          claimerHalo.position.set(...place);
        }
      },
-+    // Marks whoever the Brand is about to be taken from, or nobody (null).
-+    setClaimMark(place) {
++    // Marks whoever the Brand is about to be taken from, or nobody (null), brighter from far off.
++    setClaimMark(place, isFar) {
 +      markTarget = 0;
 +      if (place !== null) {
-+        markTarget = 1;
++        markTarget = 0.22;
++        if (isFar) {
++          markTarget = 1;
++        }
 +        markPlace.set(...place);
 +      }
 +    },
@@ -762,7 +766,7 @@ index a82fc56..e9823ab 100644
        blight.mesh.visible = amount > 0.01;
        blight.mesh.position.set(...place);
 diff --git a/main-site/js/play/warpriest-scene.js b/main-site/js/play/warpriest-scene.js
-index 33002cb..8ba6838 100644
+index 33002cb..5b79fda 100644
 --- a/main-site/js/play/warpriest-scene.js
 +++ b/main-site/js/play/warpriest-scene.js
 @@ -941,12 +941,19 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
@@ -781,32 +785,32 @@ index 33002cb..8ba6838 100644
      if (view.damage === null) {
        effects.setBrand(null, 1);
        effects.setClaimer(null);
-+      effects.setClaimMark(null);
++      effects.setClaimMark(null, false);
        return;
      }
      let beats = 1;
-@@ -958,6 +965,11 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+@@ -958,6 +965,12 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
      const carrier = view.guardians.findIndex((member) => {
        return member.hasClaimer;
      });
 +    if (isClaimMarked(view)) {
-+      effects.setClaimMark(holder.place);
++      const here = view.guardians[view.you].side;
++      effects.setClaimMark(holder.place, here !== view.guardians[view.damage.holder].side);
 +    } else {
-+      effects.setClaimMark(null);
++      effects.setClaimMark(null, false);
 +    }
      const bob = Math.sin(seconds * 2) * 0.09;
      if (view.damage.claimerAt !== null) {
        const spot = guardSpot(view.damage.claimerAt);
-@@ -1008,6 +1020,13 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+@@ -1008,6 +1021,12 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
          const spot = guardSpot(you.side);
          return { eye: [spot[0] + [4.6, -3.6, 3.4][you.side], spot[1] + 3.8, spot[2] + [10.2, 10.2, 9][you.side]], aim: [spot[0] + [1.8, -1.2, -1.4][you.side], spot[1] + 2.6, spot[2] - 3], wide: 66 };
        }
 +      if (you.hasClaimer && !view.damage.canTake) {
-+        // Over your shoulder, with whoever has the Brand in the picture.
++        // From behind you, turned towards whoever has the Brand. The eye is where it always is on
++        // this side, because nothing stands in its way there.
 +        const goal = bodies[view.damage.holder].place;
-+        const reach = Math.max(0.1, Math.hypot(goal[0] - place[0], goal[2] - place[2]));
-+        const back = [(place[0] - goal[0]) / reach, (place[2] - goal[2]) / reach];
-+        return { eye: [place[0] + back[0] * 6.4, Math.max(place[1], goal[1]) + 5.4, place[2] + back[1] * 6.4 + 4.2], aim: [goal[0], goal[1] + 2.4, goal[2]], wide: 66 };
++        return { eye: [place[0] + [-1.6, 2.6, 2.6][you.side], place[1] + [3.9, 5.6, 3.4][you.side], place[2] + [7.4, 11.6, 7.4][you.side]], aim: [goal[0] * 0.8 + place[0] * 0.2, goal[1] + 2.4, goal[2] * 0.8 + place[2] * 0.2], wide: 72 };
 +      }
        if (you.side === 1) {
          // From above and behind, so that the Brand's light on the floor is in the picture.

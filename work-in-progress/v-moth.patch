@@ -45,166 +45,238 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..9f99c65
+index 0000000..f9c950a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,543 @@
 +// Explore: the rock of the Mothyards' station hill and of the way in (see
-+// mothyards-around.js): tall dark faces of many thin beds with ledges between
-+// them, low banks beside the road, the round sunlit boulders in the field, and
-+// the rock with the cave through it.
++// mothyards-around.js): tall faces of many broken beds with ledges between them, the
++// crown of the hill with the cave through it, low banks beside the road, and the
++// round sunlit boulders in the field.
 +
 +import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 +import { KIND } from "./mothyards-around-look.js";
 +import { addBoulder, addStack } from "./mothyards-around-land.js";
-+import { CAVE, HILL_EDGE, HILL_FALLS, HILL_TOP, ROAD, ROAD_BANKS, insidePlatform } from "./mothyards-around-plan.js";
++import { CAVE, CROWN, CROWN_MOUTHS, HILL_EDGE, HILL_TOP, ROAD, ROAD_BANKS, crownPlace, crownTopAt, hillFallsAt, insidePlatform } from "./mothyards-around-plan.js";
 +
 +const SEED = 905;
 +
 +// How fine the rock is, by quality.
 +function detailFor(quality) {
 +  if (quality === "low") {
-+    return { stride: 13, rows: 5, sides: 7, ledges: 8, round: 8, tunnel: 9 };
++    return { stride: 9, rows: 5, beds: 3, sides: 7, ledges: 12, round: 8, tunnel: 9, cap: 4 };
 +  }
 +  if (quality === "medium") {
-+    return { stride: 6.4, rows: 8, sides: 9, ledges: 22, round: 12, tunnel: 14 };
++    return { stride: 5.6, rows: 8, beds: 4, sides: 9, ledges: 24, round: 12, tunnel: 14, cap: 5 };
 +  }
-+  return { stride: 3.8, rows: 12, sides: 14, ledges: 44, round: 18, tunnel: 22 };
++  return { stride: 3.6, rows: 12, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
 +}
 +
-+// The hill's edge as places a stride apart, each with the way out of it.
++// The numbers a piece of rock takes its picture from: the way along the face, which
++// every corner carries as its fourth number, and its height. So the beds always lie
++// level and never stretch.
++function pictureAt(place) {
++  return [place[3], place[1]];
++}
++
++// The hill's edge as places a stride apart, each with the way out of it and how far
++// round the edge it lies.
 +function edgeOf(stride) {
 +  const places = [];
++  let walked = 0;
 +  HILL_EDGE.forEach(function walk(from, index) {
 +    const to = HILL_EDGE[(index + 1) % HILL_EDGE.length];
 +    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
 +    const count = Math.max(1, Math.round(long / stride));
 +    for (let step = 0; step < count; step += 1) {
-+      places.push({ x: from[0] + (to[0] - from[0]) * step / count, z: from[1] + (to[1] - from[1]) * step / count, outX: 0, outZ: 0 });
++      places.push({ x: from[0] + (to[0] - from[0]) * step / count, z: from[1] + (to[1] - from[1]) * step / count, along: walked + long * step / count, outX: 0, outZ: 0 });
 +    }
++    walked += long;
 +  });
-+  // Turned softly round the corners.
-+  const reach = Math.max(1, Math.round(9 / stride));
++  turnOut(places, Math.max(1, Math.round(9 / stride)), [110, 340]);
++  return places;
++}
++
++// Gives every place of a closed line its way out, turned softly round the corners by
++// looking `reach` places ahead and back. `middle` lies inside the line.
++function turnOut(places, reach, middle) {
 +  places.forEach(function face(place, index) {
 +    const next = places[(index + reach) % places.length];
 +    const back = places[(index + places.length - reach) % places.length];
-+    const long = Math.hypot(next.x - back.x, next.z - back.z);
++    const long = Math.max(0.001, Math.hypot(next.x - back.x, next.z - back.z));
 +    place.outX = (next.z - back.z) / -long;
 +    place.outZ = (next.x - back.x) / long;
-+  });
-+  // The corners run round the other way: out is away from the middle.
-+  const middle = [110, 340];
-+  for (const place of places) {
 +    if (place.outX * (place.x - middle[0]) + place.outZ * (place.z - middle[1]) < 0) {
 +      place.outX *= -1;
 +      place.outZ *= -1;
 +    }
++  });
++}
++
++// The beds of one face, from its foot to its top: [{ low, high (shares of its
++// height), reach (metres it stands out), seed }]. No two are equally thick.
++function makeBeds(random, count) {
++  const thicks = [];
++  let total = 0;
++  for (let bed = 0; bed < count; bed += 1) {
++    const thick = 0.35 + random() * 1.2;
++    thicks.push(thick);
++    total += thick;
 +  }
-+  return places;
++  const beds = [];
++  let low = 0;
++  thicks.forEach(function put(thick, bed) {
++    const high = low + thick / total;
++    beds.push({ low, high, reach: (random() - 0.4) * 2.2 + 1.3 * (1 - high), seed: bed * 5.3 + random() * 40 });
++    low = high;
++  });
++  beds[count - 1].reach = 0.9 + random() * 0.6;
++  return beds;
++}
++
++// How far one bed stands out at a place along the face: whole beds by turns, and
++// blocks that have broken out of them.
++function reachOf(bed, number, size) {
++  const slow = fractalNoise(number * 0.055 + bed.seed, 3, SEED + 1, 2) - 0.5;
++  const block = fractalNoise(Math.floor(number / 6.5 + bed.seed) * 3.7, bed.seed, SEED + 2, 1) - 0.5;
++  const chips = fractalNoise(number * 0.37, bed.seed * 1.7, SEED + 3, 2) - 0.5;
++  return (bed.reach + slow * 4.4 + block * 1.7 + chips * 1.2) * size;
 +}
 +
 +// One stretch of upright rock. `columns`: [{ x, z (its foot), outX, outZ, low, high,
-+// back (metres its top reaches in), number (metres along) }].
-+function layFace(yard, random, columns, rows, dark) {
-+  if (columns.length < 2) {
++// back (metres its top reaches in), number (metres along), end (0 where the face runs
++// out into the slope, 1 for the whole face), tuck (metres it is drawn in) }]. The
++// first and the last column are only there so that this stretch joins the next one,
++// and are not drawn. `topAt(x, z)`: the height of the land its top runs into.
++function layFace(yard, columns, beds, dark, topAt) {
++  if (columns.length < 4) {
 +    return;
 +  }
++  const last = columns.length - 1;
 +  const rings = [];
-+  for (let row = 0; row <= rows; row += 1) {
-+    const share = row / rows;
-+    rings.push(columns.map(function put(column, index) {
-+      const along = column.number;
-+      const tall = column.high - column.low;
-+      const bed = fractalNoise(row * 1.7 + 3, along * 0.05 + 20, SEED + 1, 2) - 0.5;
-+      const chips = fractalNoise(row * 2.9, along * 0.24, SEED + 2, 3) - 0.5;
-+      const size = Math.min(1, tall / 9);
-+      let out = 1.5 * (1 - share) + bed * (1.8 + 3.6 * size) + chips * 2.6 * size + 1.1 * size * smoothStep(0.5, 0.95, share);
-+      let height = column.low + (tall + (fractalNoise(along * 0.09, 3, SEED + 3, 2) - 0.45) * 2.6) * (share + (fractalNoise(row * 2.3, along * 0.03, SEED + 4, 1) - 0.5) * 0.8 / rows);
-+      if (index === 0 || index === columns.length - 1) {
-+        // The last of a stretch goes into the hill.
-+        out = -1 - 6 * share;
-+        height -= 1.4;
-+      }
-+      return [column.x + column.outX * out, height, column.z + column.outZ * out];
++  // One ring of the face: `share` of its height, `more` metres out of its bed.
++  function addRing(bed, share, more) {
++    rings.push(columns.map(function put(column) {
++      const tall = (column.high - column.low) * column.end;
++      const size = Math.min(1, tall / 7);
++      const wave = (fractalNoise(column.number * 0.045, bed.seed, SEED + 4, 2) - 0.5) * 1.5 * size * Math.min(1, share * 3) * (1 - 0.6 * share);
++      const out = reachOf(bed, column.number, size) + more * size + 1.4 * (1 - share) * size - column.tuck * (0.4 + 0.6 * share) - 3.5 * (1 - column.end);
++      return [column.x + column.outX * out, column.low + tall * share + wave, column.z + column.outZ * out, column.number];
 +    }));
 +  }
-+  const light = 0.92 + random() * 0.16;
-+  const face = { kind: KIND.rock, a: 0.4, b: dark, tint: [light, light * 0.96, light * 0.93] };
-+  const under = { kind: KIND.rock, a: 0, b: Math.min(1, dark + 0.6), tint: [light, light, light] };
-+  yard.loft(rings, face, { isOpen: true, looks(row, step) {
-+    const lower = rings[row][step];
-+    const upper = rings[row + 1][step];
-+    const over = (upper[0] - lower[0]) * columns[step].outX + (upper[2] - lower[2]) * columns[step].outZ;
-+    if (over > 0.4 && row < rows - 1) {
++  for (const bed of beds) {
++    const thick = bed.high - bed.low;
++    addRing(bed, bed.low, -1.1);
++    addRing(bed, bed.low + thick * 0.16, 0);
++    addRing(bed, bed.low + thick * 0.9, 0.12);
++  }
++  function isBeyond(ring, step) {
++    return step === 0 || step === last - 1;
++  }
++  const face = { kind: KIND.rock, a: 0.35, b: dark, tint: [1.06, 1.02, 0.99] };
++  const under = { kind: KIND.rock, a: 0, b: Math.min(1, dark + 0.6), tint: [0.96, 0.94, 0.92] };
++  const lit = { kind: KIND.rock, a: 0.35, b: dark * 0.5, tint: [1.2, 1.14, 1.08] };
++  yard.loft(rings, face, { isOpen: true, placeAt: pictureAt, skips: isBeyond, looks(row, step) {
++    if (row % 3 === 0) {
 +      return under;
++    }
++    if (row % 3 === 2 || (step * 7 + row * 5) % 11 === 0) {
++      return lit;
 +    }
 +    return null;
 +  } });
-+  const slab = [rings[rows]];
-+  for (const share of [0.5, 1]) {
++  // Its top: a worn lip, then soil and moss that run into the land behind.
++  const edge = rings[rings.length - 1];
++  const slab = [edge];
++  for (const share of [0.28, 0.62, 1]) {
 +    slab.push(columns.map(function back(column, index) {
-+      const edge = rings[rows][index];
-+      const height = edge[1] + (column.high - 0.5 - edge[1]) * share - 1.2 * Math.max(0, share - 0.6);
-+      return [column.x - column.outX * column.back * share, height, column.z - column.outZ * column.back * share];
++      const far = column.back * share * (0.86 + 0.28 * fractalNoise(column.number * 0.13, share * 9, SEED + 5, 2));
++      const pointX = edge[index][0] - column.outX * far;
++      const pointZ = edge[index][2] - column.outZ * far;
++      const land = topAt(pointX, pointZ);
++      let height = Math.max(land + 0.14, edge[index][1] + (land - edge[index][1]) * smoothStep(0, 1, share));
++      if (share === 1 || column.end < 0.2) {
++        height = land - 0.7;
++      }
++      return [pointX, height, pointZ, column.number];
 +    }));
 +  }
-+  yard.loft(slab, { kind: KIND.rock, a: 0.85, b: dark * 0.4, tint: [0.9, 0.9, 0.86] }, { isOpen: true });
++  yard.loft(slab.slice(0, 2), { kind: KIND.rock, a: 0.5, b: dark * 0.3, tint: [1, 0.98, 0.94] }, { isOpen: true, placeAt: pictureAt, skips: isBeyond });
++  yard.loft(slab.slice(1), { kind: KIND.ground, a: 0.6, b: 0.3, tint: [0.98, 0.97, 0.94] }, { isOpen: true, skips: isBeyond });
 +}
 +
-+// The hill's three steps of rock, left out where the road and the platform are.
++// Lays a line of columns in stretches that belong to their own squares of land. The
++// line's two ends stay as they are.
++function layLine(yard, line, beds, dark, topAt) {
++  if (line.length < 4) {
++    return;
++  }
++  const whole = [line[0]].concat(line, [line[line.length - 1]]);
++  for (let start = 0; start < whole.length - 3; start += 13) {
++    layFace(yard, whole.slice(start, start + 16), beds, dark, topAt);
++  }
++}
++
++// The hill's two tall steps of rock, left out where the road and the platform are.
 +async function addHillFaces(yard, random, detail, ground, breathe) {
 +  const places = edgeOf(detail.stride);
-+  const beyond = 1 + ground.cell * 0.5;
-+  for (let fall = 0; fall < 3; fall += 1) {
-+    const from = HILL_FALLS[fall * 2];
-+    const to = HILL_FALLS[fall * 2 + 1];
-+    const columns = places.map(function measure(place, index) {
-+      const wander = (fractalNoise(index * detail.stride * 0.03, fall * 9 + 2, SEED + 8, 2) - 0.5) * 5;
++  const beyond = 1 + ground.hillCell * 0.5;
++  for (let fall = 0; fall < 2; fall += 1) {
++    const beds = makeBeds(random, detail.beds);
++    const columns = [];
++    places.forEach(function measure(place, index) {
++      const falls = hillFallsAt(place.along);
++      const from = falls[fall * 2];
++      const to = falls[fall * 2 + 1];
++      const wander = (fractalNoise(index * detail.stride * 0.03, fall * 9 + 2, SEED + 8, 2) - 0.5) * 4;
 +      const out = to[0] + beyond + wander;
 +      const x = place.x + place.outX * out;
 +      const z = place.z + place.outZ * out;
-+      const high = ground.heightAt(place.x + place.outX * Math.max(-2, from[0] - 3), place.z + place.outZ * Math.max(-2, from[0] - 3)) + 0.5;
++      const inland = Math.max(-2, from[0] - 3);
++      const high = ground.heightAt(place.x + place.outX * inland, place.z + place.outZ * inland) + 0.4;
 +      const low = Math.min(ground.heightAt(x, z), ground.heightAt(x + place.outX * 2.5, z + place.outZ * 2.5)) - 1.4;
-+      const road = ROAD.near(x, z);
-+      if (high - low < 3.4 || road.away < 11 || (insidePlatform(x, z) > -3 && ground.heightAt(x, z) > 18.5 && high < 24)) {
-+        return null;
++      const isStanding = high - low > 3.4 && ROAD.near(x, z).away > 11 && !(insidePlatform(x, z) > -3 && ground.heightAt(x, z) > 18.5 && high < 24);
++      const before = columns[columns.length - 1];
++      if (before !== undefined && (x - before.x) * -place.outZ + (z - before.z) * place.outX < 0.4 * detail.stride && (x - before.x) * place.outZ - (z - before.z) * place.outX < 0.4 * detail.stride) {
++        // Round a hollow bend the places crowd: one of them is enough.
++        return;
 +      }
-+      return { x, z, outX: place.outX, outZ: place.outZ, low, high, back: beyond + 4.5 + wander, number: index * detail.stride };
++      columns.push({ isStanding, x, z, outX: place.outX, outZ: place.outZ, low, high, back: beyond + 4 + wander, end: 1, tuck: 0, number: 0 });
 +    });
-+    // Begin where nothing stands, so that a stretch is not cut at the first corner.
-+    let start = columns.indexOf(null);
-+    if (start < 0) {
-+      start = 0;
-+    }
-+    let run = [];
++    // Begin where nothing stands, so that no line is cut at the first corner.
++    const start = Math.max(0, columns.findIndex(function isGap(column) {
++      return !column.isStanding;
++    }));
++    let line = [];
 +    for (let step = 0; step <= columns.length; step += 1) {
 +      const column = columns[(start + step) % columns.length];
-+      if (column !== null) {
-+        run.push(column);
++      if (column.isStanding && step < columns.length) {
++        column.number = step * detail.stride;
++        line.push(column);
++        continue;
 +      }
-+      if (column === null || run.length > 15 || step === columns.length) {
-+        const kept = run[run.length - 1];
-+        layRun(yard, random, run, detail.rows, column === null);
-+        run = [];
-+        if (column !== null) {
-+          run.push(kept);
-+        }
-+      }
++      layLine(yard, smoothLine(line, detail.stride), beds, 0.16, ground.heightAt);
++      line = [];
 +    }
 +    await breathe();
 +  }
 +}
 +
-+// Lays a run of columns; one that goes on joins the next without going under.
-+function layRun(yard, random, run, rows, isEnd) {
-+  if (run.length < 2) {
-+    return;
-+  }
-+  let kept = run;
-+  if (!isEnd) {
-+    kept = run.concat([Object.assign({}, run[run.length - 1])]);
-+  }
-+  layFace(yard, random, kept, rows, 0.3);
++// Evens out the heights along a line and lets both its ends run out into the slope.
++function smoothLine(line, stride) {
++  const long = 12 / stride;
++  return line.map(function even(column, index) {
++    let low = Infinity;
++    let high = 0;
++    let count = 0;
++    for (let near = Math.max(0, index - 1); near <= Math.min(line.length - 1, index + 1); near += 1) {
++      low = Math.min(low, line[near].low);
++      high += line[near].high;
++      count += 1;
++    }
++    const end = smoothStep(0, 1, Math.min(index, line.length - 1 - index) / long);
++    return Object.assign({}, column, { low, high: high / count, end });
++  });
 +}
 +
 +// The boulders: [x, z, wide, high, deep].
@@ -213,38 +285,25 @@ index 0000000..9f99c65
 +  [-176, 160, 5, 2.7, 3.8], [-70, 128, 3.6, 1.8, 2.8], [126, 168, 5, 2.8, 3.8], [200, 290, 4.6, 3.2, 3.6], [196, 304, 3.8, 2.6, 3], [168, 311, 3.4, 2.4, 2.8], [-28, 44, 3.6, 1.7, 2.6],
 +];
 +
-+// The cave: a tube with rough walls and a flat floor, and the rock around it.
-+function addCave(yard, random, detail, ground, floors) {
++// The cave: a tube with rough walls and a flat floor. Returns its rings, from the
++// mouth at the road to the one at the yard.
++function addTube(yard, detail) {
 +  const places = CAVE.places;
 +  const sides = detail.tunnel;
 +  const count = places.length - 1;
-+  const inner = [];
-+  const outer = [];
-+  places.forEach(function ringAt(place, index) {
++  const rings = places.map(function ringAt(place, index) {
 +    const share = index / count;
-+    const wide = 3.5 + 1.5 * Math.sin(share * Math.PI) + (fractalNoise(index * 0.7, 3, SEED + 30, 2) - 0.5) * 1.8;
-+    const inside = [];
-+    const outside = [];
-+    // Its two mouths bend round, wider outside than in.
-+    const mouth = Math.abs(share - 0.5) * 2;
++    const wide = 3.7 + 1.3 * Math.sin(share * Math.PI) + (fractalNoise(index * 0.7, 3, SEED + 30, 2) - 0.5) * 1.8;
++    const ring = [];
 +    for (let side = 0; side < sides; side += 1) {
-+      // From the right foot over the top to the left foot, then along the floor.
++      // From the right foot over the top to the left foot.
 +      const angle = -0.35 + side / (sides - 1) * (Math.PI + 0.7);
-+      const across = Math.cos(angle);
-+      const up = Math.sin(angle);
 +      const rough = 0.82 + 0.42 * fractalNoise(side * 0.8 + 3, index * 0.62, SEED + 31, 3);
-+      let height = Math.max(-0.1, up * wide * 1.12 * rough + 0.9);
-+      const reach = across * wide * rough;
-+      inside.push([place.x - place.wayZ * reach, HILL_TOP - 0.1 + height, place.z + place.wayX * reach]);
-+      // Outside: beds that stand out and back by their height.
-+      const tall = 11.5 - 2.6 * mouth + 5 * (fractalNoise(index * 0.36, 9, SEED + 32, 2) - 0.5);
-+      height = Math.max(-1.6, up * tall * (0.94 + 0.16 * fractalNoise(side * 0.6, index * 0.4, SEED + 33, 2)));
-+      const bed = fractalNoise(Math.floor(height / 1.5) * 1.9 + 2, index * 0.13, SEED + 34, 2) - 0.5;
-+      const body = (9.6 - 1.4 * mouth + bed * 5 + 3 * (fractalNoise(side * 1.1, index * 0.5 + 8, SEED + 35, 2) - 0.5)) * Math.sign(across) * Math.pow(Math.abs(across), 0.55);
-+      outside.push([place.x - place.wayZ * body, HILL_TOP - 0.3 + height, place.z + place.wayX * body]);
++      const height = Math.max(-0.1, Math.sin(angle) * wide * 1.12 * rough + 0.9);
++      const reach = Math.cos(angle) * wide * rough;
++      ring.push([place.x - place.wayZ * reach, HILL_TOP - 0.1 + height, place.z + place.wayX * reach]);
 +    }
-+    inner.push(inside);
-+    outer.push(outside);
++    return ring;
 +  });
 +  // Grey by the mouths, warm orange further in, as if lit by lamps on the floor.
 +  function glowAt(ring) {
@@ -253,27 +312,14 @@ index 0000000..9f99c65
 +    return { kind: KIND.cave, a: deep, b: 0.35, tint: [0.7 + 0.2 * deep, 0.68 + 0.12 * deep, 0.66 + 0.04 * deep] };
 +  }
 +  for (let ring = 0; ring < count; ring += 1) {
-+    yard.loft([inner[ring], inner[ring + 1]], glowAt(ring), { isOpen: true });
-+    const near = inner[ring];
-+    const far = inner[ring + 1];
-+    yard.face([near[0], near[sides - 1], far[sides - 1], far[0]], glowAt(ring));
-+  }
-+  const rock = { kind: KIND.rock, a: 0.55, b: 0.1, tint: [1, 0.96, 0.92] };
-+  yard.loft(outer, rock, { isOpen: true });
-+  // The rock round both mouths.
-+  for (const end of [0, count]) {
-+    const way = Math.sign(end - 0.5);
-+    const lip = inner[end].map(function bend(place, side) {
-+      const share = 0.45;
-+      const own = outer[end][side];
-+      const bulge = way * (0.7 + 1.2 * fractalNoise(side * 0.9, end + 2, SEED + 36, 2));
-+      return [place[0] + (own[0] - place[0]) * share + places[end].wayX * bulge, place[1] + (own[1] - place[1]) * share, place[2] + (own[2] - place[2]) * share + places[end].wayZ * bulge];
-+    });
-+    yard.loft([inner[end], lip, outer[end]], { kind: KIND.rock, a: 0.1, b: 0.15, tint: [0.96, 0.92, 0.88] }, { isOpen: true });
-+  }
-+  // One can sit on it, but fly through under it.
-+  for (const place of places) {
-+    floors.push({ x: place.x, z: place.z, turn: Math.atan2(place.wayX, place.wayZ), halfWide: 5.5, halfDeep: 2.2, top: HILL_TOP + 9.6, isRound: false });
++    yard.loft([rings[ring], rings[ring + 1]], glowAt(ring), { isOpen: true });
++    const near = rings[ring];
++    const far = rings[ring + 1];
++    let floor = glowAt(ring);
++    if (ring === 0 || ring === count - 1) {
++      floor = { kind: KIND.ground, a: 0, b: 0.1, tint: [0.56, 0.54, 0.52] };
++    }
++    yard.face([near[0], near[sides - 1], far[sides - 1], far[0]], floor);
 +  }
 +  // Old wooden boxes on the floor inside, and the lamp that makes the light.
 +  for (const box of [[4, 1.9, 1.5, 0.3], [5, -2.1, 1.2, 1.1], [8, 2.2, 1.4, 2.2]]) {
@@ -282,18 +328,171 @@ index 0000000..9f99c65
 +  }
 +  const lamp = places[Math.round(count * 0.45)];
 +  yard.box([0.22, 0.3, 0.22], [lamp.x - lamp.wayZ * 2.4, HILL_TOP, lamp.z + lamp.wayX * 2.4], { kind: KIND.lamp, tint: [1.5, 0.62, 0.18] });
++  return rings;
++}
++
++// The rough rock round one mouth of the cave, from the tube's last ring to the frame
++// that the crown's wall leaves open. `place`: the mouth's own place, `way`: 1 where
++// the cave runs outwards there, -1 where it runs in. `half`: half the opening's width.
++function addMouth(yard, random, detail, ring, place, way, half) {
++  const sides = ring.length;
++  const upright = Math.round(sides * 0.3);
++  const outX = place.wayX * way;
++  const outZ = place.wayZ * way;
++  // Where the frame's corners lie: up the right side, over the top, down the left.
++  const frame = ring.map(function corner(own, side) {
++    let reach = half;
++    let share = side / upright;
++    if (side > sides - 1 - upright) {
++      reach = -half;
++      share = (sides - 1 - side) / upright;
++    } else if (side >= upright) {
++      reach = half * (1 - 2 * (side - upright) / (sides - 1 - 2 * upright));
++      share = 1;
++    }
++    const pointX = place.x - place.wayZ * reach;
++    const pointZ = place.z + place.wayX * reach;
++    const top = crownPlace(pointX, pointZ, 1)[1];
++    return { reach, height: HILL_TOP - 1.3 + (top - HILL_TOP + 1.3) * share, x: pointX, z: pointZ };
++  });
++  const seed = random() * 50;
++  const rings = [];
++  let shares = [0, 0.13, 0.3, 0.46, 0.62, 0.8, 1];
++  if (detail.beds < 5) {
++    shares = [0, 0.16, 0.42, 0.7, 1];
++  }
++  for (const share of shares) {
++    rings.push(ring.map(function put(own, side) {
++      const corner = frame[side];
++      const height = own[1] + (corner.height - own[1]) * share;
++      const ownReach = (own[0] - place.x) * -place.wayZ + (own[2] - place.z) * place.wayX;
++      const reach = ownReach + (corner.reach - ownReach) * share;
++      // Beds stand out over each other, the lowest ones furthest.
++      const level = Math.floor((height - HILL_TOP) / 1.7 + 0.4 * fractalNoise(reach * 0.2, seed, SEED + 36, 1));
++      const bed = fractalNoise(level * 2.3 + seed, reach * 0.09, SEED + 37, 2) - 0.5;
++      const chips = fractalNoise(side * 1.3, share * 7 + seed, SEED + 38, 2) - 0.5;
++      let push = 1 + bed * 4 + chips * 1.8 + 0.12 * (HILL_TOP + 9 - height);
++      push *= smoothStep(0, 0.12, share);
++      if (share === 1) {
++        push = -0.3;
++      }
++      return [place.x - place.wayZ * reach + outX * push, height, place.z + place.wayX * reach + outZ * push, reach + seed];
++    }));
++  }
++  const rock = { kind: KIND.rock, a: 0.3, b: 0.12, tint: [1.08, 1.03, 0.99] };
++  const under = { kind: KIND.rock, a: 0, b: 0.62, tint: [0.98, 0.95, 0.92] };
++  yard.loft(rings, rock, { isOpen: true, placeAt: pictureAt, looks(row) {
++    if (row === 0) {
++      return under;
++    }
++    return null;
++  } });
++  // The lip over it, which runs back into the crown.
++  const lip = [rings[rings.length - 2], rings[rings.length - 1]].map(function part(own) {
++    return own.slice(upright, sides - upright);
++  });
++  lip.push(lip[1].map(function back(own) {
++    const pointX = own[0] - outX * 3.4;
++    const pointZ = own[2] - outZ * 3.4;
++    let top = crownTopAt(pointX, pointZ);
++    if (top === null) {
++      top = own[1];
++    }
++    return [pointX, top - 0.4, pointZ, own[3]];
++  }));
++  lip[1] = lip[1].map(function lift(own) {
++    return [own[0], own[1] + 0.35, own[2], own[3]];
++  });
++  yard.loft(lip, { kind: KIND.rock, a: 0.6, b: 0.05, tint: [1, 0.97, 0.93] }, { isOpen: true, placeAt: pictureAt });
++  // Trodden soil that has washed out of it, down to the ground before it.
++  const soil = [[-0.4, 0], [1.6, -0.07], [3.4, -0.16], [5.6, -0.5]].map(function lay(row, index) {
++    const across = [];
++    for (let step = 0; step <= 6; step += 1) {
++      const reach = (step / 3 - 1) * (3.9 + index * 0.75);
++      const out = row[0] + index * 0.9 * (fractalNoise(step * 0.8 + seed, index, SEED + 39, 2) - 0.5);
++      across.push([place.x - place.wayZ * reach + outX * out, HILL_TOP - 0.18 + row[1] - 0.3 * Math.pow(Math.abs(step / 3 - 1), 3) * index, place.z + place.wayX * reach + outZ * out]);
++    }
++    return across;
++  });
++  yard.loft(soil, { kind: KIND.ground, a: 0, b: 0.1, tint: [0.8, 0.78, 0.75] }, { isOpen: true });
++}
++
++// The crown of the hill: walls of beds all round, two mouths in them, and a rough
++// top of soil and broken stone.
++function addCrown(yard, random, detail, ground, floors) {
++  const tube = addTube(yard, detail);
++  const beds = makeBeds(random, detail.beds + 1);
++  const stride = detail.stride * 0.8;
++  // Its whole foot, corner by corner, with the edges between.
++  const foot = [];
++  CROWN.forEach(function walk(from, index) {
++    const to = CROWN[(index + 1) % CROWN.length];
++    const isMouth = CROWN_MOUTHS.some(function opens(mouth) {
++      return mouth[0] === index;
++    });
++    const count = Math.max(2, Math.round(Math.hypot(to[0] - from[0], to[1] - from[1]) / stride));
++    for (let step = 0; step < count; step += 1) {
++      foot.push({ isMouth: isMouth && step > 0, x: from[0] + (to[0] - from[0]) * step / count, z: from[1] + (to[1] - from[1]) * step / count, outX: 0, outZ: 0 });
++    }
++  });
++  turnOut(foot, 2, [181, 338]);
++  function topAt(pointX, pointZ) {
++    const top = crownTopAt(pointX, pointZ);
++    if (top === null) {
++      return ground.heightAt(pointX, pointZ);
++    }
++    return top;
++  }
++  const first = foot.findIndex(function opens(place) {
++    return place.isMouth;
++  });
++  let line = [];
++  for (let step = 0; step <= foot.length; step += 1) {
++    const place = foot[(first + step) % foot.length];
++    if (place.isMouth) {
++      if (line.length > 0) {
++        // Both ends turn in behind the mouth's own rock.
++        line.unshift(Object.assign({}, line[0], { tuck: 3.2, number: line[0].number - 1 }));
++        line.push(Object.assign({}, line[line.length - 1], { tuck: 3.2, number: line[line.length - 1].number + 1 }));
++        layLine(yard, line, beds, 0.1, topAt);
++      }
++      line = [];
++      continue;
++    }
++    line.push({ x: place.x, z: place.z, outX: place.outX, outZ: place.outZ, low: ground.heightAt(place.x, place.z) - 1.2, high: crownPlace(place.x, place.z, 1)[1], back: 4, end: 1, tuck: 0, number: step * stride });
++  }
++  const rings = [];
++  for (let row = 0; row < detail.cap; row += 1) {
++    const share = 0.97 * (1 - row / detail.cap) + 0.02;
++    rings.push(foot.map(function put(place) {
++      return crownPlace(place.x, place.z, share);
++    }));
++  }
++  yard.loft(rings, { kind: KIND.ground, a: 0.55, b: 0.45, tint: [0.98, 0.96, 0.92] }, { endCap: true });
++  const last = CAVE.places.length - 1;
++  addMouth(yard, random, detail, tube[0], CAVE.places[0], -1, 9.3);
++  addMouth(yard, random, detail, tube[last], CAVE.places[last], 1, 9.4);
++  floors.push({ isCrown: true, x: 181, z: 338, halfWide: 40, halfDeep: 40 });
++  // Broken beds on its top, and blocks that have come down beside the mouths.
++  const crownLand = { heightAt: topAt };
++  for (const stack of [[190, 336, 6.5, 2.8, 0.4], [176, 351, 6, 3.2, 1.2], [168, 334, 5, 2.4, 2.1], [200, 326, 4.6, 2.2, 0.9], [184, 326, 4.4, 1.8, 2.8]]) {
++    addStack(yard, random, detail.sides, { ground: crownLand, x: stack[0], y: topAt(stack[0], stack[1]) - 0.9, z: stack[1], wide: stack[2], deep: stack[2] * 0.62, high: stack[3] + 0.9, turn: stack[4], beds: 3, grass: 0.6, dark: 0.08 }, floors);
++  }
++  for (const stone of [[193.2, 305.8, 2.1, 1.7, 1.6], [211.6, 313, 1.8, 1.5, 1.5], [146.2, 325.4, 1.5, 1.2, 1.3], [156.6, 311.6, 1.9, 1.4, 1.5], [191.6, 309.2, 1.2, 0.9, 1]]) {
++    addBoulder(yard, detail.round, Math.max(4, Math.round(detail.round * 0.45)), [stone[0], ground.heightAt(stone[0], stone[1]) - 0.2, stone[1]], [stone[2], stone[3], stone[4]], stone[0] * 0.7, floors);
++  }
 +}
 +
 +// Rock beside the way in and round the hollow by the road: [x, z, wide, deep, high, turn].
 +const BANKS = [
-+  [-60, 138, 9, 5, 4.5, 0.2], [10, 128, 8, 5, 4, -0.2],
-+  [213, 296, 8, 6, 9, 1.3], [216, 312, 8, 6, 9.5, 1.5], [217, 339, 9, 6, 9, 2.2], [174, 311, 6, 4, 5, 0.4],
++  [-60, 138, 9, 5, 4.5, 0.2], [10, 128, 8, 5, 4, -0.2], [214, 297, 7, 5, 7, 1.3],
 +];
 +
 +// One bank beside the road: a slope of soil, a crest of thin broken beds that stand
 +// out over it, and grass that runs down behind. `bank`: see ROAD_BANKS.
 +function addBank(yard, random, detail, ground, bank, number, floors) {
 +  const columns = [];
++  let walked = 0;
 +  for (let index = 0; index < bank.way.length - 1; index += 1) {
 +    const from = bank.way[index];
 +    const to = bank.way[index + 1];
@@ -302,8 +501,9 @@ index 0000000..9f99c65
 +    const wayX = (to[0] - from[0]) / long;
 +    const wayZ = (to[1] - from[1]) / long;
 +    for (let step = 0; step < count; step += 1) {
-+      columns.push({ x: from[0] + wayX * long * step / count, z: from[1] + wayZ * long * step / count, outX: -wayZ * bank.side, outZ: wayX * bank.side });
++      columns.push({ x: from[0] + wayX * long * step / count, z: from[1] + wayZ * long * step / count, outX: -wayZ * bank.side, outZ: wayX * bank.side, along: walked + long * step / count });
 +    }
++    walked += long;
 +    if (index > 0) {
 +      // The crest is solid: whoever comes from the side rises over it.
 +      floors.push({ x: (from[0] + to[0]) / 2, z: (from[1] + to[1]) / 2, turn: -Math.atan2(wayZ, wayX), halfWide: long / 2 + 1, halfDeep: 3.4, top: ground.heightAt((from[0] + to[0]) / 2, (from[1] + to[1]) / 2) + bank.high * 0.95, isRound: true });
@@ -319,13 +519,15 @@ index 0000000..9f99c65
 +  const back = [[-3, 0.98], [-7, 0.7], [-13, 0.24], [-18, -0.08]];
 +  function ringFor(out, share, seed, chips = 0) {
 +    return columns.map(function put(column, index) {
-+      const end = Math.min(1, Math.min(index, last - index) / 3.2);
++      // Both ends narrow to a nose and go under the soil.
++      const end = smoothStep(0, 1, Math.min(index, last - index) / Math.max(3, last * 0.26));
++      const narrow = 0.3 + 0.7 * end;
 +      const high = bank.high * end * (0.86 + 0.28 * fractalNoise(index * 0.3, number * 9, SEED + 50, 2));
-+      const shift = (fractalNoise(index * 0.55, seed, SEED + 51, 2) - 0.5) * 2.4 + (fractalNoise(index * 1.9, seed + 2, SEED + 53, 1) - 0.5) * chips;
-+      const pointX = column.x + column.outX * (out + shift);
-+      const pointZ = column.z + column.outZ * (out + shift);
++      const shift = (fractalNoise(index * 0.55, seed, SEED + 51, 2) - 0.5) * 2.4 + (fractalNoise(index * 1.9, seed + 2, SEED + 53, 1) - 0.5) * chips * end;
++      const pointX = column.x + column.outX * (out + shift) * narrow;
++      const pointZ = column.z + column.outZ * (out + shift) * narrow;
 +      const foot = ground.heightAt(pointX, pointZ);
-+      return [pointX, foot + high * share + (fractalNoise(index * 0.9, seed + 4, SEED + 52, 2) - 0.5) * (0.7 + 0.16 * chips) * share - 0.12, pointZ];
++      return [pointX, foot + high * share + (fractalNoise(index * 0.9, seed + 4, SEED + 52, 2) - 0.5) * (0.7 + 0.16 * chips) * share * end - 0.12 - 1.5 * (1 - end), pointZ, column.along];
 +    });
 +  }
 +  yard.loft(slope.map(function lay(row, index) {
@@ -341,7 +543,7 @@ index 0000000..9f99c65
 +  const light = 1.04 + random() * 0.1;
 +  const face = { kind: KIND.rock, a: 0.3, b: 0.05, tint: [light, light * 0.97, light * 0.94] };
 +  const under = { kind: KIND.rock, a: 0, b: 0.8, tint: [light, light, light] };
-+  yard.loft(rings, face, { isOpen: true, looks(row) {
++  yard.loft(rings, face, { isOpen: true, placeAt: pictureAt, looks(row) {
 +    if (row % 3 === 1) {
 +      return under;
 +    }
@@ -367,18 +569,19 @@ index 0000000..9f99c65
 +  ROAD_BANKS.forEach(function lay(bank, number) {
 +    addBank(yard, random, detail, ground, bank, number, floors);
 +  });
-+  // Broken beds on the hill's ledges.
++  // Broken beds that lie on the upper ledge and look out of the slope under it.
 +  const places = edgeOf(9);
 +  for (let index = 0; index < detail.ledges; index += 1) {
-+    const place = places[Math.floor(random() * places.length)];
-+    const out = [8, 20, 33][index % 3] + random() * 3;
++    const place = places[Math.floor((index + random()) / detail.ledges * places.length)];
++    const falls = hillFallsAt(place.along);
++    const out = [falls[4][0] + 1, falls[5][0], falls[2][0] - 1.6][index % 3] + random() * 2;
 +    const pointX = place.x + place.outX * out;
 +    const pointZ = place.z + place.outZ * out;
-+    if (ROAD.near(pointX, pointZ).away < 13 || CAVE.near(pointX, pointZ).away < 13 || insidePlatform(pointX, pointZ) > -4) {
++    if (ROAD.near(pointX, pointZ).away < 13 || insidePlatform(pointX, pointZ) > -4) {
 +      continue;
 +    }
-+    const wide = 3.6 + random() * 4;
-+    addStack(yard, random, detail.sides, { ground, x: pointX, y: ground.heightAt(pointX, pointZ) - 1.2, z: pointZ, wide, deep: wide * 0.6, high: 2.2 + random() * 3.4, turn: Math.atan2(place.outX, place.outZ) + random() * 0.6, beds: 3, grass: 0.55, dark: 0.2 }, floors);
++    const wide = 3.4 + random() * 4.2;
++    addStack(yard, random, detail.sides, { ground, x: pointX, y: ground.heightAt(pointX, pointZ) - 1.6, z: pointZ, wide, deep: wide * 0.6, high: 2.6 + random() * 3, turn: Math.atan2(place.outX, place.outZ) + random() * 0.6, beds: 3, grass: 0.55, dark: 0.1 }, floors);
 +  }
 +  for (const stone of BOULDERS) {
 +    if (isFree(stone[0], stone[1], stone[2] * 0.5)) {
@@ -386,7 +589,7 @@ index 0000000..9f99c65
 +    }
 +  }
 +  await breathe();
-+  addCave(yard, random, detail, ground, floors);
++  addCrown(yard, random, detail, ground, floors);
 +  await breathe();
 +}
 diff --git a/main-site/js/explore/ponds/mothyards-around-houses.js b/main-site/js/explore/ponds/mothyards-around-houses.js
@@ -696,14 +899,14 @@ index b99b7ae..86031c2 100644
    await breathe();
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-land.js b/main-site/js/explore/ponds/mothyards-around-land.js
-index 5678e52..999237b 100644
+index 5678e52..ea23292 100644
 --- a/main-site/js/explore/ponds/mothyards-around-land.js
 +++ b/main-site/js/explore/ponds/mothyards-around-land.js
 @@ -7,6 +7,7 @@
  
  import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
  import { KIND } from "./mothyards-around-look.js";
-+import { insideOf, shapeLand } from "./mothyards-around-plan.js";
++import { CAVE, insideOf, shapeLand } from "./mothyards-around-plan.js";
  
  const SEED = 640;
  // How far out the land goes.
@@ -757,7 +960,18 @@ index 5678e52..999237b 100644
    // The shores wander, and the wide sheet of the lake lies between them.
    const wander = (fractalNoise(pointX * 0.06 + 15, pointZ * 0.06 + 15, SEED + 5, 3) - 0.5) * 9 * smoothStep(10, 40, awayFromStart(pointX, pointZ));
    const inside = Math.max(insideOf(NEAR_SHORE, pointX, pointZ), insideOf(FAR_SHORE, pointX, pointZ)) + wander;
-@@ -216,18 +183,18 @@ function cellFor(quality) {
+@@ -152,6 +119,10 @@ export function landAt(pointX, pointZ) {
+     grass *= 0.25 + 0.75 * share;
+     bare = Math.max(bare, 1 - share * 0.5);
+   }
++  if (pointX > 130 && pointX < 230 && pointZ > 290 && pointZ < 360) {
++    // Trodden soil before the cave's mouths.
++    grass *= smoothStep(4, 15, CAVE.near(pointX, pointZ).away);
++  }
+   return { height, grass, bare };
+ }
+ 
+@@ -216,18 +187,24 @@ function cellFor(quality) {
      return [11.5, 1.45, 3.8];
    }
    if (quality === "medium") {
@@ -775,13 +989,33 @@ index 5678e52..999237b 100644
 -  const xs = linesFor(-150, 232, cell, growth, closeLines(-22, 22, close));
 -  // Closer over the dish hill too, or its steps would be drawn out into furrows.
 -  const zs = linesFor(-146, 170, cell, growth, closeLines(-7, 8, close * 0.7).concat(closeLines(184, 460, cell * 2.6)));
-+  const xs = linesFor(-150, 232, cell, growth, closeLines(-22, 22, close).concat(closeLines(-330, -160, cell * 1.9)));
-+  // All the way over the station hill, whose faces are steep.
-+  const zs = linesFor(-146, 392, cell, growth, closeLines(-7, 8, close * 0.7).concat(closeLines(404, 440, cell * 2)));
++  // All the way over the station hill, whose faces are steep: never too coarse there.
++  let hillAcross = [];
++  let hillBack = [];
++  if (quality === "low") {
++    hillAcross = closeLines(6, 228, cell);
++    hillBack = closeLines(236, 312, cell);
++  }
++  const xs = linesFor(-150, 232, cell, growth, closeLines(-22, 22, close).concat(closeLines(-330, -160, cell * 1.9), hillAcross));
++  const zs = linesFor(-146, 392, cell, growth, closeLines(-7, 8, close * 0.7).concat(closeLines(404, 440, cell * 2), hillBack));
    const columns = xs.length;
    const rows = zs.length;
    const heights = new Float32Array(columns * rows);
-@@ -536,22 +503,42 @@ function layCliff(yard, random, ground, run, rows) {
+@@ -302,7 +279,12 @@ export async function makeGround(quality, breathe) {
+     }, cells);
+   }
+ 
+-  return { heightAt, lay, cell };
++  // How wide its cells are on the station hill.
++  let hillCell = cell;
++  if (quality === "low") {
++    hillCell = cell * 0.6;
++  }
++  return { heightAt, lay, cell, hillCell };
+ }
+ 
+ /* ------------------------------------------------------------------ */
+@@ -536,22 +518,42 @@ function layCliff(yard, random, ground, run, rows) {
  const ROCK_ROWS = [
    { way: [[-116, 44], [-130, 60], [-128, 80], [-122, 98], [-106, 114], [-86, 116]], wide: 6.5, high: 9 },
    { way: [[-40, 100], [-22, 92], [4, 86], [30, 84], [52, 78]], wide: 5, high: 5 },
@@ -833,7 +1067,7 @@ index 5678e52..999237b 100644
    }
    if (quality === "low") {
      spacing = 19;
-@@ -595,13 +582,8 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
+@@ -595,13 +597,8 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
      }
      await breathe();
    }
@@ -848,7 +1082,7 @@ index 5678e52..999237b 100644
      for (let index = 0; index < row.way.length - 1; index += 1) {
        const from = row.way[index];
        const to = row.way[index + 1];
-@@ -609,24 +591,28 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
+@@ -609,24 +606,28 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
        const count = Math.max(1, Math.round(long / Math.max(spacing * 0.9, row.wide * 1.35)));
        for (let step = 0; step < count; step += 1) {
          const share = (step + 0.2 + random() * 0.6) / count;
@@ -888,7 +1122,7 @@ index 5678e52..999237b 100644
    let placed = 0;
    for (let attempt = 0; attempt < loose * 9 && placed < loose; attempt += 1) {
      const pointX = -190 + random() * 440;
-@@ -635,27 +621,46 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
+@@ -635,27 +636,46 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
      if (height < 1.2 || awayFromStart(pointX, pointZ) < 11 || !isFree(pointX, pointZ, 6)) {
        continue;
      }
@@ -948,7 +1182,7 @@ index 5678e52..999237b 100644
  
  /* ------------------------------------------------------------------ */
 diff --git a/main-site/js/explore/ponds/mothyards-around-look.js b/main-site/js/explore/ponds/mothyards-around-look.js
-index e940837..0ac3f5f 100644
+index e940837..f575b89 100644
 --- a/main-site/js/explore/ponds/mothyards-around-look.js
 +++ b/main-site/js/explore/ponds/mothyards-around-look.js
 @@ -9,7 +9,7 @@ import { drawWrapped, paintSurface } from "./around-kit.js";
@@ -1044,7 +1278,7 @@ index e940837..0ac3f5f 100644
    "  face = mix(face, dirt * 0.9, 0.28 * smoothstep(0.35, 0.7, worldNormal.y));",
    "  solidColour = mix(face, lying, level);",
    "  if (kind > 0.5) { solidColour *= 1.0 - 0.55 * share.y; }",
-@@ -536,14 +580,25 @@ const SOLID_COLOUR = [
+@@ -536,22 +580,38 @@ const SOLID_COLOUR = [
    "  float bleached = smoothstep(0.42, 0.62, drift(solidPlace.yx / vec2(5.0, 7.4) + 21.0));",
    "  old = mix(old, vec3(light) * vec3(1.9, 1.72, 1.6) + 0.05, bleached * 0.6 * step(0.3, share.x));",
    "  solidColour = mix(old, vec3(0.235, 0.118, 0.082) * (0.45 + 2.5 * light), bitten);",
@@ -1073,8 +1307,22 @@ index e940837..0ac3f5f 100644
 +  "    solidColour = mix(solidColour, vec3(1.10, 1.0, 0.98) * grey, min(1.0, share.z * 2.4));",
    "  }",
    "} else if (kind < 3.5) {",
-   // Concrete. share: how dirty, moss or dirt on its top, 0.
-@@ -562,7 +617,14 @@ const SOLID_COLOUR = [
+-  // Concrete. share: how dirty, moss or dirt on its top, 0.
++  // Concrete. share: how dirty, moss or dirt on its top, how bleached (and stained by
++  // the rust that runs down over it).
+   "  solidColour = readAt(concreteMap, solidPlace, slopeX, slopeY, 9.0);",
+   "  vec3 wide = readAt(concreteMap, solidPlace.yx + 4.0, slopeX.yx, slopeY.yx, 47.0);",
+   "  solidColour *= 0.52 + 1.05 * wide.g;",
+   "  solidColour *= mix(1.0, 0.6 + 0.95 * readAt(concreteMap, solidPlace.yx, slopeX.yx, slopeY.yx, 1.9).g, nearBy * 0.7);",
+   "  solidColour = mix(solidColour, solidColour * vec3(0.55, 0.46, 0.38), share.x * smoothstep(0.55, 0.32, wide.r));",
++  "  if (share.z > 0.0) {",
++  "    float stained = smoothstep(0.50, 0.72, drift(vec2(solidPlace.x / 0.8, solidPlace.y / 5.5) + 23.0));",
++  "    solidColour *= (1.0 + 0.95 * share.z) * mix(vec3(1.0), vec3(0.72, 0.47, 0.37), stained * 0.75 * share.z);",
++  "  }",
+   "  float dusty = smoothstep(0.6, 0.9, worldNormal.y) * share.y;",
+   "  solidColour = mix(solidColour, readAt(groundMap, solidWorld.xz, flatX, flatY, 4.2) * vec3(0.9, 0.9, 0.75), dusty * smoothstep(0.35, 0.6, middle));",
+   "} else if (kind < 4.5) {",
+@@ -562,7 +622,14 @@ const SOLID_COLOUR = [
    "  float sheet = floor(solidPlace.x / 2.2) * 0.37 + floor(solidPlace.y / 3.1) * 0.61;",
    "  vec3 skin = readAt(metalMap, solidPlace + sheet * 5.0, slopeX, slopeY, 6.0);",
    "  float eaten = smoothstep(0.30, 0.62, share.x * 0.6 + (drift(solidPlace / vec2(1.3, 3.4) + sheet * 0.5) - 0.5) * 1.3 + 0.08);",
@@ -1090,7 +1338,7 @@ index e940837..0ac3f5f 100644
    "  solidColour *= mix(0.8, 0.45 + 0.7 * ridge, clear) * (0.92 + 0.16 * fract(sheet * 7.3));",
    "} else if (kind < 5.5) {",
    // A front of panes in frames. share: how many panes still shine, size, 0.
-@@ -586,49 +648,153 @@ const SOLID_COLOUR = [
+@@ -586,49 +653,153 @@ const SOLID_COLOUR = [
    "  if (blur > 0.4) { steel = step(fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25))), 0.6); }",
    "  if (steel < 0.5) { discard; }",
    "  vec3 skin = readAt(metalMap, solidPlace, slopeX, slopeY, 9.0);",
@@ -1261,7 +1509,7 @@ index e940837..0ac3f5f 100644
  // The air: pale blue-grey and thicker with every metre, never quite hiding what
  // stands tall; and a white mist that lies on the low ground far off.
  export const SOLID_FOG = [
-@@ -639,8 +805,9 @@ export const SOLID_FOG = [
+@@ -639,8 +810,9 @@ export const SOLID_FOG = [
    // The mountains at the end of it all still show their own colour.
    "  if (solidMark.x > 7.5 && solidMark.x < 8.5) { air *= 0.74; }",
    // The great wall is pale and rosy behind the haze over the lake.
@@ -1272,7 +1520,7 @@ index e940837..0ac3f5f 100644
    // It lies low and is thick only along it, not when one looks down from high up.
    "  lowMist *= 1.0 - 0.9 * smoothstep(0.10, 0.45, (cameraPosition.y - solidWorld.y) / vFogDepth);",
    "  vec3 airColour = mix(fogColor * vec3(0.90, 1.0, 1.10), fogColor * vec3(1.16, 1.15, 1.08), lowMist);",
-@@ -652,16 +819,18 @@ export const SOLID_FOG = [
+@@ -652,16 +824,18 @@ export const SOLID_FOG = [
    "#endif",
  ].join("\n");
  
@@ -1295,10 +1543,10 @@ index e940837..0ac3f5f 100644
      shader.vertexShader = SOLID_VERTEX + "\n" + shader.vertexShader.replace("#include <begin_vertex>", [
 diff --git a/main-site/js/explore/ponds/mothyards-around-plan.js b/main-site/js/explore/ponds/mothyards-around-plan.js
 new file mode 100644
-index 0000000..af6a7f4
+index 0000000..8f1fa3a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-plan.js
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,384 @@
 +// Explore: where everything stands round the Mothyards (see mothyards-around.js),
 +// after the owner's walk through the real place: the road that comes in from the
 +// south and climbs the station hill, the car tracks, the launch platform's long
@@ -1307,7 +1555,7 @@ index 0000000..af6a7f4
 +//
 +// x grows to the north of the real place, z to the east; the lake lies west (-z).
 +
-+import { smoothStep } from "../../fishing/scene-terrain.js";
++import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 +
 +/* ------------------------------------------------------------------ */
 +/* Ways                                                                 */
@@ -1389,27 +1637,43 @@ index 0000000..af6a7f4
 +  };
 +}
 +
-+// How far (metres) a place is from the edge of an area, above 0 inside it.
-+export function insideOf(area, pointX, pointZ) {
++// How far (metres) a place is from the edge of an area, above 0 inside it, and how
++// far along that edge its closest point lies: { inside, along }.
++function measureArea(area, pointX, pointZ) {
 +  let nearest = Infinity;
 +  let isInside = false;
++  let along = 0;
++  let walked = 0;
 +  for (let index = 0; index < area.length; index += 1) {
 +    const from = area[index];
 +    const to = area[(index + 1) % area.length];
 +    const wayX = to[0] - from[0];
 +    const wayZ = to[1] - from[1];
-+    const share = Math.min(1, Math.max(0, ((pointX - from[0]) * wayX + (pointZ - from[1]) * wayZ) / (wayX * wayX + wayZ * wayZ)));
++    const square = wayX * wayX + wayZ * wayZ;
++    const long = Math.sqrt(square);
++    const share = Math.min(1, Math.max(0, ((pointX - from[0]) * wayX + (pointZ - from[1]) * wayZ) / square));
 +    const offX = pointX - from[0] - wayX * share;
 +    const offZ = pointZ - from[1] - wayZ * share;
-+    nearest = Math.min(nearest, offX * offX + offZ * offZ);
++    const away = offX * offX + offZ * offZ;
++    if (away < nearest) {
++      nearest = away;
++      along = walked + long * share;
++    }
++    walked += long;
 +    if ((from[1] > pointZ) !== (to[1] > pointZ) && pointX < (to[0] - from[0]) * (pointZ - from[1]) / (to[1] - from[1]) + from[0]) {
 +      isInside = !isInside;
 +    }
 +  }
++  let inside = -Math.sqrt(nearest);
 +  if (isInside) {
-+    return Math.sqrt(nearest);
++    inside = Math.sqrt(nearest);
 +  }
-+  return -Math.sqrt(nearest);
++  return { inside, along };
++}
++
++// Only how far a place is inside an area, below 0 outside it.
++export function insideOf(area, pointX, pointZ) {
++  return measureArea(area, pointX, pointZ).inside;
 +}
 +
 +/* ------------------------------------------------------------------ */
@@ -1487,7 +1751,7 @@ index 0000000..af6a7f4
 +export const STATION = { x: 100, z: 356, turn: 0.5 };
 +// The hut on stilts, behind its concrete wall beside the road.
 +export const HILL_HUT = { x: 156, z: 278, turn: 0.93 };
-+// The way through the cave, from the hollow beside the road to the yard.
++// The way through the cave, from the hollow beside the road to the yard (see CROWN).
 +export const CAVE = makeWay([[203, 313], [196, 327], [181, 335], [165, 331], [152, 321]], 3.4);
 +
 +// Where a place of the station's own frame lies: [x, z].
@@ -1515,23 +1779,106 @@ index 0000000..af6a7f4
 +  return across > -56 - room && across < 52 + room && deep > -54 - room && deep < 38 + room;
 +}
 +
-+// The steps the hill falls in: [metres out from its edge, how much of the height
-+// is left there]. Steep faces with ledges between them.
-+export const HILL_FALLS = [[0, 1], [2.5, 0.63], [11, 0.58], [13.5, 0.27], [23, 0.23], [25.5, 0.02], [30, 0]];
++// The steps the hill falls in, `along` metres round its edge: [metres out from the
++// edge, how much of the height is left there]. Two tall steep faces with a broad
++// ledge between them, and under them a slope of soil. All of them change slowly on
++// the way round, so that the ledges climb and fall.
++export function hillFallsAt(along) {
++  const rise = 0.6 * Math.sin(along / 23 + 1) + 0.4 * Math.sin(along / 9.7 + 4);
++  const sink = 0.6 * Math.sin(along / 31 + 5) + 0.4 * Math.sin(along / 13 + 2);
++  const ledge = 8 + 3 * Math.sin(along / 19 + 3);
++  const first = 0.66 + 0.09 * rise;
++  const second = 0.31 + 0.11 * sink;
++  return [
++    [0, 1], [2.5, first], [2.5 + ledge, first - 0.06], [5 + ledge, second],
++    [11 + ledge, second * 0.62], [18 + ledge, second * 0.2], [24 + ledge, 0],
++  ];
++}
 +
 +// How much of the hill's height is left `out` metres from its edge.
-+function hillShareAt(out) {
++function hillShareAt(out, along) {
 +  if (out <= 0) {
 +    return 1;
 +  }
-+  for (let index = 1; index < HILL_FALLS.length; index += 1) {
-+    const from = HILL_FALLS[index - 1];
-+    const to = HILL_FALLS[index];
++  const falls = hillFallsAt(along);
++  for (let index = 1; index < falls.length; index += 1) {
++    const from = falls[index - 1];
++    const to = falls[index];
 +    if (out < to[0]) {
 +      return from[1] + (to[1] - from[1]) * (out - from[0]) / (to[0] - from[0]);
 +    }
 +  }
 +  return 0;
++}
++
++/* ------------------------------------------------------------------ */
++/* The hill's crown                                                     */
++/* ------------------------------------------------------------------ */
++
++// The highest part of the hill, behind the hollow where the road ends: a knoll of
++// rock that the cave goes through. Its foot, corner by corner; the cave's mouths open
++// between the corners CROWN_MOUTHS names.
++export const CROWN = [
++  [211, 317], [209, 327], [203, 339], [194, 351], [183, 362], [172, 372], [165, 366], [160, 353], [153, 341], [146.5, 328.1],
++  [157.5, 313.9], [166, 318], [176, 320.5], [187, 318], [195, 309],
++];
++export const CROWN_MOUTHS = [[14, 0], [9, 10]];
++// The place all its corners can be seen from.
++const CROWN_MIDDLE = [181, 338];
++
++// How far it is from the crown's middle to its foot, in the direction (wayX, wayZ).
++function crownReach(wayX, wayZ) {
++  for (let index = 0; index < CROWN.length; index += 1) {
++    const fromX = CROWN[index][0] - CROWN_MIDDLE[0];
++    const fromZ = CROWN[index][1] - CROWN_MIDDLE[1];
++    const next = CROWN[(index + 1) % CROWN.length];
++    const edgeX = next[0] - CROWN_MIDDLE[0] - fromX;
++    const edgeZ = next[1] - CROWN_MIDDLE[1] - fromZ;
++    const cross = wayX * edgeZ - wayZ * edgeX;
++    if (Math.abs(cross) < 0.000001) {
++      continue;
++    }
++    const out = (fromX * edgeZ - fromZ * edgeX) / cross;
++    const share = (fromX * wayZ - fromZ * wayX) / cross;
++    if (out > 0 && share >= 0 && share <= 1) {
++      return out;
++    }
++  }
++  return 1;
++}
++
++// The place `share` of the way (1 at the foot) from the crown's middle to a place on
++// its foot: [x, height of its top, z].
++export function crownPlace(footX, footZ, share) {
++  const pointX = CROWN_MIDDLE[0] + (footX - CROWN_MIDDLE[0]) * share;
++  const pointZ = CROWN_MIDDLE[1] + (footZ - CROWN_MIDDLE[1]) * share;
++  return [pointX, crownHeight(pointX, pointZ, share), pointZ];
++}
++
++// The height of the crown's top at a place `share` of the way out.
++function crownHeight(pointX, pointZ, share) {
++  const swell = fractalNoise(pointX * 0.075 + 9, pointZ * 0.075 + 4, 411, 3) - 0.5;
++  const steps = fractalNoise(pointX * 0.045 + 2, pointZ * 0.045 + 8, 412, 2) * 5;
++  const step = (Math.floor(steps) + smoothStep(0.6, 0.95, steps - Math.floor(steps))) / 5;
++  return HILL_TOP + 8.8 + swell * 5 + (step - 0.4) * 3.4 + 5.4 * (1 - share * share);
++}
++
++// The height of the crown's top at a place, or null beside it.
++export function crownTopAt(pointX, pointZ) {
++  const offX = pointX - CROWN_MIDDLE[0];
++  const offZ = pointZ - CROWN_MIDDLE[1];
++  const away = Math.hypot(offX, offZ);
++  if (away > 48) {
++    return null;
++  }
++  if (away < 0.01) {
++    return crownHeight(pointX, pointZ, 0);
++  }
++  const share = away / crownReach(offX / away, offZ / away);
++  if (share > 1) {
++    return null;
++  }
++  return crownHeight(pointX, pointZ, share);
 +}
 +
 +// Shapes the land for all of this: takes the natural height of a place and gives
@@ -1545,9 +1892,10 @@ index 0000000..af6a7f4
 +      height += (12 + wobble * 0.5 - height) * smoothStep(-24, -8, inside);
 +      height += (PLATFORM_TOP - 0.7 + wobble * 0.35 - height) * smoothStep(9, 14, inside);
 +    }
-+    const top = insideOf(HILL_EDGE, pointX, pointZ);
-+    if (top > -44) {
-+      const share = hillShareAt(-top + wobble * 2.4 * smoothStep(1.5, 7, Math.abs(top)));
++    const found = measureArea(HILL_EDGE, pointX, pointZ);
++    const top = found.inside;
++    if (top > -48) {
++      const share = hillShareAt(-top + wobble * 1.6 * smoothStep(1.5, 7, Math.abs(top)), found.along);
 +      height += (HILL_TOP + wobble * 0.7 * smoothStep(0, 9, top) - height) * share;
 +      const [across, deep] = toStation(pointX, pointZ);
 +      const aside = Math.max(YARD.left - across, across - 52, -56 - deep, deep - 40, 0);
@@ -1584,7 +1932,7 @@ index 0000000..af6a7f4
 +  { way: [[-246, 141], [-230, 135], [-214, 134], [-200, 138], [-188, 146]], side: -1, high: 8.4 },
 +];
 diff --git a/main-site/js/explore/ponds/mothyards-around-planes.js b/main-site/js/explore/ponds/mothyards-around-planes.js
-index 26a9873..8710eff 100644
+index 26a9873..974baa3 100644
 --- a/main-site/js/explore/ponds/mothyards-around-planes.js
 +++ b/main-site/js/explore/ponds/mothyards-around-planes.js
 @@ -6,14 +6,18 @@
@@ -1695,7 +2043,7 @@ index 26a9873..8710eff 100644
      rings.push(WING_SECTION.map(function put(corner, index) {
        let reach = 0;
        if (ring === count && wing.isTorn) {
-@@ -223,11 +242,25 @@ export function addEngine(yard, detail, place, turns, size = 1) {
+@@ -223,11 +242,40 @@ export function addEngine(yard, detail, place, turns, size = 1) {
    });
  }
  
@@ -1712,6 +2060,21 @@ index 26a9873..8710eff 100644
 +  }
 +}
 +
++// A low heap of soil that has drifted against something. `size`: metres each way.
++function addDrift(yard, detail, place, size) {
++  const rings = [];
++  for (const share of [1, 0.7, 0.36, 0.04]) {
++    const ring = [];
++    for (let side = 0; side < detail.sides; side += 1) {
++      const angle = side / detail.sides * Math.PI * 2;
++      const rough = 0.8 + 0.4 * fractalNoise(Math.cos(angle) * 1.6 + 4, Math.sin(angle) * 1.6 + share, SEED + 9, 2);
++      ring.push([place[0] + Math.cos(angle) * size[0] * share * rough, place[1] - 0.12 + size[1] * (1 - share * share), place[2] + Math.sin(angle) * size[2] * share * rough]);
++    }
++    rings.push(ring);
++  }
++  yard.loft(rings, { kind: KIND.ground, a: 0, b: 0.1, tint: [0.7, 0.67, 0.64] });
++}
++
  // One wreck. `wreck`: { x, z, turn, tilt, roll, sink, pieces: [hull, ...], wings,
  // fin, stabs, engines } as in WRECKS.
  function addWreck(yard, random, detail, wreck, ground, floors, shadows) {
@@ -1722,7 +2085,7 @@ index 26a9873..8710eff 100644
    if (wreck.level !== undefined) {
      height = wreck.level;
    }
-@@ -237,38 +270,41 @@ function addWreck(yard, random, detail, wreck, ground, floors, shadows) {
+@@ -237,38 +285,43 @@ function addWreck(yard, random, detail, wreck, ground, floors, shadows) {
          addHull(yard, random, detail, piece);
          const start = yard.worldOf([0, 0, piece.from]);
          const end = yard.worldOf([0, 0, piece.to]);
@@ -1762,10 +2125,12 @@ index 26a9873..8710eff 100644
 +        addWheels(yard, detail);
 +      }
 +      if (wreck.hasLoad === true) {
-+        // A rust container that has slid against the wall inside.
-+        yard.within([1.35, -ROUND * 0.6, 28.4], [0.16, 0.05, 0.3], function slid() {
++        // A rust container that has slid down the hull's wall: one long edge lies in the
++        // soil on the floor, the other still leans on the skin.
++        yard.within([1.32, -1.98, 28.4], [0.1, 0.02, 0.34], function slid() {
 +          addContainer(yard, [0, 0, 0], [0, 0, 0], [1, 0.6, 0.5], 0.85, 5);
 +        }, 0.52);
++        addDrift(yard, detail, [0.75, -1.92, 28.2], [1.15, 0.42, 1.9]);
 +      }
        for (const engine of wreck.engines) {
          addEngine(yard, detail, [engine[0], engine[1], engine[2]], [engine[3], 0, 0]);
@@ -1776,7 +2141,7 @@ index 26a9873..8710eff 100644
  }
  
  // One whole hull, or the pieces that a hull broke into.
-@@ -290,20 +326,30 @@ const WRECKS = [
+@@ -290,20 +343,30 @@ const WRECKS = [
    { x: -62, z: -113, turn: 0.28, tilt: 0.01, roll: -0.06, sink: 0.5, pieces: [piece(9, 27, true, true, [[20, 1]], PAINT)], wings: [[-1, 21, -1.4]], fin: null, stabs: [], engines: [] },
    { x: -36, z: -100, turn: 2.2, tilt: 0.04, roll: 0.02, sink: 0.9, pieces: [piece(30, LONG, true, false, [])], wings: [], fin: 7, stabs: [-1], engines: [] },
    // Inland: the open one with its wing as a ramp, and a tail by itself.
@@ -1811,7 +2176,7 @@ index 26a9873..8710eff 100644
      const across = offX * cosine - offZ * sine;
      const along = offX * sine + offZ * cosine;
      const half = (wreck.pieces[wreck.pieces.length - 1].to - wreck.pieces[0].from) / 2;
-@@ -342,6 +388,12 @@ export async function addWrecks(yard, random, quality, ground, floors, shadows,
+@@ -342,6 +405,12 @@ export async function addWrecks(yard, random, quality, ground, floors, shadows,
        addWing(yard, random, detail, { root: [-11, 0, 0], tip: [10, 0, 1.2], rootChord: 3.6, tipChord: 3, thick: 0.7, look: RUST, holes: 0, isFin: false, isTorn: true });
      });
    }
@@ -2091,10 +2456,10 @@ index 5195e9c..4a313db 100644
      if (height < 2 || drift < 0.5 || !isFree(pointX, pointZ, 3)) {
 diff --git a/main-site/js/explore/ponds/mothyards-around-platform.js b/main-site/js/explore/ponds/mothyards-around-platform.js
 new file mode 100644
-index 0000000..97d3b70
+index 0000000..adf83e3
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-platform.js
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,266 @@
 +// Explore: the long edge of the launch platform at the Mothyards, seen from the
 +// field, and the rust shed that stands before it (see mothyards-around.js).
 +//
@@ -2107,9 +2472,11 @@ index 0000000..97d3b70
 +import { PLATFORM_EDGE, PLATFORM_TOP, SHED } from "./mothyards-around-plan.js";
 +
 +const SEED = 7730;
-+const FOOT = { kind: KIND.concrete, a: 0.35, tint: [2, 1.72, 1.54] };
-+const RIM = { kind: KIND.concrete, a: 0.4, tint: [1.72, 1.24, 1.08] };
-+const RIM_TOP = { kind: KIND.concrete, a: 0.6, b: 0.9, tint: [1.4, 1.12, 1] };
++// Sun-bleached and rust-stained (c), after the picture of the real one: a cream foot
++// and a rust-pink rim. A tint holds 1.5 at most.
++const FOOT = { kind: KIND.concrete, a: 0.3, c: 0.75, tint: [1.5, 1.2, 1] };
++const RIM = { kind: KIND.concrete, a: 0.3, c: 1, tint: [1.42, 0.9, 0.74] };
++const RIM_TOP = { kind: KIND.concrete, a: 0.4, b: 0.9, c: 0.8, tint: [1.36, 0.94, 0.8] };
 +const DECK = { kind: KIND.concrete, a: 0.6, b: 1, tint: [0.82, 0.76, 0.7] };
 +const HOLLOW = { kind: KIND.concrete, a: 1, tint: [0.2, 0.18, 0.17] };
 +const PIPE = { kind: KIND.metal, a: 0.3, tint: [1.05, 0.94, 0.86] };
@@ -4055,7 +4422,7 @@ index ffcc2c1..7c58759 100644
      if (Math.hypot(pointX, pointZ - 30) > NEAR_REACH) {
        range = "far";
 diff --git a/main-site/js/explore/ponds/mothyards-around.js b/main-site/js/explore/ponds/mothyards-around.js
-index 2c42f00..f07fc82 100644
+index 2c42f00..e2b9b12 100644
 --- a/main-site/js/explore/ponds/mothyards-around.js
 +++ b/main-site/js/explore/ponds/mothyards-around.js
 @@ -19,12 +19,14 @@ import { makeSwayUniforms } from "../../fishing/scene-plants.js";
@@ -4068,7 +4435,7 @@ index 2c42f00..f07fc82 100644
  import { LAND_REACH, addMountains, addRocks, makeGround } from "./mothyards-around-land.js";
 -import { makeSolidMaterial, paintSurfaces } from "./mothyards-around-look.js";
 +import { makeSolidMaterial, paintSurfaces, paintWays } from "./mothyards-around-look.js";
-+import { CAVE, awayFromRoad, awayFromTracks, insidePlatform } from "./mothyards-around-plan.js";
++import { CAVE, CROWN, awayFromRoad, awayFromTracks, crownTopAt, insideOf, insidePlatform } from "./mothyards-around-plan.js";
  import { addWrecks, isOnWreck } from "./mothyards-around-planes.js";
  import { addPlants } from "./mothyards-around-plants.js";
 -import { addLaunchPad, isOnPad } from "./mothyards-around-ship.js";
@@ -4112,7 +4479,31 @@ index 2c42f00..f07fc82 100644
      mesh.material = new THREE.ShaderMaterial({ uniforms: material.uniforms, vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
      old.dispose();
    }
-@@ -303,22 +323,24 @@ export async function buildAround(THREE, options) {
+@@ -201,8 +221,11 @@ function makeLake(THREE, quality, ground) {
+ /* ------------------------------------------------------------------ */
+ 
+ // The top of one solid thing at a place, or null beside it. `floor` is a flat top
+-// (a stone, a roof) or a hull ({ isHull, from, to, radius }).
++// (a stone, a roof), a hull ({ isHull, from, to, radius }) or the hill's crown.
+ function topOf(floor, pointX, pointZ) {
++  if (floor.isCrown === true) {
++    return crownTopAt(pointX, pointZ);
++  }
+   if (floor.isHull === true) {
+     const wayX = floor.to[0] - floor.from[0];
+     const wayZ = floor.to[2] - floor.from[2];
+@@ -271,6 +294,10 @@ function makeGroundAt(ground, floors) {
+       if (floor.isRound === true) {
+         room = 3.6;
+       }
++      if (floor.isCrown === true && CAVE.near(pointX, pointZ).away > 8) {
++        // All of the hill's crown is solid but for the cave.
++        room = Infinity;
++      }
+       if (top !== null && top > height && top < eyeHeight + room) {
+         height = top;
+       }
+@@ -303,22 +330,24 @@ export async function buildAround(THREE, options) {
  
    const wetness = { value: 0 };
    const surfaces = await paintSurfaces(THREE, quality, breathe);
@@ -4128,7 +4519,7 @@ index 2c42f00..f07fc82 100644
    const shadows = [];
    function isFree(pointX, pointZ, room) {
 -    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && !isOnPad(pointX, pointZ, room) && awayFromRoad(pointX, pointZ) > 4 + room;
-+    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && insidePlatform(pointX, pointZ) < -room - 1 && awayFromRoad(pointX, pointZ) > 4 + room && (pointZ < 280 || CAVE.near(pointX, pointZ).away > 6 + room);
++    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && insidePlatform(pointX, pointZ) < -room - 1 && awayFromRoad(pointX, pointZ) > 4 + room && (pointZ < 280 || (CAVE.near(pointX, pointZ).away > 6 + room && insideOf(CROWN, pointX, pointZ) < -2 - room));
    }
    await addWrecks(yard, random, quality, ground, floors, shadows, breathe);
    await addHouses(yard, random, quality, ground, floors, shadows, breathe);
@@ -4140,7 +4531,7 @@ index 2c42f00..f07fc82 100644
    await addWall(yard, random, quality, ground, breathe);
    await addPlain(yard, random, quality, ground, breathe);
    addMountains(yard, quality);
-@@ -342,7 +364,7 @@ export async function buildAround(THREE, options) {
+@@ -342,7 +371,7 @@ export async function buildAround(THREE, options) {
      return light;
    });
    await breathe();
@@ -4149,6 +4540,15 @@ index 2c42f00..f07fc82 100644
      group.add(mesh);
    }
    onProgress(0.8);
+@@ -352,7 +381,7 @@ export async function buildAround(THREE, options) {
+   lake.follow(pond.group.parent);
+   await breathe();
+   const sway = makeSwayUniforms();
+-  await addPlants(THREE, { group, random, quality, ground, sway, isFree, awayFromStart, breathe });
++  await addPlants(THREE, { group, random, quality, ground, sway, isFree, awayFromStart, floors, breathe });
+   onProgress(1);
+ 
+   const sky = pond.sky.uniforms;
 diff --git a/main-site/js/fishing/ponds/mothyards-far.js b/main-site/js/fishing/ponds/mothyards-far.js
 index 4410b73..e6a1d49 100644
 --- a/main-site/js/fishing/ponds/mothyards-far.js

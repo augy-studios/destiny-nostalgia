@@ -1,0 +1,393 @@
+diff --git a/main-site/js/explore/rooms/reestablish-power-houses.js b/main-site/js/explore/rooms/reestablish-power-houses.js
+new file mode 100644
+index 0000000..cf854c8
+--- /dev/null
++++ b/main-site/js/explore/rooms/reestablish-power-houses.js
+@@ -0,0 +1,387 @@
++// Explore: the six houses of Ishtar Chronoscopic Analysis from the outside:
++// the cream bands that run round them, the lattice rims on top, the flat
++// roofs, and the dark walls under the eaves. The two houses at the canyon end
++// frame the start of the street. The right one hangs together with the house
++// beside it: there the band runs on in a hollow curve without a break.
++import { add } from "../../play/reestablish-power-scene-shapes.js";
++import { ROOF, noiseAt } from "../../play/reestablish-power-scene-town.js";
++
++// The outlines as [x, z], round the house with the open air on the left hand
++// seen from above, and how round the corners are. `hollow` marks the corners
++// that turn the other way.
++const ROUND = 3.4;
++export const OUTLINES = {
++  leftSpire: [[-13, 17], [-13, -8], [-29, -8], [-29, 17]],
++  leftCanyon: [[-13, 50], [-13, 23], [-29, 23], [-29, 50]],
++  leftSmall: [[-13, 76], [-13, 57], [-28.5, 57], [-28.5, 76]],
++  rightSpire: [[30, 17], [30, -8], [13, -8], [13, 17]],
++  rightRow: [[30, 76], [30, 23], [13, 23], [13, 49.6], [17.4, 51.8], [17.4, 55.4], [13, 57.8], [13, 76]],
++};
++
++// The band from its lower lip to the flat top as [out, height], each piece
++// with a tint of its own, because they meet in an edge.
++const BAND = [
++  { tint: [0.72, 0.68, 0.62], rows: [[-0.75, 4.86], [-0.12, 4.88], [0.04, 5]] },
++  { tint: [1, 1, 1], rows: [[0.04, 5], [0.09, 5.3], [0.09, 5.8], [0.04, 6.2]] },
++  { tint: [1.12, 1.1, 1.08], rows: [[0.04, 6.2], [-0.1, 6.34], [-0.7, 6.86], [-0.84, 6.95], [-1.15, 7]] },
++];
++const RIM = [[-1.15, 6.98], [-1.05, 7.68], [-1.12, 7.74], [-1.27, 7.74], [-1.33, 7.68], [-1.33, 6.98]];
++const RAIL = [[-0.95, 4.3], [-0.42, 4.3], [-0.34, 4.38], [-0.34, 4.5], [-0.42, 4.56], [-0.95, 4.56]];
++const SHORT_RAIL = [[-0.95, 4.3], [-0.34, 4.3], [-0.34, 4.56], [-0.95, 4.56]];
++export const RIM_TINT = [0.52, 0.55, 0.6];
++const STEEL = [0.3, 0.29, 0.3];
++
++// The outline of a house with round corners, as places { x, z, outX, outZ }
++// about `step` metres apart, with the way out at each.
++export function edgeAround(corners, { step = 1.6, turns = 7, radius = ROUND } = {}) {
++  const count = corners.length;
++  const places = [];
++  const ways = corners.map(([x, z], index) => {
++    const [nextX, nextZ] = corners[(index + 1) % count];
++    const long = Math.hypot(nextX - x, nextZ - z);
++    return { long, x: (nextX - x) / long, z: (nextZ - z) / long };
++  });
++  corners.forEach(([x, z], index) => {
++    const before = ways[(index + count - 1) % count];
++    const after = ways[index];
++    const bend = Math.acos(Math.max(-1, Math.min(1, before.x * after.x + before.z * after.z)));
++    const round = Math.min(radius, (0.46 * Math.min(before.long, after.long)) / Math.tan(bend / 2));
++    const reach = round * Math.tan(bend / 2);
++    let side = 1;
++    if (before.x * after.z - before.z * after.x > 0) {
++      side = -1;
++    }
++    const start = [x - before.x * reach, z - before.z * reach];
++    const middle = [start[0] + before.z * round * side, start[1] - before.x * round * side];
++    const pieces = Math.max(2, Math.round((turns * bend) / 1.57));
++    for (let part = 0; part <= pieces; part += 1) {
++      const angle = -side * bend * (part / pieces);
++      const [turnX, turnZ] = [-before.z, before.x];
++      const outX = turnX * Math.cos(angle) - turnZ * Math.sin(angle);
++      const outZ = turnX * Math.sin(angle) + turnZ * Math.cos(angle);
++      places.push({ x: middle[0] + outX * round * side, z: middle[1] + outZ * round * side, outX, outZ });
++    }
++    const last = places[places.length - 1];
++    const nextBefore = after;
++    const [nextX, nextZ] = corners[(index + 1) % count];
++    const nextAfter = ways[(index + 1) % count];
++    const nextBend = Math.acos(Math.max(-1, Math.min(1, nextBefore.x * nextAfter.x + nextBefore.z * nextAfter.z)));
++    const nextRound = Math.min(radius, (0.46 * Math.min(nextBefore.long, nextAfter.long)) / Math.tan(nextBend / 2));
++    const nextReach = nextRound * Math.tan(nextBend / 2);
++    const end = [nextX - after.x * nextReach, nextZ - after.z * nextReach];
++    const long = Math.hypot(end[0] - last.x, end[1] - last.z);
++    const straight = Math.max(1, Math.round(long / step));
++    for (let part = 1; part < straight; part += 1) {
++      places.push({ x: last.x + (end[0] - last.x) * (part / straight), z: last.z + (end[1] - last.z) * (part / straight), outX: -after.z, outZ: after.x });
++    }
++  });
++  return places;
++}
++
++// How finely the outlines are drawn at each level of detail.
++function finenessFor(shaper) {
++  if (shaper.detail < 0.4) {
++    return { step: 5, turns: 4 };
++  }
++  if (shaper.detail < 1) {
++    return { step: 2.8, turns: 6 };
++  }
++  return { step: 1.7, turns: 8 };
++}
++
++// One ring round a house, `out` metres outside its outline.
++function ringOf(edge, out, height, wear = 0) {
++  return edge.map(({ x, z, outX, outZ }) => {
++    const dent = (noiseAt(x * 0.55, height, z * 0.55) - 0.5) * 0.08 * wear;
++    return [x + outX * (out + dent), height + dent * 0.25, z + outZ * (out + dent)];
++  });
++}
++
++// The joints of a band: straps with bolts over the seams between its plates,
++// and here and there a small hatch.
++function buildJoints(shaper, edge) {
++  if (shaper.detail < 0.4) {
++    return;
++  }
++  let along = 0;
++  let next = 2.6;
++  let count = 0;
++  for (let index = 1; index < edge.length; index += 1) {
++    const [from, to] = [edge[index - 1], edge[index]];
++    along += Math.hypot(to.x - from.x, to.z - from.z);
++    if (along >= next) {
++      next = along + 3.4 + 2.8 * noiseAt(to.x * 0.7, 3, to.z * 0.7);
++      count += 1;
++      const yaw = (Math.atan2(to.outX, to.outZ) * 180) / Math.PI;
++      shaper.within({ at: [to.x + to.outX * 0.06, 0, to.z + to.outZ * 0.06], yaw }, () => {
++        shaper.use("steel", [0.22, 0.2, 0.18], 0.02);
++        shaper.box([0, 5.55, 0.02], [0.07, 1.3, 0.05]);
++        shaper.use("yellow", [0.78, 0.74, 0.68], 0.02);
++        shaper.box([-0.16, 5.55, 0.02], [0.2, 1.16, 0.08], { bevel: 0.02 });
++        shaper.beam([-0.02, 6.2, -0.02], [-0.02, 6.9, -0.72], 0.08, 0.05);
++        if (shaper.detail === 1) {
++          shaper.use("steel", [0.24, 0.22, 0.2]);
++          for (const y of [5.12, 5.55, 5.98]) {
++            shaper.box([-0.16, y, 0.075], [0.07, 0.07, 0.04]);
++          }
++        }
++        if (count % 3 === 1) {
++          shaper.use("steel", [0.42, 0.38, 0.33], 0.04);
++          shaper.box([1.1, 5.4, 0.02], [0.44, 0.52, 0.07], { bevel: 0.03 });
++          shaper.use("steel", [0.2, 0.18, 0.17]);
++          shaper.box([1.1, 5.4, 0.06], [0.26, 0.34, 0.03]);
++        }
++      });
++    }
++  }
++}
++
++// The lattice on the outside of the rim: slanting bars between two rails.
++function buildLattice(shaper, edge) {
++  if (shaper.detail < 0.4) {
++    return;
++  }
++  shaper.use("steel", [0.62, 0.61, 0.6], 0.03);
++  const low = ringOf(edge, -1.09, 7.08);
++  const high = ringOf(edge, -1.02, 7.62);
++  for (let index = 0; index < low.length; index += 1) {
++    const next = (index + 1) % low.length;
++    const middle = add(low[index], add(low[next], low[index], -1), 0.5);
++    shaper.beam(high[index], middle, 0.07, 0.05);
++    shaper.beam(middle, high[next], 0.07, 0.05);
++  }
++}
++
++// The band, the rim, the ribs and lamps under the eave, and the soffit.
++function buildBand(shaper, corners) {
++  const fineness = finenessFor(shaper);
++  const edge = edgeAround(corners, fineness);
++  for (const { tint, rows } of BAND) {
++    shaper.use("yellow", tint, 0.02);
++    shaper.grid(rows.map(([out, height]) => { return ringOf(edge, out, height, 1); }), { isRound: true, isLevel: true });
++  }
++  shaper.use("pressed", RIM_TINT, 0.02);
++  let rim = RIM;
++  if (shaper.detail < 0.4) {
++    rim = [RIM[0], RIM[1], RIM[4], RIM[5]];
++  }
++  shaper.grid(rim.map(([out, height]) => { return ringOf(edge, out, height); }), { isRound: true, isHard: true });
++  buildJoints(shaper, edge);
++  buildLattice(shaper, edge);
++  // Two pale ribs under the eave, one behind the other, then the struts.
++  let rail = RAIL;
++  if (shaper.detail < 1) {
++    rail = SHORT_RAIL;
++  }
++  shaper.use("steel", [0.95, 0.93, 0.88], 0.02);
++  shaper.grid(rail.map(([out, height]) => { return ringOf(edge, out, height); }), { isRound: true, isHard: true });
++  if (shaper.detail >= 0.4) {
++    shaper.use("steel", [0.5, 0.49, 0.48], 0.02);
++    shaper.grid(SHORT_RAIL.map(([out, height]) => { return ringOf(edge, out - 0.55, height - 0.28); }), { isRound: true, isHard: true });
++  }
++  shaper.use("steel", [0.4, 0.38, 0.37]);
++  let strutStep = 1;
++  if (shaper.detail === 1) {
++    strutStep = 2;
++  }
++  const inner = ringOf(edge, -0.9, 4.5);
++  const outer = ringOf(edge, -0.22, 4.98);
++  for (let index = 0; index < inner.length; index += strutStep) {
++    shaper.beam(inner[index], outer[index], 0.09, 0.06);
++  }
++  // Short white lamps between them.
++  shaper.use("glow", [1.5, 1.36, 1.12]);
++  for (let index = 3; index < inner.length; index += Math.max(3, Math.round(7 / fineness.step))) {
++    shaper.beam(add(inner[index], add(outer[index], inner[index], -1), 0.5), add(outer[index], [0, -0.06, 0]), 0.09, 0.06);
++  }
++  shaper.use("steel", [0.42, 0.41, 0.42]);
++  shaper.grid([ringOf(edge, -0.7, 4.93), ringOf(edge, -3.1, 4.87)], { isRound: true, isTurned: true });
++}
++
++// From where to where a house reaches across the street at `z`, `out` metres
++// outside its outline.
++function spanAt(edge, out, z) {
++  const ring = edge.map((place) => { return [place.x + place.outX * out, place.z + place.outZ * out]; });
++  const found = [];
++  ring.forEach(([x, atZ], index) => {
++    const [nextX, nextZ] = ring[(index + 1) % ring.length];
++    if (atZ > z !== nextZ > z) {
++      found.push(x + ((nextX - x) * (z - atZ)) / (nextZ - atZ));
++    }
++  });
++  return [Math.min(...found), Math.max(...found)];
++}
++
++// The flat roof inside the rim, of pale slabs with thin drifts of sand.
++// `isBare` places, like the floors of the cabins, lie a little lower.
++function buildRoof(shaper, corners, sandy, rooms) {
++  const edge = edgeAround(corners, { step: 3, turns: 6 });
++  const depths = corners.map(([, z]) => { return z; });
++  const [low, high] = [Math.min(...depths) + 1.22, Math.max(...depths) - 1.22];
++  let step = 1.5;
++  let columns = 11;
++  if (shaper.detail < 0.4) {
++    [step, columns] = [3, 6];
++  }
++  const lines = Math.round((high - low) / step);
++  const rows = [];
++  for (let row = 0; row <= lines; row += 1) {
++    const z = high - (row / lines) * (high - low);
++    const [left, right] = spanAt(edge, -1.2, Math.min(high - 0.02, Math.max(low + 0.02, z)));
++    rows.push(Array.from({ length: columns + 1 }, (unused, column) => {
++      const x = left + (column / columns) * (right - left);
++      const isInRoom = rooms.some(([roomLeft, roomRight, near, far]) => { return x > roomLeft && x < roomRight && z > near && z < far; });
++      if (isInRoom) {
++        return [x, ROOF - 0.3, z];
++      }
++      return [x, ROOF + sandy * 0.3 * Math.max(0, noiseAt(x * 0.3, 2, z * 0.3) - 0.5), z];
++    }));
++  }
++  shaper.use("slab", [1.2, 1.16, 1.06]);
++  shaper.grid(rows, {
++    sandAt([x, , z]) {
++      return 0.06 + sandy * 0.9 * Math.max(0, noiseAt(x * 0.19, 9, z * 0.19) - 0.25);
++    },
++  });
++}
++
++// One wall under the eaves from [x, z] to [x, z], its front on the left hand:
++// dark plates with pale posts between them, windows, a plinth and a pipe.
++// `gap` leaves room for a doorway: [from, to] in metres along it.
++function buildLowerWall(shaper, from, to, gap = null) {
++  const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
++  const right = [(to[0] - from[0]) / long, 0, (to[1] - from[1]) / long];
++  shaper.within({ at: [from[0], 0, from[1]], right, up: [0, 1, 0], front: [-right[2], 0, right[0]] }, () => {
++    let pieces = [[0, long]];
++    if (gap !== null) {
++      pieces = [[0, gap[0]], [gap[1], long]];
++      shaper.use("dark", [0.8, 0.82, 0.86], 0.03);
++      shaper.face([[gap[0], 3.5, 0], [gap[1], 3.5, 0], [gap[1], 4.94, 0], [gap[0], 4.94, 0]]);
++    }
++    for (const [start, end] of pieces) {
++      shaper.use("dark", [0.8, 0.82, 0.86], 0.03);
++      shaper.face([[start, -0.6, 0], [end, -0.6, 0], [end, 4.94, 0], [start, 4.94, 0]]);
++      shaper.use("steel", STEEL, 0.14);
++      shaper.box([(start + end) / 2, 0.12, 0.13], [end - start, 0.34, 0.28]);
++      shaper.box([(start + end) / 2, 4.1, 0.09], [end - start, 0.24, 0.24]);
++      const count = Math.max(1, Math.round((end - start) / 2.7));
++      const wide = (end - start) / count;
++      for (let index = 0; index < count; index += 1) {
++        const x = start + index * wide;
++        shaper.use("steel", [0.62, 0.6, 0.55], 0.04);
++        if (index % 3 === 1) {
++          shaper.use("steel", [1.25, 1.12, 0.78], 0.04);
++        }
++        shaper.box([x + 0.14, 2.25, 0.1], [0.3, 4.6, 0.26], { bevel: 0.04 });
++        if (index % 2 === 0) {
++          // A dark window with a sill and a bar across it.
++          shaper.use("steel", [0.36, 0.36, 0.38], 0.05);
++          shaper.box([x + wide / 2 + 0.1, 2.35, 0.05], [wide - 0.9, 1.9, 0.14], { bevel: 0.03 });
++          shaper.use("steel", [0.07, 0.09, 0.11]);
++          shaper.box([x + wide / 2 + 0.1, 2.35, 0.1], [wide - 1.2, 1.6, 0.1]);
++          shaper.use("steel", [0.36, 0.36, 0.38]);
++          shaper.box([x + wide / 2 + 0.1, 2.5, 0.15], [wide - 1.2, 0.07, 0.06]);
++        } else {
++          shaper.use("cells", [0.62, 0.62, 0.64], 0.03);
++          shaper.box([x + wide / 2 + 0.1, 1.9, 0.06], [wide - 0.6, 2.9, 0.12], { cells: { front: "braced" } });
++        }
++      }
++    }
++  });
++}
++
++// The wide doorway of the right small house (0m17): a frame of pale posts, a
++// strip of cold light under the lintel, and crumpled teal sheets behind it.
++function buildTealDoor(shaper, near, far) {
++  const [x, high] = [15.6, 3.5];
++  shaper.use("cells", [0.2, 0.62, 0.78]);
++  const back = x + 1.5;
++  shaper.face([[back, 0, near], [back, 0, far], [back, high, far], [back, high, near]], { cell: "sheet", span: [1, 0.8] });
++  shaper.face([[x, 0, far], [x, high, far], [back, high, far], [back, 0, far]].reverse(), { cell: "sheet" });
++  shaper.face([[x, 0, near], [x, high, near], [back, high, near], [back, 0, near]], { cell: "sheet" });
++  shaper.use("steel", [0.3, 0.33, 0.36], 0.35);
++  shaper.box([x + 0.7, 0.03, (near + far) / 2], [1.7, 0.16, far - near]);
++  shaper.box([x + 0.7, high + 0.06, (near + far) / 2], [1.6, 0.16, far - near]);
++  // Ribs on the shut leaves behind the sheets.
++  shaper.use("steel", [0.24, 0.42, 0.5]);
++  for (const share of [0.2, 0.5, 0.8]) {
++    shaper.box([back - 0.08, high / 2, near + (far - near) * share], [0.12, high, 0.16], { bevel: 0.03 });
++  }
++  shaper.use("steel", [0.95, 0.92, 0.72], 0.03);
++  for (const z of [near - 0.2, far + 0.2]) {
++    shaper.box([x - 0.12, 2.1, z], [0.5, 4.3, 0.55], { bevel: 0.06 });
++  }
++  shaper.use("glow", [2.4, 3.2, 4.1]);
++  shaper.beam([x - 0.05, high - 0.1, near + 0.3], [x - 0.05, high - 0.1, far - 0.3], 0.08, 0.08);
++  // The yellow hose down its canyon side and along its sill.
++  shaper.use("steel", [1.3, 1.1, 0.5], 0.03);
++  shaper.tube([[x - 0.7, 4.4, near - 0.6], [x - 0.75, 3, near - 0.7], [x - 0.8, 1.2, near - 0.5], [x - 0.9, 0.5, near + 0.4], [x - 0.85, 0.42, near + 2.6], [x - 0.8, 0.4, far - 0.4], [x - 0.6, 0.16, far + 0.8]], 0.11, { sides: 8 });
++}
++
++// Tall ragged dark flaps on rods at a corner of a house, from above the rim to
++// below the band (0m14.6, 1m20).
++export function buildTallFlaps(shaper, places) {
++  places.forEach(({ at: [x, z], yaw, wide, low, high }, index) => {
++    shaper.within({ at: [x, 0, z], yaw, roll: (index % 2) * 5 - 2 }, () => {
++      const corners = [[-wide / 2, low + 0.5 * (index % 2)], [wide / 2, low], [wide / 2, high - 0.4], [wide * 0.2, high], [-wide / 2, high - 0.9]];
++      shaper.use("steel", [0.1, 0.095, 0.11], 0.02);
++      const [one, two, three, , five] = corners;
++      const front = (list, z2) => { return list.map(([across, up]) => { return [across, up, z2]; }); };
++      shaper.face(front([one, two, three, five], 0.05));
++      shaper.face(front([two, one, five, three], -0.05));
++      shaper.face(front([five, three, corners[3], corners[3]], 0.05));
++      shaper.face(front([three, five, corners[3], corners[3]], -0.05));
++      shaper.use("steel", [0.5, 0.46, 0.42], 0.02);
++      shaper.beam([-wide / 2 - 0.04, low - 0.2, 0], [-wide / 2 - 0.04, high - 0.7, 0], 0.08);
++      shaper.use("steel", [0.2, 0.19, 0.2], 0.02);
++      for (const share of [0.15, 0.4, 0.65, 0.88]) {
++        shaper.box([0, low + (high - low) * share, 0.07], [wide, 0.08, 0.06]);
++      }
++      for (const y of [5.2, 6.4]) {
++        shaper.beam([-wide / 2, y, 0], [-wide / 2 + 0.1, y, -0.9], 0.07);
++      }
++    });
++  });
++}
++
++// What hangs over the bands: yellow hoses in loops, and dark cables.
++function buildHangingHoses(shaper) {
++  shaper.use("steel", [1.35, 1.14, 0.56], 0.02);
++  for (const [side, z] of [[-1, 24.6], [-1, 45.6], [1, 60.2], [1, 13.6], [-1, 14.8]]) {
++    const at = (out, y, along) => { return [side * out, y, z + along]; };
++    shaper.tube([at(14.8, 7.16, -0.6), at(14, 7.86, -0.1), at(13, 7.5, 0.1), at(12.8, 6.4, 0.3), at(12.75, 4.6, 0.3), at(12.9, 2.6, 0.6), at(13.6, 0.9, 0.9), at(14.2, 0.16, 1.5), at(13.4, 0.1, 3)], 0.12, { sides: 8 });
++  }
++  shaper.use("steel", [0.16, 0.16, 0.17], 0.02);
++  for (const [side, z] of [[1, 40], [1, 30], [-1, 34], [-1, 64], [1, 68]]) {
++    const at = (out, y, along) => { return [side * out, y, z + along]; };
++    shaper.tube([at(14.1, 7.8, 0), at(12.95, 7.2, 0.2), at(12.8, 5.2, 0.9), at(12.75, 4.2, 2.2), at(12.8, 4.9, 3.6), at(13, 4.7, 4.4)], 0.06, { sides: 6 });
++  }
++}
++
++// Builds all houses. `rooms` are the floors of the cabins on their roofs, as
++// [left, right, near, far].
++export function buildHouses(shaper, rooms) {
++  const sandy = { leftSpire: 0.5, leftCanyon: 0.55, leftSmall: 0.8, rightSpire: 0.75, rightRow: 0.5 };
++  for (const [name, corners] of Object.entries(OUTLINES)) {
++    buildBand(shaper, corners);
++    buildRoof(shaper, corners, sandy[name], rooms);
++  }
++  // The walls of the two small houses; the others have the game's own.
++  buildLowerWall(shaper, [-15.6, 74.2], [-15.6, 58.6]);
++  buildLowerWall(shaper, [-15.6, 58.6], [-26.7, 58.6]);
++  buildLowerWall(shaper, [-26.7, 58.6], [-26.7, 74.2]);
++  buildLowerWall(shaper, [-26.7, 74.2], [-15.6, 74.2]);
++  buildLowerWall(shaper, [15.6, 58.6], [15.6, 74.2], [1.9, 7.9]);
++  buildLowerWall(shaper, [19.6, 47.7], [19.6, 58.6]);
++  buildLowerWall(shaper, [19.6, 58.6], [15.6, 58.6]);
++  buildLowerWall(shaper, [15.6, 74.2], [28.4, 74.2]);
++  buildLowerWall(shaper, [28.4, 74.2], [28.4, 47.7]);
++  buildTealDoor(shaper, 60.5, 66.5);
++  buildHangingHoses(shaper);
++  buildTallFlaps(shaper, [
++    { at: [-12.5, 73.4], yaw: 62, wide: 1.2, low: 3.4, high: 9.4 }, { at: [-12.3, 71.9], yaw: 84, wide: 1.3, low: 3.1, high: 8.9 }, { at: [-12.3, 70.4], yaw: 94, wide: 0.9, low: 3.9, high: 8.4 },
++    { at: [12.5, 73.4], yaw: -62, wide: 1.2, low: 3.4, high: 9.6 }, { at: [12.3, 71.9], yaw: -84, wide: 1.4, low: 3.2, high: 8.8 },
++    { at: [12.3, 59.9], yaw: -84, wide: 1.3, low: 3.2, high: 8.6 }, { at: [12.9, 58.2], yaw: -124, wide: 1.3, low: 3.4, high: 8.9 }, { at: [14.4, 57.1], yaw: -150, wide: 1.1, low: 3.7, high: 8.3 },
++    { at: [-12.4, 48.6], yaw: 78, wide: 0.9, low: 3.9, high: 8.2 }, { at: [12.4, 25.4], yaw: -92, wide: 1, low: 3.6, high: 8.1 },
++  ]);
++}

@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/finish-looks.js b/main-site/js/explore/finish-looks.js
-index b788256..5a0914b 100644
+index b788256..691931f 100644
 --- a/main-site/js/explore/finish-looks.js
 +++ b/main-site/js/explore/finish-looks.js
 @@ -42,7 +42,7 @@ export const FINISH_LOOKS = {
@@ -7,10 +7,30 @@ index b788256..5a0914b 100644
    "throne-world": {
      glowStrength: 0.7, glowFrom: 0.75, shaftStrength: 0.16, shaftColour: "#cfe6a8", shaftFrom: 0.4, shaftTo: 0.9,
 -    warmth: [1, 1, 1], shadowTint: [0, 0.003, 0.002], saturation: 0.96, contrast: 1.12, vignette: 0.34, lightTone: [1.03, 1, 0.95], depth: 0.2,
-+    warmth: [1, 1, 1], shadowTint: [0, 0.003, 0.002], saturation: 0.82, contrast: 1.12, vignette: 0.34, lightTone: [1, 1, 0.98], depth: 0.2,
++    warmth: [1, 1, 1], shadowTint: [0, 0.003, 0.002], saturation: 0.85, contrast: 1.12, vignette: 0.34, lightTone: [1, 1, 0.98], depth: 0.2,
    },
    // Night: glowing milk and wires, everything else dark and blue-green.
    "sanctified-mind": {
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..65ec4c1 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -125,9 +125,12 @@ export const EXPLORE_MAPS = [
+       spot("shore", "The shore", [0, 1.7, -1], 0, -0.05),
+       spot("overhang", "Under the big rock", [-13, 2, -12], 1.2, 0.1),
+       spot("ghost-trees", "The ghostly trees", [30, 3, -52], -0.5, 0.1),
+-      spot("lilies", "The lily pool", [12, 2.4, 9], -1.45, 0.05),
+-      spot("old-tree", "The giant old tree", [-3, 2.4, 4], 2.2, 0.2),
+-      spot("ruin", "The broken wall", [5, 3, 27], 3.05, 0.2),
++      spot("log", "In the log's gap", [1, 2.6, 27], 0, -0.05),
++      spot("lilies", "The lily pool", [2, 3.4, 40], 0.3, -0.12),
++      spot("old-tree", "The giant old tree", [-6, 2.6, 47.6], 1.0, 0.16),
++      spot("roots", "Over the roots", [2, 4, 64], 0, -0.1),
++      spot("arch", "The rock arch", [2, 3.4, 97], 0.05, -0.02),
++      spot("ruin", "The broken wall", [57, 3, 14], -1.72, 0.14),
+       spot("gate", "The leaning gate", [50, 4, 62], -2.55, 0.12),
+       spot("above", "High above it all", [30, 34, 60], 0.52, -0.2),
+     ],
 diff --git a/main-site/js/explore/ponds/throne-world-around-far.js b/main-site/js/explore/ponds/throne-world-around-far.js
 index e43aaae..bb6ae7c 100644
 --- a/main-site/js/explore/ponds/throne-world-around-far.js
@@ -190,7 +210,7 @@ index e43aaae..bb6ae7c 100644
      [-9, 1180, 205, 40, 0.36], [-1, 1060, 176, 48, 0.34], [19, 1240, 205, 58, 0.5], [30, 1330, 250, 62, 0.4], [35, 1210, 150, 26, 0.2],
 diff --git a/main-site/js/explore/ponds/throne-world-around-land.js b/main-site/js/explore/ponds/throne-world-around-land.js
 new file mode 100644
-index 0000000..1f94a6c
+index 0000000..b576483
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-land.js
 @@ -0,0 +1,424 @@
@@ -387,7 +407,7 @@ index 0000000..1f94a6c
 +  // Where the land goes under the mist it is as pale as the mist.
 +  const rim = 1 - smoothStep(0.3, 0.75, rimShare(pointX, pointZ));
 +  return colour.map(function pale(value, channel) {
-+    return value * light + ([0.32, 0.37, 0.34][channel] - value * light) * rim;
++    return value * light * [0.6, 0.62, 0.66][channel] + ([0.32, 0.37, 0.34][channel] - value * light * 0.6) * rim;
 +  });
 +}
 +
@@ -619,7 +639,7 @@ index 0000000..1f94a6c
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..fafc669 100644
+index e256a31..2da4bd3 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -637,11 +657,11 @@ index e256a31..fafc669 100644
    darkBark: { surface: SURFACE.bark, tile: 2.4, colour: [0.55, 0.52, 0.45] },
 +  // The two halves of the broken log: green on top, bare and brown. The shader
 +  // tells them by their tint: see bareWood and greenWood in addSwamp.
-+  mossyLog: { surface: SURFACE.bark, tile: 3, colour: [0.56, 0.74, 0.5] },
-+  bareLog: { surface: SURFACE.bark, tile: 3, colour: [0.62, 0.5, 0.42] },
-+  hollow: { surface: SURFACE.bark, tile: 3, colour: [0.075, 0.06, 0.05] },
++  mossyLog: { surface: SURFACE.bark, tile: 3, colour: [0.64, 0.82, 0.55] },
++  bareLog: { surface: SURFACE.bark, tile: 3, colour: [0.86, 0.69, 0.57] },
++  hollow: { surface: SURFACE.bark, tile: 3, colour: [0.24, 0.19, 0.155] },
 +  // Wet, dead wood: the stump, the knees, sunken branches and woven roots.
-+  blackWood: { surface: SURFACE.bark, tile: 2.4, colour: [0.3, 0.245, 0.205] },
++  blackWood: { surface: SURFACE.bark, tile: 2.4, colour: [0.52, 0.42, 0.35] },
 +  column: { surface: SURFACE.bark, tile: 3, colour: [0.86, 0.7, 0.58] },
 +  // The red-brown rock of the arch and the dark roof over the misty pool.
 +  archRock: { surface: SURFACE.rock, tile: 1, colour: [0.56, 0.45, 0.37] },
@@ -760,7 +780,7 @@ index b8408bf..0a3f69f 100644
  // The drifting banks, each a sheet that turns to the eye, in one mesh. `colour`
 diff --git a/main-site/js/explore/ponds/throne-world-around-pools.js b/main-site/js/explore/ponds/throne-world-around-pools.js
 new file mode 100644
-index 0000000..be937b4
+index 0000000..04f4e66
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-pools.js
 @@ -0,0 +1,68 @@
@@ -781,16 +801,16 @@ index 0000000..be937b4
 +  "float broad = layerNoise(poolPlace * 0.21) * 0.6 + layerNoise(poolTurned * 0.63 + 8.0) * 0.4;",
 +  "float lit = clamp(shallowShare + (broad - 0.5) * 0.55, 0.0, 1.0) * smoothstep(0.02, 0.3, shallowShare);",
 +  // Brown and deep, or brown-yellow with the bed showing.
-+  "vec3 poolColour = mix(vec3(0.088, 0.078, 0.042), vec3(0.16, 0.142, 0.064), lit);",
++  "vec3 poolColour = mix(vec3(0.088, 0.078, 0.042), vec3(0.128, 0.118, 0.044), lit);",
 +  "poolColour *= 0.78 + 0.44 * layerNoise(poolTurned * 0.35 + poolTime * 0.02);",
 +  // What lies on the bed: old leaves and stalks, dark blots of every size.
 +  "float litter = layerNoise(poolPlace * 2.3) * 0.55 + layerNoise(poolTurned * 5.1) * 0.45;",
-+  "poolColour *= mix(1.0, 0.45 + 1.1 * smoothstep(0.3, 0.62, litter), lit * poolNear * 0.8);",
++  "poolColour *= mix(1.0, 0.62 + 0.72 * smoothstep(0.3, 0.62, litter), lit * poolNear * 0.8);",
 +  // Light bent by the surface: thin, bright lines that drift.
 +  "vec2 bent = poolTurned * 0.85 + vec2(layerNoise(poolPlace * 1.3 + poolTime * 0.11), layerNoise(poolPlace * 1.3 - poolTime * 0.09)) * 1.3;",
 +  "float web = 1.0 - abs(layerNoise(bent) * 2.0 - 1.0);",
 +  "web = pow(max(web, 0.0), 7.0) + 0.6 * pow(max(1.0 - abs(layerNoise(bent * 1.9 + 5.0) * 2.0 - 1.0), 0.0), 8.0);",
-+  "poolColour += vec3(0.17, 0.155, 0.045) * web * lit * poolNear * (1.0 - 0.8 * poolRain) * smoothstep(0.3, 0.65, broad);",
++  "poolColour += vec3(0.13, 0.125, 0.03) * web * lit * poolNear * (1.0 - 0.8 * poolRain) * smoothstep(0.3, 0.65, broad);",
 +  "diffuseColor.rgb = poolColour;",
 +].join("\n");
 +
@@ -833,7 +853,7 @@ index 0000000..be937b4
 +  return layMist(material, "pools");
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-rock.js b/main-site/js/explore/ponds/throne-world-around-rock.js
-index 00058d5..c4ec5a8 100644
+index 00058d5..27a7d6d 100644
 --- a/main-site/js/explore/ponds/throne-world-around-rock.js
 +++ b/main-site/js/explore/ponds/throne-world-around-rock.js
 @@ -46,11 +46,12 @@ function bedAt(along, height, thickness, seed) {
@@ -917,7 +937,7 @@ index 00058d5..c4ec5a8 100644
 +    ["paleRock", -7.1, 0.25, 42.3, 0.9, 0, 0, { seed: 809, size: [0.9, 0.5, 0.7], square: 0.75, bed: 0, rough: 0.8, moss: 0.05 }],
 +    ["paleRock", -4.6, 0.4, 45.4, 1.7, 0, 0, { seed: 815, size: [1.1, 0.5, 0.8], square: 0.75, bed: 0, rough: 0.8, moss: 0.05 }],
 +    // The dark, mossy block that lies against the spiky stump.
-+    ["rock", 13.6, 0.9, 45.8, 0.3, 0.05, -0.1, { seed: 821, size: [3.6, 1.9, 2.2], square: 0.72, bed: 0, rough: 0.7, moss: 0.9, isLarge: true }],
++    ["archRock", 13.6, 0.9, 45.8, 0.3, 0.05, -0.1, { seed: 821, size: [3.6, 1.9, 2.2], square: 0.72, bed: 0, rough: 0.7, moss: 0.9, isLarge: true }],
 +    // Low ledges on both sides of the misty pool.
 +    ["archRock", 9.6, 0.1, 60.5, 0.5, 0, 0.05, { seed: 823, size: [4.4, 0.8, 2.6], square: 0.66, bed: 0.5, dip: 0.02, rough: 0.6, taper: 0.4, moss: 0.5, isLarge: true }],
 +    ["archRock", 24.5, 0.2, 46.8, 0.2, 0, -0.05, { seed: 825, size: [6.4, 1.1, 2.6], square: 0.66, bed: 0.6, dip: 0.02, rough: 0.6, taper: 0.4, moss: 0.6, isLarge: true }],
@@ -1108,8 +1128,8 @@ index 00058d5..c4ec5a8 100644
 -    pile.moveTo(pointX - 0.9, 0, pointZ, index * 1.3);
 -    // They stand a little out from the foot of the mesa.
 -    place(makePillar(THREE, { seed: 900 + index * 7, height: 7.1, wide, columns: countFor(quality, 20, 13, 7), rows: countFor(quality, 11, 8, 5) }), LOOK.pillar);
-+    pile.moveTo(pointX, 0, pointZ, index * 1.3);
-+    place(makePillar(THREE, { seed: 900 + index * 7, height: 8.6, wide, columns: countFor(quality, 20, 13, 7), rows: countFor(quality, 11, 8, 5) }), LOOK.dimPillar);
++    pile.moveTo(pointX, -1.7, pointZ, index * 1.3);
++    place(makePillar(THREE, { seed: 900 + index * 7, height: 10.4, wide, columns: countFor(quality, 20, 13, 7), rows: countFor(quality, 11, 8, 5) }), LOOK.dimPillar);
    }
    for (const mesa of MESAS) {
      pile.moveTo(mesa.x, 0, mesa.z, mesa.turn);
@@ -1374,7 +1394,7 @@ index aa8193b..b1fb11d 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..a47bb2a
+index 0000000..f9fa238
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
 @@ -0,0 +1,440 @@
@@ -1431,7 +1451,7 @@ index 0000000..a47bb2a
 +function tornAt(angle, seed) {
 +  const plate = fractalNoise(Math.cos(angle) * 1.6 + 9, Math.sin(angle) * 1.6 + 9, seed, 2);
 +  const splinter = Math.pow(fractalNoise(Math.cos(angle) * 6 + 20, Math.sin(angle) * 6 + 20, seed + 3, 2), 2);
-+  return 1.5 * smoothStep(0.3, 0.75, plate) + splinter * 0.9;
++  return 0.8 * smoothStep(0.3, 0.75, plate) + splinter * 0.75;
 +}
 +
 +// One half of the hollow log along +x: its broken, open end at x 0, its other
@@ -1543,7 +1563,7 @@ index 0000000..a47bb2a
 +    radiusAt(share) {
 +      return thick * Math.max(0.03, Math.pow(1 - share, 0.8) * (1 + 0.5 * Math.pow(1 - share, 5)));
 +    },
-+    sides: countFor(quality, 9, 6, 4), segments: countFor(quality, 7, 5, 3), ribs: 4, ribDepth() {
++    sides: countFor(quality, 10, 7, 6), segments: countFor(quality, 7, 5, 3), ribs: 4, ribDepth() {
 +      return 0.13;
 +    },
 +  }), look, true);
@@ -1819,7 +1839,7 @@ index 0000000..a47bb2a
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..d9d587e 100644
+index 1f47b6c..22c9f1f 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2285,11 +2305,34 @@ index 1f47b6c..d9d587e 100644
 +// How much greener and paler the mist of the real place is than the one painted for
  // Fishing's one view: shares of its red, green and blue.
 -const MIST_TINT = [0.8, 1.03, 0.86];
-+const MIST_TINT = [0.98, 1.27, 1.75];
++const MIST_TINT = [1, 1.26, 1.42];
  
  // How much more light the sky gives here than in Fishing.
  const SHADE_LIFT = 1.8;
-@@ -995,17 +875,14 @@ function makeMistGreener(pond) {
+@@ -969,7 +849,12 @@ const SHADE_LIFT = 1.8;
+ function makeMistGreener(pond) {
+   const setLook = pond.setWeatherLook;
+   let skyLight = null;
++  const sheets = [];
+   pond.group.traverse(function look(object) {
++    // The painted banks of mist, which the pond colours anew for each weather.
++    if (object.isMesh === true && object.renderOrder === 2 && object.material.fog === false && object.position.z < -17) {
++      sheets.push(object.material);
++    }
+     if (object.isHemisphereLight === true) {
+       skyLight = object;
+       skyLight.groundColor.b *= 1.4;
+@@ -986,6 +871,9 @@ function makeMistGreener(pond) {
+       skyLight.color.b *= 1.2;
+     }
+     tint(pond.fog.color);
++    for (const sheet of sheets) {
++      tint(sheet.color);
++    }
+     tint(pond.sky.uniforms.hazeColour.value);
+   }
+   pond.setWeatherLook = function setGreenerLook(look) {
+@@ -995,26 +883,39 @@ function makeMistGreener(pond) {
    tintAll();
  }
  
@@ -2300,7 +2343,7 @@ index 1f47b6c..d9d587e 100644
  function boulderSpots(random, quality, land) {
    return scatter(random, countFor(quality, 42, 22, 6), { minimumX: -86, maximumX: 90, minimumZ: 5, maximumZ: 98 }, 3.4, function isOpen(pointX, pointZ) {
 -    return roadDistance(pointX, pointZ) > 1.9 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5 && rimShare(pointX, pointZ) > 0.95;
-+    return roadDistance(pointX, pointZ) > 1.9 && wetShare(pointX, pointZ) < 0.5 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5 && rimShare(pointX, pointZ) > 0.95;
++    return roadDistance(pointX, pointZ) > 1.9 && wetShare(pointX, pointZ) < 0.5 && ridgeShare(pointX, pointZ) < 0.1 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5 && rimShare(pointX, pointZ) > 0.95;
    }).map(function toRock(spot) {
      const size = 0.35 + random() * random() * 1.7;
      return { x: spot.x, y: land.heightAt(spot.x, spot.z) + size * 0.1, z: spot.z, size, turn: random() * FULL_TURN, tall: 0.8 };
@@ -2308,8 +2351,41 @@ index 1f47b6c..d9d587e 100644
 +  }).concat(scatter(random, countFor(quality, 46, 30, 8), { minimumX: -24, maximumX: 76, minimumZ: 50, maximumZ: 98 }, 1.8, function isVerge(pointX, pointZ) {
      // Flat slabs of bare rock, half sunk in the moss along the road.
      const away = roadDistance(pointX, pointZ);
-     return away > 1.3 && away < 4.2 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
-@@ -1051,29 +928,16 @@ export async function buildAround(THREE, options) {
+-    return away > 1.3 && away < 4.2 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
++    return away > 1.3 && away < 4.2 && (pointZ > 86 || pointX > 14) && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
+   }).map(function toSlab(spot) {
+     const size = 0.7 + random() * 1.1;
+     return { x: spot.x, y: land.heightAt(spot.x, spot.z) + 0.04, z: spot.z, size, turn: random() * FULL_TURN, tall: 0.2 + random() * 0.12 };
+   }));
+ }
+ 
++// Gives the lake the brown of the still water behind the raft and lets it mirror
++// this world's pale mist, so that no line shows where one ends and the other
++// begins. The lake sets its colours for the weather itself, so ours go in right
++// before it is drawn. `mist` is the mist's live colour, `rain` { value }.
++function matchLake(sheet, mist, rain) {
++  const uniforms = sheet.material[0].uniforms;
++  sheet.onBeforeRender = function colourLake() {
++    const dim = 1 - 0.15 * rain.value;
++    uniforms.uDeep.value.setRGB(0.079 * dim, 0.076 * dim, 0.034 * dim);
++    uniforms.uShallow.value.setRGB(0.098 * dim, 0.092 * dim, 0.04 * dim);
++    uniforms.uHorizon.value.setRGB(mist.r * 1.12, mist.g * 1.22, mist.b * 1.2);
++    uniforms.uZenith.value.copy(mist);
++    uniforms.uShoreColour.value.copy(mist).multiplyScalar(0.6);
++  };
++}
++
+ // Builds the scenery round the Miasma's lake. `options`: { pond (from
+ // buildPond), quality, isMotionReduced, random (seeded), rest (async, a break
+ // for the page), onProgress(share) }. Returns what SPEC.md section 9 asks for:
+@@ -1044,36 +945,21 @@ export async function buildAround(THREE, options) {
+   pond.group.traverse(function soften(object) {
+     if (object.isMesh === true && sheets.includes(object.name) && object.material.fog === false) {
+       fadeFromAbove(object.material);
+-      const colour = object.material.color;
+-      colour.setRGB(colour.r * MIST_TINT[0], colour.g * MIST_TINT[1], colour.b * MIST_TINT[2]);
+     }
+   });
    await breathe();
    onProgress(0.1);
  
@@ -2343,7 +2419,7 @@ index 1f47b6c..d9d587e 100644
    pools.name = "around-pools";
    pools.receiveShadow = true;
    group.add(pools);
-@@ -1090,6 +954,7 @@ export async function buildAround(THREE, options) {
+@@ -1090,6 +976,7 @@ export async function buildAround(THREE, options) {
    const pieces = await addRock(THREE, pile, { quality, scatterRocks: boulderSpots(random, quality, land), breathe });
    const giant = addDeadWood(THREE, pile, { random, quality, land, pond: drawnPond });
    await breathe();
@@ -2351,7 +2427,7 @@ index 1f47b6c..d9d587e 100644
    await addWorks(THREE, pile, { random, quality, land, breathe });
    const solid = pile.build(workMaterial, "around-solid");
    group.add(solid);
-@@ -1102,37 +967,32 @@ export async function buildAround(THREE, options) {
+@@ -1102,37 +989,32 @@ export async function buildAround(THREE, options) {
    }
    for (let step = 0; step < 24; step += 1) {
      const turn = (step / 23 - 0.5) * 4;
@@ -2395,7 +2471,15 @@ index 1f47b6c..d9d587e 100644
  
    // On the best quality whatever faces the glow in the sky would shine white,
    // like snow, so the copy is dull there.
-@@ -1176,7 +1036,13 @@ export async function buildAround(THREE, options) {
+@@ -1159,6 +1041,7 @@ export async function buildAround(THREE, options) {
+       return;
+     }
+     sunkSheet = lakeSheet.geometry;
++    matchLake(lakeSheet, options.pond.fog.color, poolRain);
+     const places = sunkSheet.getAttribute("position");
+     for (let index = 0; index < places.count; index += 1) {
+       const share = rimShare(places.getX(index) + lakeSheet.position.x, places.getZ(index) + lakeSheet.position.z);
+@@ -1176,7 +1059,13 @@ export async function buildAround(THREE, options) {
        if (Number.isFinite(nearY)) {
          askedHeight = nearY;
        }
@@ -2410,7 +2494,7 @@ index 1f47b6c..d9d587e 100644
      },
      // From the map's centre to the furthest corner of the land.
      groundReach: 160,
-@@ -1213,13 +1079,13 @@ export async function buildAround(THREE, options) {
+@@ -1213,13 +1102,13 @@ export async function buildAround(THREE, options) {
        wetness.value = rain;
        sway.swayRain.value = rain;
        sway.swayGust.value = gust;
@@ -2426,7 +2510,7 @@ index 1f47b6c..d9d587e 100644
      },
      // Everything here is light enough to stay as it was built.
      setQuality() {},
-@@ -1227,10 +1093,7 @@ export async function buildAround(THREE, options) {
+@@ -1227,10 +1116,7 @@ export async function buildAround(THREE, options) {
        isStill = flag === true;
      },
      dispose() {

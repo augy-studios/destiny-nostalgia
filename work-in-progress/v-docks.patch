@@ -15,7 +15,7 @@ index 0cd4261..0b4d6ab 100644
      darkTone: [0.95, 1.02, 0.99], lightTone: [1.01, 1.01, 0.97], depth: 0.2,
    },
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 2c1f4a2..145f605 100644
+index 2c1f4a2..0797960 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -452,27 +452,28 @@ export const EXPLORE_MAPS = [
@@ -50,12 +50,12 @@ index 2c1f4a2..145f605 100644
 -      spot("pumps", "The pump tower", [-14, 27, -244], 2.5, 0.02),
 -      spot("dome", "The Arcology", [40, 96, -460], 0.35, 0.14),
 +      spot("rim", "The start deck", [-15.8, 29.6, -252], -0.42, 0.14),
-+      spot("hall", "The Stormvogel", [-6, 24.6, -307], -0.4, 0.13),
++      spot("hall", "The Stormvogel", [-9, 25.8, -306], -0.58, 0.2),
 +      spot("parking", "The parking hall", [13, 27.4, -272], 0.3, 0.08),
 +      spot("under", "Under the Deverloper", [25.7, 12.2, -416.2], 0.12, 0.06),
 +      spot("kemphaan", "The Kemphaan's airlock", [24, 16, -430], 0.25, 0.12),
 +      spot("orange", "The Poelruiter's hull", [10, 15.5, -502], 1.02, 0.16),
-+      spot("fan", "The great fan", [8, 11.6, -529], 1.1, 0.42),
++      spot("fan", "The great fan", [9.9, 11.6, -532.8], 1.17, 0.36),
 +      spot("dome", "The Arcology", [-8, 24.6, -318], 0.75, 0.07),
        spot("above", "High above it all", [96, 110, -196], 0.78, -0.42),
      ],
@@ -694,7 +694,7 @@ index 0000000..d621d05
 +}
 diff --git a/main-site/js/explore/ponds/sinking-docks-around-deverloper.js b/main-site/js/explore/ponds/sinking-docks-around-deverloper.js
 new file mode 100644
-index 0000000..5eee62b
+index 0000000..8369c6d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sinking-docks-around-deverloper.js
 @@ -0,0 +1,289 @@
@@ -716,10 +716,10 @@ index 0000000..5eee62b
 +const STATIONS = [
 +  { x: -52, deck: DECK + 0.4, near: 1.4, far: -1.4, foot: DECK - 0.8, footNear: 1, footFar: -1 },
 +  { x: -29, deck: DECK, near: 14, far: -14, foot: FOOT, footNear: 9.6, footFar: -9.6 },
-+  { x: 36, deck: DECK, near: 14, far: -14, foot: FOOT, footNear: 9.6, footFar: -9.6 },
-+  { x: 53, deck: DECK, near: 9, far: -9, foot: DECK - 1.2, footNear: 8.6, footFar: -8.6 },
++  { x: 40, deck: DECK, near: 14, far: -14, foot: FOOT, footNear: 9.6, footFar: -9.6 },
++  { x: 56, deck: DECK, near: 9, far: -9, foot: DECK - 1.2, footNear: 8.6, footFar: -8.6 },
 +];
-+const LEGS = [[-20, -6], [-20, 6], [3, -6], [3, 6], [27, -6], [27, 6]];
++const LEGS = [[-20, -6], [-20, 6], [3, -6], [3, 6], [30, -6], [30, 6]];
 +
 +// The hull with its names, the lattice under its overhang, rows of small things along it.
 +function buildHull(rig) {
@@ -759,10 +759,10 @@ index 0000000..5eee62b
 +  // Air pipes, a ledge and rivets along the near side.
 +  for (const height of [DECK - 1.3, DECK - 8.6]) {
 +    const z = shape.nearAt(0, height) + 0.16;
-+    yard.bar([-28, height, z], [35, height, z], 0.3, 0.26, LOOKS.steel, 0.05);
++    yard.bar([-28, height, z], [39, height, z], 0.3, 0.26, LOOKS.steel, 0.05);
 +  }
 +  if (rig.level > 0) {
-+    for (let x = -26; x <= 35; x += [3, 1.5, 0.9][rig.level]) {
++    for (let x = -26; x <= 39; x += [3, 1.5, 0.9][rig.level]) {
 +      for (const height of [DECK - 2, DECK - 7.4]) {
 +        yard.box([x, height, shape.nearAt(x, height) + 0.08], 0.16, 0.16, 0.12, 0, LOOKS.steel);
 +      }
@@ -814,19 +814,19 @@ index 0000000..5eee62b
 +function buildSilos(rig) {
 +  const { yard } = rig;
 +  for (let index = 0; index < 5; index += 1) {
-+    const x = -16 + index * 4.4;
++    const x = -17.8 + index * 3.9;
 +    const z = -6.4 + (index % 2) * 3.4;
-+    const tall = 23.6 + (index % 3) * 0.9;
-+    tank(rig, x, z, DECK, DECK + tall, 2.3, LOOKS.dull, { foot: tinted(LOOKS.dull, 0.66, 0.7, 0.68), legs: 1 });
-+    yard.turned([x, z], [[2.3, DECK + tall - 1.9], [2.85, DECK + tall - 1.8], [2.85, DECK + tall - 1.5], [2.3, DECK + tall - 1.4]], [10, 16, 20][rig.level], LOOKS.iron);
++    const tall = 28.6 + (index % 3) * 0.9;
++    tank(rig, x, z, DECK, DECK + tall, 2, LOOKS.dull, { foot: tinted(LOOKS.dull, 0.66, 0.7, 0.68), legs: 1 });
++    yard.turned([x, z], [[2, DECK + tall - 1.9], [2.5, DECK + tall - 1.8], [2.5, DECK + tall - 1.5], [2, DECK + tall - 1.4]], [10, 16, 20][rig.level], LOOKS.iron);
 +    // The cowl on top stands on little posts.
-+    yard.turned([x, z], [[1.3, DECK + tall], [1.3, DECK + tall + 1.4], [2.1, DECK + tall + 1.5], [2.1, DECK + tall + 1.9], [0.1, DECK + tall + 2.4]], 12, LOOKS.steel);
-+    ladder(rig, x, z + 2.5, DECK + 1, DECK + tall + 1, [0, 1]);
++    yard.turned([x, z], [[1.3, DECK + tall], [1.3, DECK + tall + 1.4], [1.9, DECK + tall + 1.5], [1.9, DECK + tall + 1.9], [0.1, DECK + tall + 2.4]], 12, LOOKS.steel);
++    ladder(rig, x, z + 2.2, DECK + 1, DECK + tall + 1, [0, 1]);
 +  }
-+  walkway(rig, [-18.4, DECK + 13, 0.8], [3.4, DECK + 13, 0.8], 1.6, true);
-+  house(rig, plainBox(-15, 3.4, 1.6, 11), DECK, DECK + 5.6, 0.6, LOOKS.crimson, { rim: LOOKS.iron, roof: LOOKS.dark });
++  walkway(rig, [-18.4, DECK + 13, 0.8], [0.6, DECK + 13, 0.8], 1.6, true);
++  house(rig, plainBox(-16, 3.4, -0.6, 11), DECK, DECK + 5.6, 0.6, LOOKS.crimson, { rim: LOOKS.iron, roof: LOOKS.dark });
 +  wallSign(rig, { side: "s", at: 11, foot: DECK, top: DECK + 5.6, lean: 0.6 }, -13, -7, DECK + 3.4, DECK + 4.6, MORE_SIGNS.safety, [0.74, 0.62, 0.34]);
-+  band(rig, plainBox(-15, 3.4, 1.6, 11), DECK + 0.3, DECK + 2.6, DECK, DECK + 5.6, 0.6, LOOKS.white, 0.05);
++  band(rig, plainBox(-16, 3.4, -0.6, 11), DECK + 0.3, DECK + 2.6, DECK, DECK + 5.6, 0.6, LOOKS.white, 0.05);
 +  yard.turned([-6, 7], [[1.9, DECK + 5.6], [1.6, DECK + 7.6], [1, DECK + 8]], 16, LOOKS.steel);
 +  dish(rig, [-6, DECK + 13, 7.4], 7, 2.1, 0.62);
 +    crate(rig, -17.6, DECK, 10, 2.2, 1.6, 1.8, 0.2, [0.6, 0.9, 0.8]);
@@ -837,7 +837,7 @@ index 0000000..5eee62b
 +/* The white block                                                      */
 +/* ------------------------------------------------------------------ */
 +
-+const BLOCK = { fromX: 4.4, toX: 35.4, fromZ: -10.6, toZ: 11, foot: DECK, top: DECK + 37 };
++const BLOCK = { fromX: 1.4, toX: 38.4, fromZ: -10.6, toZ: 11, foot: DECK, top: DECK + 37 };
 +
 +// The great white block, which towers over all the other houses: a red stripe over its
 +// foot, the diamond left of the scaffold, the name above it, black slots at its corners.
@@ -846,14 +846,14 @@ index 0000000..5eee62b
 +  const { fromX, toX, fromZ, toZ, foot, top } = BLOCK;
 +  const lean = 0.9;
 +  const outline = roundedBox(fromX, fromZ, toX, toZ, 1.8, rig.level + 1);
-+  house(rig, outline, foot, top, lean, LOOKS.white, { rim: LOOKS.steel });
++  house(rig, outline, foot, top, lean, tinted(LOOKS.white, 1.3, 1.34, 1.3), { rim: LOOKS.steel });
 +  band(rig, outline, foot + 2, foot + 3.6, foot, top, lean, tinted(LOOKS.redSteel, 1.1, 1.2, 1), 0.05);
 +  for (const height of [foot + 9.4, foot + 16, foot + 23, foot + 30.4]) {
 +    band(rig, outline, height, height + 0.24, foot, top, lean, LOOKS.steel, 0.1);
 +  }
 +  const south = { side: "s", at: toZ, foot, top, lean };
-+  wallSign(rig, south, 9, 20.6, foot + 17.4, foot + 29, LOW_SIGNS.diamond, WORN_PAINT);
-+  wallSign(rig, south, 8, 24.4, foot + 31, foot + 34.6, HIGH_SIGNS.developer, WORN_PAINT);
++  wallSign(rig, south, 7, 20.4, foot + 16.6, foot + 30, LOW_SIGNS.diamond, WORN_PAINT);
++  wallSign(rig, south, 5.4, 25, foot + 31, foot + 35.2, HIGH_SIGNS.developer, WORN_PAINT);
 +  wallSign(rig, { side: "w", at: fromX, foot, top, lean }, -8, 8, foot + 30.9, foot + 34.4, HIGH_SIGNS.developer, WORN_PAINT);
 +  wallSign(rig, { side: "n", at: fromZ, foot, top, lean }, 30, 10, foot + 30.9, foot + 34.9, HIGH_SIGNS.developer, WORN_PAINT);
 +  // How far in the walls lie at a height.
@@ -880,7 +880,7 @@ index 0000000..5eee62b
 +    }
 +  }
 +  // The scaffold up its front: posts, floors of mesh, cross bars, a cable duct.
-+  const [left, right] = [25.4, 30];
++  const [left, right] = [27.6, 32.6];
 +  for (const x of [left, right]) {
 +    for (const z of [toZ + 0.5, toZ + 2.3]) {
 +      yard.bar([x, foot, z], [x, top - 5, z], 0.24, 0.24, LOOKS.steel, 0.03);
@@ -901,18 +901,18 @@ index 0000000..5eee62b
 +      yard.bar([ends[1], height, toZ + 0.5], [ends[0], height + rise, toZ + 0.5], 0.15, 0.15, LOOKS.steel);
 +    }
 +  }
-+  for (const [x, radius, look] of [[31, 0.4, LOOKS.steel], [32, 0.24, LOOKS.rust], [24.4, 0.2, LOOKS.steel]]) {
++  for (const [x, radius, look] of [[33.6, 0.4, LOOKS.steel], [34.8, 0.24, LOOKS.rust], [26.6, 0.2, LOOKS.steel]]) {
 +    pipeRun(rig, [[x, foot, toZ + 0.5], [x, top - 1.2, toZ - 0.2]], radius, look);
 +  }
 +  // Small boxes, handles and pipes on the plates.
-+  for (const [x, y] of [[8.4, 11.4], [11, 6], [22.6, 12], [23, 6.4], [33.6, 17], [7, 5]]) {
++  for (const [x, y] of [[8.4, 11.4], [11, 6], [22.6, 12], [23, 6.4], [36.6, 17], [7, 5]]) {
 +    yard.box([x, foot + y, toZ - backAt(foot + y) + 0.18], 0.8, 1.2, 0.5, 0, LOOKS.dull, 0.06);
 +  }
-+  pipeRun(rig, [[6, foot + 8, toZ + 0.2], [23.6, foot + 8, toZ + 0.2]], 0.18, LOOKS.steel);
++  pipeRun(rig, [[6, foot + 8, toZ + 0.2], [26, foot + 8, toZ + 0.2]], 0.18, LOOKS.steel);
 +  // The white boxes with a red stripe that run along the rim of the deck beside it.
-+  yard.box([19, DECK, 13], 26, 1.7, 1.4, 0, LOOKS.white, 0.1);
-+  yard.box([19, DECK + 0.6, 13.02], 26.04, 0.34, 1.44, 0, tinted(LOOKS.redSteel, 1.1, 1.2, 1));
-+  pipeRun(rig, [[4, DECK + 2.1, 12.8], [24, DECK + 2.1, 12.8]], 0.3, LOOKS.dull);
++  yard.box([20, DECK, 13], 26, 1.7, 1.4, 0, LOOKS.white, 0.1);
++  yard.box([20, DECK + 0.6, 13.02], 26.04, 0.34, 1.44, 0, tinted(LOOKS.redSteel, 1.1, 1.2, 1));
++  pipeRun(rig, [[7, DECK + 2.1, 12.8], [27, DECK + 2.1, 12.8]], 0.3, LOOKS.dull);
 +
 +  // The roof stands out on a deep truss all round.
 +  const crown = plainBox(fromX - 1.6, fromZ - 1.6, toX + 1.6, toZ + 1.6);
@@ -929,13 +929,13 @@ index 0000000..5eee62b
 +  mast(rig, toX - 9, toZ - 6, roof, 13, 1.6, 7);
 +  radome(rig, toX - 7, roof, fromZ + 5, 2.3);
 +  // Its big dish on the roof's left corner, as one sees it from the bridge.
-+  yard.turned([12, 6], [[1.1, roof], [0.8, roof + 3]], 10, LOOKS.steel);
-+  dish(rig, [11.6, roof + 4.4, 6.4], 4.4, -2.2, 0.6);
++  yard.turned([9, 6], [[1.1, roof], [0.8, roof + 3]], 10, LOOKS.steel);
++  dish(rig, [8.6, roof + 4.4, 6.4], 4.4, -2.2, 0.6);
 +  railRound(rig, crown, roof, LOOKS.steel);
 +  // Stairs from the deck to the scaffold.
-+  stairs(rig, [35, DECK, 12.6], [30.4, DECK + 2.8, 12.4], 1.1);
-+  crates(rig, 41, DECK, 1, 7, 4);
-+  tank(rig, 41, -5.4, DECK, DECK + 6, 1.6, LOOKS.teal);
++  stairs(rig, [37.4, DECK, 12.6], [32.8, DECK + 2.8, 12.4], 1.1);
++  crates(rig, 45, DECK, 1, 7, 4);
++  tank(rig, 44, -5.4, DECK, DECK + 6, 1.6, LOOKS.teal);
 +}
 +
 +// Legs that open into arches under the hull, pipes from leg to leg with loose gratings on
@@ -1768,7 +1768,7 @@ index d28b992..e898d8b 100644
      yard.pipe([along(-radius * 0.34), along(-0.05)], [radius * 0.12, radius * 0.24], 8, LOOKS.iron, true);
      for (let strut = 0; strut < 3; strut += 1) {
 diff --git a/main-site/js/explore/ponds/sinking-docks-around-look.js b/main-site/js/explore/ponds/sinking-docks-around-look.js
-index 7386c5d..f639840 100644
+index 7386c5d..942eec0 100644
 --- a/main-site/js/explore/ponds/sinking-docks-around-look.js
 +++ b/main-site/js/explore/ponds/sinking-docks-around-look.js
 @@ -25,18 +25,18 @@ const AIR_CODE = [
@@ -1925,7 +1925,7 @@ index 7386c5d..f639840 100644
          "  sheetColour = mix(sheetColour, vec3(0.05, 0.035, 0.025), 0.34 * closeBy * smoothstep(0.78, 0.92, specks));",
          "}",
          "float puddle = smoothstep(0.5, 0.64, broad * 0.6 + fine * 0.36) * smoothstep(0.8, 0.96, facing.y) * isWall;",
-@@ -292,14 +292,14 @@ export function makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, a
+@@ -292,21 +292,21 @@ export function makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, a
          "float sunShare = smoothstep(-0.5, 0.7, rigPlace.y + facing.y * 0.8 - shade.r);",
          "float covered = smoothstep(0.35, 1.1, shade.g - rigPlace.y - facing.y * 0.3);",
          // Under a deck it gets darker the further the light has to come in.
@@ -1943,6 +1943,14 @@ index 7386c5d..f639840 100644
          "reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.86, 0.62) * shade.b * covered * 1.15;",
        ].join("\n"))
        .replace("#include <opaque_fragment>", [
+         "outgoingLight += sheetColour * vColor.rgb * sheetPlace.w;",
+         // Wet steel mirrors the sky.
+         "float lean = pow(1.0 - clamp(dot(normalize(seenFrom), facing), 0.0, 1.0), 3.0);",
+-        "outgoingLight += vec3(0.2, 0.42, 0.4) * dayLight * (gleam * (0.18 + 0.82 * lean) + 0.1 * lean * isWall) * openShare;",
++        "outgoingLight += vec3(0.2, 0.42, 0.4) * dayLight * (gleam * (0.18 + 0.82 * lean) + 0.1 * lean * isWall) * openShare * (1.0 - 0.6 * covered);",
+         "#include <opaque_fragment>",
+         "gl_FragColor.rgb = throughAir(gl_FragColor.rgb, rigPlace);",
+       ].join("\n"));
 @@ -420,7 +420,7 @@ export function makeSpray(THREE, legs, count, air, sea) {
        "  float life = fract(waves) * 9.0 - numbers.y * 0.9;",
        "  float number = floor(waves);",
@@ -2836,7 +2844,7 @@ index 02c852e..88957a5 100644
      }
      // The stack is read from the foot up.
 diff --git a/main-site/js/explore/ponds/sinking-docks-around-plan.js b/main-site/js/explore/ponds/sinking-docks-around-plan.js
-index c90fa6a..c3ec77e 100644
+index c90fa6a..6825d8c 100644
 --- a/main-site/js/explore/ponds/sinking-docks-around-plan.js
 +++ b/main-site/js/explore/ponds/sinking-docks-around-plan.js
 @@ -10,21 +10,34 @@ export const SEA_LEVEL = -0.2;
@@ -2860,7 +2868,7 @@ index c90fa6a..c3ec77e 100644
 +// Where the rigs that stand aslant have their middles, and how far round they are
 +// turned (radians, from +x toward +z).
 +export const START_RIG = { x: 8, z: 59, turn: 0.5 };
-+export const DEVERLOPER_RIG = { x: 33, z: -72, turn: 0.518 };
++export const DEVERLOPER_RIG = { x: 30, z: -67, turn: 0.518 };
 +export const POELRUITER_RIG = { x: -4, z: -196, turn: 0.4 };
 +
 +// The cross pipes hang above the highest calm crest.
@@ -3253,7 +3261,7 @@ index ddea876..2543416 100644
 +  cut.within(null);
  }
 diff --git a/main-site/js/explore/ponds/sinking-docks-around-stormvogel.js b/main-site/js/explore/ponds/sinking-docks-around-stormvogel.js
-index ac59f0b..d49de08 100644
+index ac59f0b..f064a05 100644
 --- a/main-site/js/explore/ponds/sinking-docks-around-stormvogel.js
 +++ b/main-site/js/explore/ponds/sinking-docks-around-stormvogel.js
 @@ -1,25 +1,40 @@
@@ -3514,8 +3522,8 @@ index ac59f0b..d49de08 100644
 -  canister(rig, 7, DECK, -5.4, 0.45, 1.8, 0.4, LOOKS.rust);
 -  crates(rig, 6, DECK, -9.4, 5, 3.4);
 -  strip(rig, [3, DECK + 0.12 + random() * 0.01, -8.2], [9, DECK + 0.12, -8.2], LOOKS.lamp, 0);
-+  yard.turned([9.4, -19], [[1.6, roof], [1.4, roof + 1.4], [0.9, roof + 1.6], [0.8, roof + 3.6]], 14, LOOKS.steel);
-+  dish(rig, [9, roof + 5, -18.6], 5, 2.2, 0.66);
++  yard.turned([6.8, -19], [[1.4, roof], [1.2, roof + 0.8], [0.8, roof + 1], [0.7, roof + 2]], 14, LOOKS.steel);
++  dish(rig, [6.4, roof + 3, -18.6], 3.9, 2.2, 0.72);
 +  mast(rig, 3.4, -25.4, roof, 10, 1.2, 5);
 +  radome(rig, 17, roof, -14, 1.2);
 +  clutter(rig, [3, -28, 19, -23], roof, 6);
@@ -4317,7 +4325,7 @@ index ac59f0b..d49de08 100644
 +export const BRIDGE_LANDING = [-6.6, DECK, 26.4];
 diff --git a/main-site/js/explore/ponds/sinking-docks-around-underdeck.js b/main-site/js/explore/ponds/sinking-docks-around-underdeck.js
 new file mode 100644
-index 0000000..4c44cc4
+index 0000000..988d566
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sinking-docks-around-underdeck.js
 @@ -0,0 +1,403 @@
@@ -4350,9 +4358,9 @@ index 0000000..4c44cc4
 +  return Object.assign({}, look, { glow });
 +}
 +
-+const SHAFT_WHITE = lit(tinted(LOOKS.white, 0.82, 0.98, 0.9), 0.5);
++const SHAFT_WHITE = lit(tinted(LOOKS.white, 0.74, 0.95, 0.88), 0.36);
 +const RING_CREAM = lit(tinted(LOOKS.cream, 0.62, 0.6, 0.42), 0.3);
-+const TEAL_WALL = lit(tinted(LOOKS.white, 0.3, 0.62, 0.56), 0.5);
++const TEAL_WALL = lit(tinted(LOOKS.white, 0.26, 0.56, 0.5), 0.36);
 +const BLADE_TOP = lit(tinted(LOOKS.cream, 0.62, 0.62, 0.54), 0.12);
 +const BLADE_FOOT = tinted(LOOKS.iron, 0.55, 0.55, 0.5);
 +const LIT_RED = lit(LOOKS.crimson, 0.4);
