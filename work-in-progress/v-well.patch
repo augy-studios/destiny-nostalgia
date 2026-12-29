@@ -32,7 +32,7 @@ index 6c1a2f5..9c57297 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..7bcc6ea 100644
+index 4dbdb3f..98cd8b8 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -113,7 +113,7 @@ index 4dbdb3f..7bcc6ea 100644
    };
 +  // The hole for the cleft is a little wider where the skin is coarse, so that none of
 +  // its corners stand out between the rocks.
-+  const spare = [1.7, 1, 0.7][works.detail];
++  const spare = [1, 0.3, 0][works.detail];
    const quarters = 4;
    const wide = columns / quarters;
    for (let quarter = 0; quarter < quarters; quarter += 1) {
@@ -133,7 +133,7 @@ index 4dbdb3f..7bcc6ea 100644
          const two = placeAt(start + column + 1, row + 1);
          const middle = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
 -        return middle[2] > 66 && Math.hypot(middle[0] - 3, middle[1] - 4) < 12;
-+        return middle[2] > 84 && Math.abs(middle[0] - CLEFT.x + 0.05 * Math.max(0, middle[1])) < cleftAt(middle[1] - 2.5) + spare && middle[1] < CLEFT.top + 1;
++        return middle[2] > 84 && Math.abs(middle[0] - CLEFT.x + 0.05 * Math.max(0, middle[1])) < cleftAt(middle[1] - 2.5) + 0.7 + spare * smooth(20, 15, middle[1]) && middle[1] < CLEFT.top + 1;
        },
      });
    }
@@ -492,10 +492,10 @@ index 4dbdb3f..7bcc6ea 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..180f3be
+index 0000000..f6c4852
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,282 @@
 +// Explore: the way from the hall of the Well of Infinitude to the ice (see
 +// well-of-infinitude-around.js): a narrow cleft between two black rocks, and behind it
 +// a deep chasm with a torn floor of plates over the milk. High up in the chasm's far
@@ -545,6 +545,8 @@ index 0000000..180f3be
 +  const columns = [48, 76, 120][works.detail];
 +  const wallRows = [12, 18, 30][works.detail];
 +  const roofRows = [4, 6, 9][works.detail];
++  // The hole for the cleft is a little wider where the skin is coarse.
++  const spare = [0.7, 0.2, 0][works.detail];
 +  const placeAt = (column, row) => {
 +    const turn = (column / columns) * FULL_TURN;
 +    const [sine, cosine] = [Math.sin(turn), Math.cos(turn)];
@@ -578,7 +580,7 @@ index 0000000..180f3be
 +  }, { isRound: true, isTurned: true, spotAt: noSpot, skips: (column, row) => {
 +    const [one, two] = [placeAt(column, row), placeAt(column + 1, row + 1)];
 +    const [x, y, z] = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
-+    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < gapAt(y)) {
++    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < gapAt(y) + spare) {
 +      return true;
 +    }
 +    // Under the tunnel's floor the wall is whole; the lip hides its edge.
