@@ -766,7 +766,7 @@ index b44baa9..c16633f 100644
 +  discs: [[-14.4, 22.4, 2.3, 1], [-6, 20.3, 2.1, 1], [7.4, -0.3, 1.5, 1], [-7.4, -0.3, 1.5, 1]],
  };
 diff --git a/main-site/js/explore/rooms/upended-block.js b/main-site/js/explore/rooms/upended-block.js
-index 47bf66a..b0e0fcf 100644
+index 47bf66a..fe55a45 100644
 --- a/main-site/js/explore/rooms/upended-block.js
 +++ b/main-site/js/explore/rooms/upended-block.js
 @@ -1,11 +1,10 @@
@@ -794,7 +794,7 @@ index 47bf66a..b0e0fcf 100644
    for (let row = 0; row < rows.length - 1; row += 1) {
      const low = rows[row];
      const high = rows[row + 1];
-@@ -70,35 +69,51 @@ function addHalf(builder, side) {
+@@ -70,67 +69,88 @@ function addHalf(builder, side) {
      const deep = 1.7;
      builder.quad([side * gap, low, frontAt(low) - deep, 0.8, -1, 0], [side * inner, low, frontAt(low) - deep, 0.4, -1, 0], [side * inner, high, frontAt(high) - deep, 0.4, -1, 0], [side * gap, high, frontAt(high) - deep, 0.8, -1, 0], [0, 0, 1], KINDS.plate);
      builder.quad([side * inner, low, frontAt(low) - deep, 0.4, -1, 0], [side * inner, low, frontAt(low), 0.9, -1, 0], [side * inner, high, frontAt(high), 0.9, -1, 0], [side * inner, high, frontAt(high) - deep, 0.4, -1, 0], [-side, 0, 0], KINDS.block);
@@ -861,15 +861,18 @@ index 47bf66a..b0e0fcf 100644
    }
  }
  
-@@ -108,29 +123,33 @@ function addSlabs(builder) {
+ // The slabs of glowing rust-red stone that hang behind the slit, over the altar.
+ function addSlabs(builder) {
+   const low = UPPER.height + 4.9;
++  // Their fronts keep clear of the steps in the underside of the block.
    const edges = [-5.2, -1.9, 1.5, 5.2];
    for (let index = 0; index < 3; index += 1) {
      const drop = [0.5, 0.2, 0][index];
 -    builder.box(edges[index] + 0.06, edges[index + 1] - 0.06, low + drop, 130, -87.6, -85.2 + index * 0.12, KINDS.altar, { bevel: 0.1, hasUnderside: true, footShade: 0.9 });
-+    builder.box(edges[index] + 0.06, edges[index + 1] - 0.06, low + drop, 130, ALTAR.back - 3.2, ALTAR.back - 0.9 + index * 0.12, KINDS.altar, { bevel: 0.1, hasUnderside: true, footShade: 0.9 });
++    builder.box(edges[index] + 0.06, edges[index + 1] - 0.06, low + drop, 130, ALTAR.back - 3.2, ALTAR.back - 0.78 + index * 0.1, KINDS.altar, { bevel: 0.1, hasUnderside: true, footShade: 0.9 });
      for (const x of [edges[index] + 0.32, edges[index + 1] - 0.32]) {
 -      builder.box(x - 0.11, x + 0.11, low + drop, 130, -85.3, -84.95 + index * 0.12, KINDS.altar, { bevel: 0.05, hasUnderside: true });
-+      builder.box(x - 0.11, x + 0.11, low + drop, 130, ALTAR.back - 1, ALTAR.back - 0.65 + index * 0.12, KINDS.altar, { bevel: 0.05, hasUnderside: true });
++      builder.box(x - 0.11, x + 0.11, low + drop, 130, ALTAR.back - 1, ALTAR.back - 0.5 + index * 0.1, KINDS.altar, { bevel: 0.05, hasUnderside: true });
      }
    }
  }
@@ -903,7 +906,7 @@ index 47bf66a..b0e0fcf 100644
        }
        for (let piece = 0; piece < 5 * detail; piece += 1) {
          const wide = 1 + chanceAt(piece, index, 3) * 4;
-@@ -142,99 +161,10 @@ function addTowers(builder, detail) {
+@@ -142,99 +162,10 @@ function addTowers(builder, detail) {
    }
  }
  
@@ -2301,7 +2304,7 @@ index 12e5b2a..dab2a3d 100644
    if (y > GIANT.top - 2 && isOverGiant(x, z)) {
 diff --git a/main-site/js/explore/rooms/upended-platform.js b/main-site/js/explore/rooms/upended-platform.js
 new file mode 100644
-index 0000000..9a365d2
+index 0000000..2feb5a7
 --- /dev/null
 +++ b/main-site/js/explore/rooms/upended-platform.js
 @@ -0,0 +1,138 @@
@@ -2343,15 +2346,15 @@ index 0000000..9a365d2
 +  // The amber lies in a thin frame. It is drawn as lying lower.
 +  const middle = (AMBER.front + AMBER.back) / 2;
 +  const amber = roundedRectangle(-AMBER.half, AMBER.half, AMBER.back, AMBER.front, 1.2, 4);
-+  builder.solid(spread(amber, 1.04, 0, middle), spread(amber, 1.035, 0, middle), height - 0.1, height + 0.07, KINDS.slab, { bevel: 0.03 });
-+  builder.solid(amber, amber, height - 0.1, height + 0.08, KINDS.amber, { bevel: 0 });
++  builder.solid(spread(amber, 1.04, 0, middle), spread(amber, 1.035, 0, middle), height - 0.1, height + 0.06, KINDS.slab, { bevel: 0.03 });
++  builder.solid(amber, amber, height - 0.1, height + 0.15, KINDS.amber, { bevel: 0 });
 +  // The raised field before it.
 +  builder.box(-field.half, field.half, height - 0.1, height + 0.12, AMBER.front + 0.9, field.front, KINDS.floor, { bevel: 0.03 });
 +  builder.box(-field.half + 0.55, field.half - 0.55, height, height + 0.27, AMBER.front + 1.4, field.front - 0.5, KINDS.floor, { bevel: 0.03 });
 +  for (const side of [-1, 1]) {
 +    // Its frame, as two rails over the amber.
 +    const rail = side * (field.half - 0.2);
-+    builder.box(rail - 0.2, rail + 0.2, height - 0.05, height + 0.14, field.back, AMBER.front + 0.9, KINDS.slab, { bevel: 0.03 });
++    builder.box(rail - 0.2, rail + 0.2, height - 0.05, height + 0.22, field.back, AMBER.front + 0.9, KINDS.slab, { bevel: 0.03 });
 +    // The grooves, each between two thin lips, with a round end.
 +    const from = AMBER.half + 0.45;
 +    const to = 16.5;
@@ -2363,7 +2366,7 @@ index 0000000..9a365d2
 +    builder.box(near, far, height - 0.05, height + 0.13, -47.54, -47.32, KINDS.slab, { bevel: 0.03 });
 +    builder.solid(roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), roundedRectangle(side * to - 0.7, side * to + 0.7, -47.7, -46.3, 0.69, 4), height - 0.05, height + 0.17, KINDS.slab, { bevel: 0.04 });
 +  }
-+  builder.box(-field.half + 0.4, field.half - 0.4, height - 0.05, height + 0.14, field.back, field.back + 0.4, KINDS.slab, { bevel: 0.03 });
++  builder.box(-field.half + 0.4, field.half - 0.4, height - 0.05, height + 0.22, field.back, field.back + 0.4, KINDS.slab, { bevel: 0.03 });
 +  // Large flat stones that have worked loose, all over the dark floor.
 +  for (let index = 0; index < 26; index += 1) {
 +    const side = 1 - 2 * (index % 2);
@@ -2387,9 +2390,9 @@ index 0000000..9a365d2
 +    const wide = half + 2.1 - index * 0.7;
 +    const near = front + 1.7 - index * 0.5;
 +    const outline = roundedRectangle(-wide, wide, back - 0.3 + index * 0.02, near, 0.4, 3);
-+    builder.solid(outline, outline, floor - 0.1, floor + 0.15 * (index + 1), KINDS.altar, { bevel: 0.03 });
++    builder.solid(outline, outline, floor - 0.1, floor + 0.17 * (index + 1), KINDS.altar, { bevel: 0.03 });
 +  }
-+  builder.box(-half, half, floor + 0.3, height - 0.3, back, front, KINDS.altar, { bevel: 0.03, footShade: 0.5 });
++  builder.box(-half, half, floor + 0.4, height - 0.3, back, front, KINDS.altar, { bevel: 0.03, footShade: 0.5 });
 +  const lip = rectangle(-half, half, back, front);
 +  const middle = (front + back) / 2;
 +  builder.solid(lip, spread(lip, 1.03, 0, middle), height - 0.31, height - 0.14, KINDS.altar, { bevel: 0.02 });
@@ -2398,13 +2401,13 @@ index 0000000..9a365d2
 +  const disc = [];
 +  for (let piece = 0; piece <= 10; piece += 1) {
 +    const angle = (piece / 10) * Math.PI;
-+    disc.push([Math.cos(angle) * 0.6, floor + 0.46 + Math.sin(angle) * 0.15, front + 0.02]);
++    disc.push([Math.cos(angle) * 0.6, floor + 0.52 + Math.sin(angle) * 0.1, front + 0.02]);
 +  }
 +  builder.face(disc, [0, 0, 1], KINDS.gloss, 0.8);
 +  // Upright panels along the front of the table.
 +  for (let index = -4; index <= 4; index += 1) {
 +    if (index !== 0) {
-+      builder.box(index * 1.42 - 0.06, index * 1.42 + 0.06, floor + 0.46, height - 0.32, front - 0.05, front + 0.05, KINDS.altar, { bevel: 0.02 });
++      builder.box(index * 1.42 - 0.06, index * 1.42 + 0.06, floor + 0.52, height - 0.32, front - 0.05, front + 0.05, KINDS.altar, { bevel: 0.02 });
 +    }
 +  }
 +  // The wall behind the table. u and v reach over its picture.
@@ -2484,7 +2487,7 @@ index e757dae..83f20ad 100644
        if (bevel > 0) {
          const inside = [[inner[index][0], topAt(...inner[index]), inner[index][1], topShade, mark, 0], [inner[next][0], topAt(...inner[next]), inner[next][1], topShade, mark, 0]];
 diff --git a/main-site/js/explore/rooms/upended-solid.js b/main-site/js/explore/rooms/upended-solid.js
-index 19f94ab..8633ba9 100644
+index 19f94ab..dae742f 100644
 --- a/main-site/js/explore/rooms/upended-solid.js
 +++ b/main-site/js/explore/rooms/upended-solid.js
 @@ -6,7 +6,7 @@
@@ -2779,7 +2782,7 @@ index 19f94ab..8633ba9 100644
          own += vec3(0.75, 0.17, 0.032) * slit * (0.02 + 0.7 * inside * inside * inside) * (0.2 + 0.8 * layers * thin);
        }
      } else if (kind == 5) {
-@@ -239,12 +341,15 @@ export const SOLID_FRAGMENT = `
+@@ -239,23 +341,27 @@ export const SOLID_FRAGMENT = `
        vec2 slip = way.xz / max(-way.y, 0.15) * 0.35;
        vec2 at = vPlace.xz + slip;
        float coast = texture2D(uSkin, at * 0.026 + 0.12).r + (texture2D(uSkin, at * 0.21).r - 0.5) * 0.22;
@@ -2799,18 +2802,33 @@ index 19f94ab..8633ba9 100644
        shine = 0.14;
        glaze = 0.55;
      } else if (kind == 6) {
-@@ -254,8 +359,8 @@ export const SOLID_FRAGMENT = `
+       // Rust-red stone of the altar and of the slabs behind the light.
+       float bands = texture2D(uSkin, vec2(skin.x * 0.05, skin.y * 0.6)).r;
+-      colour = vec3(0.46, 0.165, 0.085) * (0.72 + 0.35 * skinWide.r + 0.2 * bands);
++      colour = vec3(0.235, 0.080, 0.058) * (0.55 + 0.55 * skinWide.r + 0.35 * bands + 0.25 * skinFine.r);
++      glint = 0.4;
        shine = 0.12;
        glaze = 0.25;
        if (vPlace.y > ${real(UPPER.height + 4.6)}) {
 -        own = vec3(0.62, 0.115, 0.040) * (0.35 + 0.65 * smoothstep(20.0, 75.0, vPlace.y)) * (0.8 + 0.4 * bands);
 -        own += vec3(0.75, 0.32, 0.19) * smoothstep(34.0, 88.0, vPlace.y);
-+        own = vec3(0.46, 0.105, 0.055) * (0.45 + 0.55 * smoothstep(12.0, 60.0, vPlace.y)) * (0.8 + 0.4 * bands);
++        own = vec3(0.235, 0.040, 0.028) * (0.45 + 0.55 * smoothstep(12.0, 60.0, vPlace.y)) * (0.8 + 0.4 * bands);
 +        own += vec3(0.42, 0.24, 0.15) * smoothstep(26.0, 80.0, vPlace.y);
        }
        if (vLook.z > 0.0 && vLook.w > 0.0 && vLook.z < 1.0 && vLook.w < 1.0 && facing.z > 0.9 && vPlace.y < ${real(UPPER.height + 4.6)}) {
          // The picture on the wall: old weapons, cut into the stone.
-@@ -289,42 +394,121 @@ export const SOLID_FRAGMENT = `
+@@ -268,8 +374,8 @@ export const SOLID_FRAGMENT = `
+         cut = max(cut, step(abs(at.y - 0.05), 0.07) * step(1.5, at.x) * step(at.x, 4.2));
+         cut = max(cut, step(length(at - vec2(2.1, 0.5)), 0.19));
+         cut = max(cut, step(abs(fract(at.x * 1.6) - 0.5), 0.06) * step(abs(at.y), 0.62) * step(1.6, at.x) * step(at.x, 4.1));
+-        colour *= 1.0 - 0.72 * cut * (0.7 + 0.3 * skinFine.b);
+-        own += vec3(0.22, 0.055, 0.018);
++        colour *= 1.0 - 0.60 * cut * (0.7 + 0.3 * skinFine.b);
++        own += vec3(0.034, 0.0085, 0.0050);
+       }
+     } else if (kind == 7 || kind == 12) {
+       // The dark plated walls of the pyramid.
+@@ -289,42 +395,121 @@ export const SOLID_FRAGMENT = `
        shine = 0.35;
        // Neighbouring plates lean a little, so that some catch the light.
        glint = 13.0 * smoothstep(0.45, 0.85, tiny) * smoothstep(0.3, 0.9, partTone) * smoothstep(0.34, 0.6, texture2D(uSkin, skin * 0.016 + 0.4).r);
@@ -2957,7 +2975,7 @@ index 19f94ab..8633ba9 100644
        }
      } else if (kind == 9) {
        // The worm: ridged hide with embers between the ridges.
-@@ -334,6 +518,10 @@ export const SOLID_FRAGMENT = `
+@@ -334,6 +519,10 @@ export const SOLID_FRAGMENT = `
        shine = 0.35;
        float ember = smoothstep(0.62, 0.86, texture2D(uSkin, vec2(vLook.w * 13.0, vLook.z * 2.6) + 0.3).r * (0.6 + 0.7 * skinWide.r));
        own = vec3(0.75, 0.10, 0.018) * ember * (0.2 + 0.8 * scales) * 0.42 * (1.0 - smoothstep(60.0, 170.0, length(vPlace.xz)));
@@ -2968,7 +2986,7 @@ index 19f94ab..8633ba9 100644
      } else if (kind == 10) {
        // The four signs of a pillar: raised plates with six sides.
        vec2 at = vec2(vLook.z, vLook.w * 4.0);
-@@ -354,17 +542,26 @@ export const SOLID_FRAGMENT = `
+@@ -354,17 +543,26 @@ export const SOLID_FRAGMENT = `
        } else {
          sign_ = max(sign_, 1.0 - smoothstep(0.05, 0.065, out_));
        }
@@ -2999,7 +3017,7 @@ index 19f94ab..8633ba9 100644
        if (vPlace.y > 60.0) {
          own = vec3(0.85, 0.34, 0.14) * (0.3 + 0.9 * step(0.45, skinFine.b));
        }
-@@ -383,6 +580,12 @@ export const SOLID_FRAGMENT = `
+@@ -383,6 +581,12 @@ export const SOLID_FRAGMENT = `
          key *= 0.12;
        }
      }
@@ -3012,7 +3030,7 @@ index 19f94ab..8633ba9 100644
      // The pale glow only reaches what stands free, not the way in or the depth.
      float free = (1.0 - smoothstep(60.0, 125.0, vPlace.z)) * smoothstep(-130.0, -40.0, vPlace.y);
      vec3 light = vec3(0.92, 1.02, 0.98) * key;
-@@ -394,13 +597,39 @@ export const SOLID_FRAGMENT = `
+@@ -394,13 +598,39 @@ export const SOLID_FRAGMENT = `
        around = vec3(0.340, 0.222, 0.206);
      }
      light += around * (0.35 + 0.65 * open);
@@ -3053,7 +3071,7 @@ index 19f94ab..8633ba9 100644
      // High up under the ceiling hardly any light is left.
      if (kind == 7 && vPlace.z < 120.0) {
        light *= 1.0 - 0.72 * smoothstep(45.0, 85.0, vPlace.y);
-@@ -432,7 +661,7 @@ export const SOLID_FRAGMENT = `
+@@ -432,7 +662,7 @@ export const SOLID_FRAGMENT = `
      sunSpot *= sunSpot;
      sunSpot *= sunSpot;
      seen += vec3(0.42, 0.56, 0.52) * sunSpot * shine * 0.9 * open * free;

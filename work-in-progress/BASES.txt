@@ -4,10 +4,9 @@ v-drowned a828487
 v-esila 587768b
 v-galaxy b50004d
 v-ishtar a828487
-v-lair a828487
 v-miasma a828487
 v-moth e5059b8
 v-nessus b50004d
 v-sanct 587768b
-v-tower aad61ee
+v-valley b50004d
 v-well a828487

@@ -968,7 +968,7 @@ index 0000000..9d007e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..031da0c
+index 0000000..253d270
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 @@ -0,0 +1,495 @@
@@ -1003,12 +1003,12 @@ index 0000000..031da0c
 +const PASSAGES = [
 +  // The recess before the door, wide open to the bay.
 +  { line: [[77, 1.4, -117.5, 10.4, 14.5], [82, 2.2, -117.5, 9, 13], [84.4, 3.7, -117.5, 7.4, 9.6], [86.6, 3.75, -117.5, 5, 6.8]], roof: "arch", rough: 0.5 },
-+  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.2, -114, 5.4, 9]], roof: "arch", rough: 1.6 },
++  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.1, -114, 5.6, 9], [116, 9.3, -110.6, 5.6, 8]], roof: "arch", rough: 1.6 },
 +  // Out behind the terrace, and all the way back through the cliff.
 +  {
 +    line: [
-+      [136.6, 9, -57, 2, 3.8], [138.4, 8.6, -51, 2.7, 5.4], [140.6, 8.1, -41, 3.5, 6.8], [140, 7.5, -30, 2.7, 6.2], [134, 7.2, -14, 2.5, 6], [128, 7, 0, 3, 6.6],
-+      [112, 5.6, 28, 2.6, 5.8], [84, 4.7, 46, 3, 6.4], [60, 4.4, 63, 2.7, 6], [51.5, 4.2, 77, 2.8, 5.6], [47.5, 3.6, 87, 3, 6],
++      [135.4, 9, -59, 2.3, 4.9], [136.8, 9, -56.6, 2.4, 5], [138.4, 8.6, -51, 2.8, 5.8], [140.6, 8.1, -41, 3.5, 6.8], [140, 7.5, -30, 2.7, 6.2], [134, 7.2, -14, 2.5, 6], [128, 7, 0, 3, 6.6],
++      [112, 5.6, 28, 2.6, 5.8], [84, 4.7, 46, 3, 6.4], [60, 4.4, 63, 2.7, 6], [51.5, 4.2, 77, 2.8, 5.6], [47.5, 3.6, 86, 3.1, 6.4], [45, 2.1, 92, 3.4, 7],
 +    ],
 +    roof: "tent", peak: 0.35, rough: 1.5,
 +  },
@@ -1468,10 +1468,10 @@ index 0000000..031da0c
 +  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
 +];
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-lair.js b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-index f8f4ed7..bc698ce 100644
+index f8f4ed7..111ce58 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-lair.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
-@@ -1,251 +1,557 @@
+@@ -1,251 +1,560 @@
 -// Explore: the caves of the Bay of Drowned Wishes (see drowned-wishes-around.js):
 -// the tunnel behind the door with the blue light, the round chamber it leads to,
 -// lit through a hole in its roof, and the cave one comes in by at the back.
@@ -2051,7 +2051,10 @@ index f8f4ed7..bc698ce 100644
 +    }
 +    mark[2] *= smoothStep(0.5, 0.9, normal[1]) * 0.6;
 +    corners.push(addCorner(piece.skin, place, normal, mark));
-+    piece.raise(place[0], place[2], place[1]);
++    // Only what lies flat can be stood on; a leaning slab lifts nobody.
++    if (normal[1] > 0.7) {
++      piece.raise(place[0], place[2], place[1]);
++    }
 +    if (corners.length === 3) {
 +      piece.skin.indices.push(corners[0], corners[1], corners[2]);
 +      corners = [];

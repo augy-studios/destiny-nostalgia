@@ -12,10 +12,10 @@ index b20c04e..fb93771 100644
      ],
 diff --git a/main-site/js/explore/ponds/nessus-around-harp.js b/main-site/js/explore/ponds/nessus-around-harp.js
 new file mode 100644
-index 0000000..885b313
+index 0000000..90eb987
 --- /dev/null
 +++ b/main-site/js/explore/ponds/nessus-around-harp.js
-@@ -0,0 +1,273 @@
+@@ -0,0 +1,290 @@
 +// Explore: the Tide Harp (see nessus-around.js), a place of this site's own in
 +// the open milk behind the raft: seven curved fins of plum-coloured stone round
 +// a copper bowl, strung with wires. A path of round stones with lamps leads to
@@ -64,7 +64,24 @@ index 0000000..885b313
 +// A shape turned round an upright axis. `profile` is a list of [radius, height]
 +// from the foot up; a point given twice makes a sharp edge there.
 +function turned(mason, columns, profile, look, lookAt) {
-+  const settings = { columns, rows: profile.length - 1, isClosed: true };
++  let widest = 0;
++  for (const [radius] of profile) {
++    widest = Math.max(widest, radius);
++  }
++  const settings = {
++    columns, rows: profile.length - 1, isClosed: true,
++    // The picture runs round the sides and lies flat on top, so that its grain
++    // is never drawn out into rays.
++    uvAt(along, up, point) {
++      const number = Math.round(up * (profile.length - 1));
++      const before = profile[Math.max(0, number - 1)];
++      const after = profile[Math.min(profile.length - 1, number + 1)];
++      if (Math.abs(after[0] - before[0]) > Math.abs(after[1] - before[1]) * 1.5) {
++        return [point[0], point[2]];
++      }
++      return [along * FULL_TURN * widest, point[1]];
++    },
++  };
 +  if (lookAt !== null) {
 +    settings.lookAt = lookAt;
 +  }
@@ -107,7 +124,7 @@ index 0000000..885b313
 +  let long = size.long / 2 + extra;
 +  if (extra === 0) {
 +    // Its edges are chipped here and there.
-+    long -= 0.34 * smoothStep(0.56, 0.74, fractalNoise(up * 13 + number * 9, Math.cos(angle) * 1.2 + 4, SEED + 3, 2));
++    long -= 0.13 * smoothStep(0.55, 0.62, fractalNoise(up * 24 + number * 9, Math.cos(angle) * 1.2 + 4, SEED + 3, 2));
 +  }
 +  return [finReach(number, up) + Math.cos(angle) * long, HARP.floor - 0.1 + up * finHeight(number), sideways * (size.thick / 2 * flute + extra)];
 +}

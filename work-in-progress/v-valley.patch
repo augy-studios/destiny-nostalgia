@@ -1,0 +1,1180 @@
+diff --git a/main-site/js/explore/ponds/valley-eternity-around-cliffs.js b/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
+index a315e9b..0e76b73 100644
+--- a/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
++++ b/main-site/js/explore/ponds/valley-eternity-around-cliffs.js
+@@ -1,7 +1,7 @@
+ // Explore: the white cliffs that close the Valley, in Eternity, all the way round,
+ // the bare plain on top of them, the land and the lake's bed between them, and the
+-// great loose rocks: the boulder across the water, the needle peak and the leaning
+-// wedges by the gap, the stones round the grey tower, ledges and rubble.
++// great loose rocks: the boulder across the water, the needle peak and the broken
++// blocks in the gap, the stones round the grey tower, ledges and rubble.
+ //
+ // The cliffs are one closed sheet. It climbs from the foot over the broken edge
+ // and out over the plain, and falls away far outside, so there is no gap to see
+@@ -11,10 +11,10 @@
+ import { countFor } from "../../fishing/scene-parts.js";
+ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+ import { KINDS, addBoulder, addRock, addShard, toLengthOne } from "./valley-eternity-around-shapes.js";
+-import { CLIFF_FOOT, DYE_HEIGHT, FLOOR, LAKE_LEVEL, MIDDLE, SLAB, insideOutline, landHeightAt } from "./valley-eternity-around-plan.js";
++import { BEAM, CLIFF_FOOT, DYE_HEIGHT, LAKE_LEVEL, LEDGES, MIDDLE, PLATFORM, SLAB, atWreck, insideOutline, landHeightAt, sheerAt } from "./valley-eternity-around-plan.js";
+ 
+ // How far out the plain ends, and how deep its outer side falls.
+-const PLAIN_END = 330;
++const PLAIN_END = 370;
+ const PLAIN_DEPTH = -78;
+ 
+ // The dyes, as they look on the rock.
+@@ -24,22 +24,27 @@ const TEAL = [0.33, 0.66, 0.70];
+ const MINT = [0.55, 0.88, 0.80];
+ const PINK = [0.78, 0.60, 0.86];
+ const YELLOW = [0.86, 0.88, 0.62];
++const DARK_GREEN = [0.20, 0.44, 0.45];
+ 
+ // Where they ran down: [x, z of the foot, half as wide, from this height, to that one,
+-// colour, strength]. The great wall on the right has most of them.
++// colour, strength]. They keep to the deep creases of the great wall on the right; most
++// of it is white.
+ const STAINS = [
+-  [34, -131, 1.6, 0, 30, VIOLET, 0.7], [38, -128, 1.9, 2, 42, PINK, 0.5], [42, -124, 1.4, 0, 20, TEAL, 0.5],
+-  [50, -114, 2.6, 4, 50, TEAL, 1.1], [53, -110, 2.3, 14, 62, VIOLET, 1.1], [54.5, -107, 1.5, 24, 66, PINK, 0.45], [56, -103, 1.7, 2, 36, YELLOW, 0.28],
+-  [59, -96, 5, 0, 26, TEAL, 0.62], [61, -91, 1.6, 6, 36, BLUE, 0.6], [65, -77, 2.8, 4, 48, TEAL, 0.95], [66.5, -72, 1.9, 0, 30, MINT, 0.9], [67.5, -67, 1.8, 30, 74, PINK, 0.75], [68, -62, 2.4, 0, 60, BLUE, 0.6],
+-  [69.5, -52, 3.4, 0, 34, PINK, 0.8], [70, -46, 2.1, 0, 40, VIOLET, 0.8], [69, -36, 3, 0, 26, MINT, 0.7], [68, -24, 2.4, 6, 44, TEAL, 0.6], [66, -13, 2, 0, 30, VIOLET, 0.5],
+-  [20, -138, 1.5, 0, 26, TEAL, 0.45], [12, -139, 1.2, 0, 20, VIOLET, 0.4], [-20, -133, 2.6, 0, 16, VIOLET, 0.8], [-25, -131, 2.4, 0, 14, TEAL, 0.7], [-58, -118, 2.6, 0, 22, VIOLET, 0.7], [-66, -113, 2, 0, 20, PINK, 0.4],
++  [40, -220, 2, 6, 60, TEAL, 0.45], [47, -213, 2.2, 4, 74, VIOLET, 0.75], [52, -209, 1.6, 8, 70, TEAL, 0.5], [10, -218, 3, 0, 44, TEAL, 0.3], [2, -212, 2, 0, 40, VIOLET, 0.35], [26, -225, 2.4, 0, 40, BLUE, 0.3],
++  [63, -188, 2.6, 6, 80, VIOLET, 0.55], [66, -181, 3.2, 0, 46, TEAL, 0.75], [68, -175, 2, 0, 60, PINK, 0.35], [71, -161, 2.6, 0, 40, BLUE, 0.7], [72, -156, 1.8, 6, 52, TEAL, 0.6],
++  [74.5, -140, 3.4, 24, 104, TEAL, 0.7], [75, -136, 2.2, 34, 88, BLUE, 1], [75.4, -132, 1.8, 40, 108, VIOLET, 0.75], [76, -126, 1.6, 44, 96, YELLOW, 0.4], [76.5, -121, 2, 60, 108, PINK, 0.4],
++  [77, -106, 4, 16, 34, TEAL, 0.8], [77, -100, 3, 14, 30, DARK_GREEN, 0.8], [77, -95, 1.8, 20, 60, BLUE, 0.4], [76.4, -88, 3.2, 40, 108, DARK_GREEN, 0.55], [76.2, -84, 2.4, 40, 92, VIOLET, 0.6], [76, -80, 2, 50, 108, PINK, 0.4],
++  [75, -66, 3.4, 16, 42, VIOLET, 0.55], [75, -60, 3, 18, 60, PINK, 0.5], [75, -52, 2.6, 18, 50, BLUE, 0.45], [74, -42, 3, 16, 50, TEAL, 0.4], [71, -22, 2.4, 14, 40, VIOLET, 0.3],
++  [-46, -152, 2.6, 0, 26, TEAL, 0.65], [-41, -154, 2.4, 0, 24, VIOLET, 0.75], [-36, -157, 2, 0, 20, PINK, 0.35], [-88, -138, 3, 0, 40, VIOLET, 0.6], [-94, -122, 3, 0, 36, BLUE, 0.4],
++  // A faint wash at the foot of the wall's end, by the water.
++  [-38, 98.5, 4, 6, 15, VIOLET, 0.28], [-44, 98, 3, 6, 13, MINT, 0.3],
+ ];
+ 
+-// Stains on the land: [x, z, reach, colour, strength]. The mint green pool of dye on
+-// the slope under the wall, and what spilled beside it.
++// Stains on the land: [x, z, reach, colour, strength]. Faint washes on the slope under
++// the wall, and one pool of mint green round the dark shelf of rock.
+ const SPILLS = [
+-  [55, -62, 11, MINT, 0.62], [50, -51, 8, MINT, 0.45], [58, -46, 8, PINK, 0.55], [48, -70, 7, TEAL, 0.4], [42, -58, 6, PINK, 0.3], [60, -30, 9, MINT, 0.4], [54, -24, 7, VIOLET, 0.32],
+-  [47, -88, 8, PINK, 0.42], [40, -98, 7, TEAL, 0.3], [32, -112, 8, VIOLET, 0.35], [44, -38, 7, PINK, 0.32], [36, -70, 6, MINT, 0.28], [-28, -112, 7, VIOLET, 0.36],
++  [66, -92, 12, MINT, 0.55], [60, -104, 10, MINT, 0.42], [70, -72, 9, PINK, 0.42], [66, -62, 9, VIOLET, 0.3], [58, -118, 9, PINK, 0.34], [52, -132, 10, TEAL, 0.3], [48, -96, 10, PINK, 0.22], [40, -110, 10, MINT, 0.24],
++  [44, -150, 10, VIOLET, 0.34], [30, -134, 9, MINT, 0.22], [52, -80, 10, MINT, 0.2], [64, -46, 9, MINT, 0.28], [8, -76, 8, MINT, 0.16], [-4, -56, 9, MINT, 0.18], [-9, -40, 8, MINT, 0.14], [-44, -138, 8, VIOLET, 0.32],
+ ];
+ 
+ /* ------------------------------------------------------------------ */
+@@ -203,7 +208,11 @@ export function drawDyes(THREE) {
+ // How high the plain is at a place, without its cracks.
+ function plainAt(pointX, pointZ, edgeHeight, share) {
+   const swell = 13 * (fractalNoise(pointX * 0.013, pointZ * 0.013, 311, 3) - 0.5);
+-  const goal = 37 + swell + 10 * smoothStep(-60, -190, pointZ);
++  // It climbs to a long white ridge behind the wreck, and lies highest on the right.
++  const right = smoothStep(20, 90, pointX);
++  const back = smoothStep(60, 110, pointZ) * smoothStep(-75, -45, pointX);
++  const ridge = smoothStep(-150, -232, pointZ) * (1 - right);
++  const goal = 42 + 0.6 * swell * (1 - ridge) + 24 * ridge + 52 * right * (1 - 0.4 * smoothStep(-60, 40, pointZ)) + 34 * back * (1 - right);
+   return edgeHeight + (goal - edgeHeight) * smoothStep(0, 0.9, share) + 1.6 * (fractalNoise(pointX * 0.07, pointZ * 0.07, 313, 3) - 0.5);
+ }
+ 
+@@ -215,8 +224,8 @@ export async function addCliffs(heap, plainHeap, quality, breathe) {
+   const faceRows = countFor(quality, 24, 10, 8);
+   const plainShares = countFor(quality, [0.03, 0.07, 0.12, 0.18, 0.25, 0.33, 0.42, 0.52, 0.64, 0.77, 0.9, 1], [0.04, 0.1, 0.18, 0.28, 0.4, 0.55, 0.74, 1], [0.06, 0.18, 0.4, 1]);
+   const columns = line.length;
+-  const bigAround = Math.round(whole / 12);
+-  const smallAround = Math.round(whole / 5.2);
++  const bigAround = Math.round(whole / 15);
++  const smallAround = Math.round(whole / 6.4);
+   // The sheet as a grid of places first: columns round, rows upward and outward.
+   const grid = [];
+   const cracks = [];
+@@ -232,9 +241,11 @@ export async function addCliffs(heap, plainHeap, quality, breathe) {
+     const knob = numberFor(stone.column, 7, 6) - 0.5;
+     findStone(share * smallAround, 90.5, smallAround);
+     const smallKnob = numberFor(stone.column, 8, 6) - 0.5;
+-    const tall = (spot.high - foot) * (1 + 0.2 * knob + 0.07 * smallKnob);
++    const sheer = sheerAt(spot.x, spot.z);
++    const tall = (spot.high - foot) * (1 + (0.2 * knob + 0.07 * smallKnob) * (1 - 0.6 * sheer));
+     // Low cliffs lie back like heaps of boulders, high ones stand sheer.
+-    const slack = 9 * smoothStep(40, 24, spot.high) + 3;
++    const slack = 9 * smoothStep(40, 24, spot.high) + 3 - 2 * sheer;
++    const lean = 0.13 - 0.1 * sheer;
+     for (let row = 0; row <= faceRows; row += 1) {
+       const up = row / faceRows;
+       const height = foot + tall * up;
+@@ -246,8 +257,9 @@ export async function addCliffs(heap, plainHeap, quality, breathe) {
+       out += 1.5 * standOut() - 1.1 * smoothStep(0.2, 0, stone.edge);
+       crack *= 0.5 + 0.5 * smoothStep(-0.02, 0.24, stone.edge);
+       out += 0.7 * (fractalNoise(spot.along * 0.3, height * 0.22, 217, 3) - 0.5);
++      out *= 1 - 0.68 * sheer;
+       // It leans back, most near the top, where the edge is worn round.
+-      const back = slack * up * up + 0.16 * tall * up + 5.5 * smoothStep(0.86, 1, up) * smoothStep(0.86, 1, up) - out * (1 - 0.5 * smoothStep(0.9, 1, up)) + 4.2;
++      const back = slack * up * up + lean * tall * up + (5.5 - 4 * sheer) * smoothStep(0.86, 1, up) * smoothStep(0.86, 1, up) - out * (1 - 0.5 * smoothStep(0.9, 1, up)) + 4.2;
+       rowPlaces.push([spot.x + spot.outX * back, height, spot.z + spot.outZ * back]);
+       rowCracks.push(crack);
+     }
+@@ -394,13 +406,14 @@ function layCliffs(heap, grid, cracks, { facings, turned, fromRow, toRow }) {
+ 
+ // Stands great boulders and splinters of rock against the cliffs, side by side and
+ // over each other, up to the edge and beyond it. They are what one sees of the
+-// cliffs; the sheet behind them closes the gaps. Round the wreck and on the great
+-// wall the rock is worn into round lumps, by the gap behind the slab it is broken
+-// flat and sharp. `line` is what addCliffs() gave.
++// cliffs; the sheet behind them closes the gaps. Round the wreck and on the stained
++// wall the rock is worn into tall round lumps, by the gap it is broken flat and
++// sharp, and the great flat wall behind you has its own (addWallPlates). `line` is what
++// addCliffs() gave.
+ export async function addSplinters(heap, random, quality, line, breathe) {
+   const parts = countFor(quality, 2, 2, 1);
+-  const wide = countFor(quality, 7.2, 9.2, 13.2);
+-  const net = countFor(quality, [10, 8], [6, 6], [5, 4]);
++  const wide = countFor(quality, 9, 11.5, 16);
++  const net = countFor(quality, [10, 9], [6, 6], [5, 4]);
+   const whole = line.length;
+   const step = line[1].along - line[0].along;
+   const columns = Math.round((whole * step) / wide);
+@@ -409,44 +422,48 @@ export async function addSplinters(heap, random, quality, line, breathe) {
+     let row = 0;
+     while (row < 12) {
+       const spot = line[Math.round(((column + 0.5 * (row % 2) + random() * 0.5) / columns) * whole) % whole];
++      if (sheerAt(spot.x, spot.z) > 0.4) {
++        break;
++      }
+       // In front of the planet the ridge is a smooth white slope.
+-      const isLow = spot.z < -112 && spot.x > -52 && spot.x < 12;
+-      if (up > spot.high - 3 || (isLow && up > spot.high * 0.2)) {
++      const isLow = spot.z < -160 && spot.x < 4;
++      const foot = landHeightAt(spot.x, spot.z);
++      const high = spot.high - foot;
++      if (up > high - 3 || (isLow && up > high * 0.62)) {
+         break;
+       }
+       // Tall ones low down, broken ones near the edge.
+-      let tall = Math.min(8 + random() * 11, 5 + (spot.high - up) * 0.55);
+-      if (isLow) {
+-        tall *= 0.62;
+-      }
+-      const share = Math.min(1, Math.max(0, (up + tall * 0.6) / spot.high));
++      const tall = Math.min(11 + random() * 15, 7 + (high - up) * 0.5);
++      const share = Math.min(1, Math.max(0, (up + tall * 0.6) / high));
+       const slack = 9 * smoothStep(40, 24, spot.high) + 3;
+-      const back = slack * share * share + 0.16 * spot.high * share + 1.4 + random() * 2.6;
+-      const broad = wide * (0.5 + random() * 0.62) * (1 + 0.4 * smoothStep(48, 72, spot.high));
++      const back = slack * share * share + 0.13 * spot.high * share + 1.4 + random() * 3;
++      const broad = wide * (0.46 + random() * 0.6) * (1 + 0.25 * smoothStep(60, 100, spot.high));
+       const slant = Math.sign(random() - 0.5) * (0.35 + random() * 1.1);
+       let pieces = parts;
+       if (row > 1) {
+         pieces = Math.max(1, parts - 1);
+       }
+-      if (random() < 0.94 - 0.68 * smoothStep(-6, 22, spot.z)) {
++      // By the gap and on the wall to the right of the corner it is broken sharp.
++      const sharp = 0.9 * smoothStep(-20, 20, spot.z);
++      if (random() < 0.95 - sharp) {
+         // It leans on the wall behind it.
+         const stand = tall * (0.86 + random() * 0.3);
+         addBoulder(heap, random, {
+-          at: [spot.x + spot.outX * (back + 1.2), landHeightAt(spot.x, spot.z) + up + tall * 0.55, spot.z + spot.outZ * (back + 1.2)],
+-          size: [broad * 1.08, stand * 1.02, 6.4 + random() * 3],
++          at: [spot.x + spot.outX * (back + 1.2), foot + up + tall * 0.55, spot.z + spot.outZ * (back + 1.2)],
++          size: [broad * 1.08, stand * 1.02, 7.4 + random() * 3.4],
+           turn: Math.atan2(-spot.outX, -spot.outZ) + random() * 0.5 - 0.25,
+-          lean: [random() * 0.34 - 0.17, -0.05 - random() * 0.2],
+-          across: net[0], upward: net[1], isClosed: up + stand * 1.6 > spot.high,
++          lean: [random() * 0.34 - 0.17, -0.05 - random() * 0.17],
++          across: net[0], upward: net[1], isClosed: up + stand * 1.6 > high,
+         });
+         up += tall * (1 + random() * 0.3);
+         row += 1;
+         continue;
+       }
+       addShard(heap, random, {
+-        at: [spot.x + spot.outX * back, landHeightAt(spot.x, spot.z) + up + tall * 0.55, spot.z + spot.outZ * back],
++        at: [spot.x + spot.outX * back, foot + up + tall * 0.55, spot.z + spot.outZ * back],
+         size: [broad, tall * 1.12, 5.5 + random() * 3],
+         turn: Math.atan2(-spot.outX, -spot.outZ) + random() * 0.56 - 0.28,
+-        lean: [random() * 0.56 - 0.28, -0.06 - random() * 0.24],
++        lean: [random() * 0.4 - 0.2, -0.04 - random() * 0.18],
+         cuts: [[slant, 1, 0.5, 0.62 + random() * 0.2], [0.8 + random() * 0.3, 0.1 + random() * 0.5, 0.62, 0.72 + random() * 0.24], [-0.8 - random() * 0.3, 0.1 + random() * 0.5, 0.62, 0.72 + random() * 0.24], [slant * 0.4, 0.3 + random() * 0.6, 1, 0.8 + random() * 0.16]],
+         chips: 5, crooked: 0.6, parts: pieces, backShade: 0.75,
+       });
+@@ -457,6 +474,58 @@ export async function addSplinters(heap, random, quality, line, breathe) {
+       await breathe();
+     }
+   }
++  addWallPlates(heap, random, quality);
++  await breathe();
++}
++
++// The great flat wall behind you: broad plates of rock that hardly stand out, one over
++// the other with stepped joints between them; toward its end thin upright fins with
++// deep clefts, and last of all one sharp upright edge.
++function addWallPlates(heap, random, quality) {
++  const parts = countFor(quality, 3, 2, 1);
++  for (let column = 0; column < 9; column += 1) {
++    let up = 14 - random() * 8;
++    const middle = 60 - column * 7.6;
++    while (up < 86) {
++      const tall = 14 + random() * 20;
++      const broad = 4.6 + random() * 3.4;
++      const x = middle + random() * 5 - 2.5;
++      const top = Math.min(up + tall, 86 + random() * 6);
++      if (top - up < 5) {
++        break;
++      }
++      addShard(heap, random, {
++        at: [x, (up + top) / 2, 99.4 + 0.035 * up + random() * 1.2 + 2 * smoothStep(40, 60, x)], size: [broad, (top - up) * 0.56, 3 + random() * 1.3], turn: Math.PI + random() * 0.24 - 0.12, lean: [random() * 0.12 - 0.06, -0.02 - random() * 0.05],
++        cuts: [[random() * 0.5 - 0.25, random() * 0.24 - 0.06, 1, 0.8], [1, random() * 0.7 - 0.2, 0.5, 0.84 + random() * 0.14], [-1, random() * 0.7 - 0.2, 0.5, 0.84 + random() * 0.14], [random() * 1.4 - 0.7, 1, 0.3, 0.84]],
++        chips: 3, crooked: 0.9, parts,
++      });
++      up = top - 1.5;
++    }
++  }
++  // The fins. Each stands a little before or behind the last.
++  let x = -8;
++  for (let fin = 0; x > -48; fin += 1) {
++    const broad = 1.7 + random() * 2.1;
++    let up = 9;
++    const forth = 1.7 * (fin % 2) + random() * 1.4;
++    while (up < 80) {
++      const tall = 26 + random() * 34;
++      const top = Math.min(up + tall, 80 + random() * 13);
++      if (top - up < 6) {
++        break;
++      }
++      addShard(heap, random, {
++        at: [x - broad, (up + top) / 2, 99.6 - forth + 0.03 * up], size: [broad * 1.12, (top - up) * 0.55, 4.6 + random() * 1.2], turn: Math.PI + random() * 0.5 - 0.25, lean: [random() * 0.08 - 0.04, -0.01 - random() * 0.04],
++        cuts: [[1, random() * 0.3, 0.7, 0.72 + random() * 0.1], [-1, random() * 0.3, 0.7, 0.74 + random() * 0.1], [random() * 1.6 - 0.8, 1, 0.5, 0.86]], chips: 4, crooked: 0.55, parts,
++      });
++      up = top - 2 - random() * 2;
++    }
++    x -= broad * 1.75;
++  }
++  // The edge at the gap, in three great pieces, one on the other.
++  for (const [pointX, height, half, turn] of [[-46.6, 26, 21, 0.1], [-47, 55, 17, -0.06], [-46.2, 79, 14, 0.16]]) {
++    addShard(heap, random, { at: [pointX, height, 100.4], size: [4.2, half, 6], turn: Math.PI + turn, lean: [random() * 0.06 - 0.03, -0.02], cuts: [[0.3, 0.1, 1, 0.8], [1, 0.12, 0.35, 0.86], [-1, 0.1, 0.9, 0.9], [0.8, 1, 0.3, 0.9]], chips: 3, crooked: 0.7, parts: parts + 1 });
++  }
+ }
+ 
+ /* ------------------------------------------------------------------ */
+@@ -468,7 +537,7 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
+   const lines = [from];
+   while (lines[lines.length - 1] < to) {
+     const last = lines[lines.length - 1];
+-    let wide = cell * 1.35;
++    let wide = cell * 1.9;
+     if (last > closeFrom && last < closeTo) {
+       wide = cell;
+     }
+@@ -480,9 +549,9 @@ function gridLines(from, to, cell, closeFrom, closeTo) {
+ // Makes the land and the lake's bed: a grid of heights as far as the cliffs' foot.
+ // Returns { heightAt(x, z) (just what is drawn), addTo(heap) }.
+ export async function makeLand(quality, breathe) {
+-  const cell = countFor(quality, 1.2, 2.3, 3.4);
+-  const columnPlaces = gridLines(-96, 84, cell, -48, 40);
+-  const rowPlaces = gridLines(-150, 116, cell, -112, 22);
++  const cell = countFor(quality, 1.25, 2.1, 3.4);
++  const columnPlaces = gridLines(-104, 86, cell, -42, 24);
++  const rowPlaces = gridLines(-232, 128, cell, -104, 34);
+   const heights = new Float32Array(columnPlaces.length * rowPlaces.length);
+   const inside = new Float32Array(columnPlaces.length * rowPlaces.length);
+   for (let row = 0; row < rowPlaces.length; row += 1) {
+@@ -592,57 +661,86 @@ function dyed(colour, strength, height) {
+   };
+ }
+ 
++// Slate blue rock that lies in its own shade: the great boulder.
++const SLATE = [0.36, 0.55, 0.76, 0.62];
++
+ // The great rocks that pictures show by name. The biggest are finest.
+ function addNamedRocks(heap, random, quality, land) {
+   const plain = countFor(quality, 3, 2, 2);
+-  // The cliff-sized boulder across the water: a broad flat face toward the slab, cut
+-  // by two leaning seams, with a thin fin on its right.
+-  const parts = countFor(quality, 4, 3, 2);
+-  addShard(heap, random, { at: [-47, 9, -5], size: [13, 18, 13], parts, crooked: 0.5, chips: 3, lean: [0.03, 0], cuts: [[1, 0.1, 0.12, 0.8], [0.9, 0.12, -0.7, 0.92], [0.94, 0.42, 0.3, 0.9], [0.3, 1, 0.12, 0.8], [0.8, 0.1, 1, 0.98]] });
+-  addShard(heap, random, { at: [-39.5, 7, 2.5], size: [6, 13, 5.5], parts, crooked: 0.45, chips: 5, lean: [0.12, -0.18], cuts: [[1, 0.34, -0.2, 0.78], [0.5, 1, 0.5, 0.86]] });
+-  addShard(heap, random, { at: [-39.6, 8, -13.5], size: [5, 15, 4.4], parts, crooked: 0.4, chips: 4, lean: [0.1, -0.24], cuts: [[1, 0.24, 0.25, 0.74], [0.5, 0.5, -1, 0.86]] });
+-  addShard(heap, random, { at: [-40.5, 6, -21], size: [3.2, 17, 7.4], parts, crooked: 0.35, chips: 3, lean: [0.12, 0.42], cuts: [[1, 0.2, 0.1, 0.6], [-1, 0.1, 0, 0.7], [0, 1, -0.8, 0.86]] });
+-  addShard(heap, random, { at: [-38, 3, 9.5], size: [5.4, 8, 6], parts, crooked: 0.4, chips: 7, lean: [0.1, 0.2], cuts: [[1, 0.5, 0.2, 0.8]] });
+-  addShard(heap, random, { at: [-60, 14, -20], size: [14, 24, 14], parts, crooked: 0.7, chips: 7, lean: [0.06, 0.05], cuts: [[0.6, 1, 0.3, 0.86], [1, 0.4, -0.6, 0.94]] });
+-  addShard(heap, random, { at: [-61, 11, 9], size: [12, 20, 13], parts, crooked: 0.7, chips: 7, lean: [-0.06, 0.08], cuts: [[0.7, 1, 0.5, 0.84], [1, 0.3, 0.7, 0.92]] });
+-  // The needle peak and what leans on it, where the slab looks back to the left.
+-  for (const [x, z, wide, tall, sideLean, frontLean] of [[-52, 32, 5.6, 40, 0.03, 0.02], [-49.5, 35.5, 4.2, 31, -0.08, 0.06], [-55.5, 30, 5.4, 32, 0.12, -0.05], [-57, 35, 7, 27, 0.05, 0.08], [-48, 30, 4.4, 20, -0.14, -0.1], [-52.5, 26, 6.5, 19, 0.02, -0.2], [-60, 27, 6.4, 24, 0.12, -0.06]]) {
+-    addShard(heap, random, { at: [x, tall * 0.36, z], size: [wide, tall * 0.66, wide * 1.05], turn: random() * 3, lean: [sideLean, frontLean], cuts: [[1, 0.52, 0.3, 0.72], [-1, 0.44, 0.4, 0.74], [0.2, 0.5, -1, 0.74], [-0.2, 0.42, 1, 0.8]], chips: 8, crooked: 0.45, parts: 3 });
+-  }
+-  // The fan of leaning wedges on the left of the gap, seen from the wreck and from
+-  // the water (pictures 07 and 08).
+-  for (const [x, z, wide, tall, deep, sideLean, frontLean] of [[-41.5, 53, 4.6, 24, 7.5, 0.34, 0.12], [-44.5, 46, 5, 27, 8, 0.36, 0.02], [-46, 39.5, 4.4, 21, 7, 0.42, -0.12], [-43, 60, 4.4, 26, 7, 0.24, 0.16], [-45, 68, 4.6, 30, 7, 0.16, 0.1], [-47, 77, 5, 30, 7, 0.1, 0]]) {
+-    addShard(heap, random, { at: [x - 5, tall * 0.3, z], size: [wide, tall * 0.76, deep], lean: [sideLean, frontLean], cuts: [[1, 0.3, 0.16, 0.7], [0.8, 0.2, -0.7, 0.86], [0.7, 0.2, 0.75, 0.88], [0.5, 1, random() - 0.5, 0.84]], chips: 6, crooked: 0.45, parts: 3 });
+-  }
+-  // Great broken stones at the foot of the sheer cliff behind the slab.
+-  for (const [x, z, wide, tall, sideLean] of [[13, 33, 6.4, 9, 0.1], [27, 31, 8, 13, -0.1], [40, 25, 7, 11, 0.12], [2, 36, 5, 7, 0.2], [-7, 38, 4.6, 9, -0.1], [50, 14, 7.5, 12, 0.1], [57, -2, 6, 11, -0.08], [33, 24, 4, 5, 0.2], [20, 28, 3.6, 4.2, 0.1], [45, 5, 3.6, 4.6, 0]]) {
+-    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.2, z], size: [wide, tall, wide * 0.85], turn: random() * 3, chips: 9, parts: 3, lean: [sideLean, random() * 0.2 - 0.1] });
+-  }
+-  // Tall leaning stones against the foot of the stained wall.
+-  for (const [x, z, wide, tall, colour, strength] of [[58, -84, 4, 17, TEAL, 0.9], [56.5, -89, 3, 11, TEAL, 0.95], [63, -66, 4.6, 19, BLUE, 0.5], [61, -72, 3.2, 12, MINT, 0.9], [65, -55, 5, 21, PINK, 0.4], [64.5, -40, 5, 17, MINT, 0.5], [63, -24, 5, 16, VIOLET, 0.4], [50, -103, 4.5, 15, TEAL, 0.6], [43, -114, 4.5, 14, PINK, 0.6], [34, -122, 5, 13, VIOLET, 0.6], [24, -130, 5, 11, TEAL, 0.4], [62, -10, 5, 14, TEAL, 0.3]]) {
+-    // The flat front looks at the lake; the back is lost in the wall.
++  addGreatBoulder(heap, random, quality);
++  addGapRocks(heap, random);
++  // Tall leaning slabs and rounded stones against the foot of the stained wall:
++  // [x, z, half as wide, how tall, colour of its dye, how much].
++  for (const [x, z, wide, tall, colour, strength] of [[70, -139, 7.5, 25, MINT, 0.62], [68, -152, 6, 20, VIOLET, 0.4], [73, -117, 7, 26, null, 0], [72, -104, 3.4, 11, TEAL, 1], [71.4, -97, 4.6, 16, DARK_GREEN, 1.25], [70, -92, 2.8, 8, DARK_GREEN, 1.2], [73, -88, 3.4, 10, TEAL, 0.9], [66, -166, 6, 22, TEAL, 0.5], [73, -46, 6, 20, PINK, 0.25], [71, -28, 6, 18, null, 0], [59, -190, 6, 24, PINK, 0.3], [44, -209, 5, 24, TEAL, 0.4], [14, -211, 7, 20, null, 0], [30, -214, 8, 30, null, 0]]) {
+     const toLake = Math.atan2(MIDDLE[0] - x, MIDDLE[1] - z);
+-    const outX = Math.sin(toLake) * 3.2;
+-    const outZ = Math.cos(toLake) * 3.2;
+-    if (random() < 0.62) {
+-      addBoulder(heap, random, { at: [x - outX, land.heightAt(x, z) + tall * 0.14, z - outZ], size: [wide * 1.5, tall * 0.66, wide * 1.3], turn: toLake + random() * 0.5 - 0.25, lean: [random() * 0.36 - 0.18, -0.1 - random() * 0.12], across: 3 + plain * 3, upward: 4 + plain * 2, isClosed: true, paintAt: dyed(colour, strength, tall) });
+-      continue;
++    let paintAt = null;
++    if (colour !== null) {
++      paintAt = dyed(colour, strength, tall + land.heightAt(x, z));
+     }
+-    addShard(heap, random, { at: [x - outX, land.heightAt(x, z) + tall * 0.1, z - outZ], size: [wide * 1.5, tall * 0.6, wide * 1.2], turn: toLake + random() * 0.5 - 0.25, parts: 2, lean: [random() * 0.36 - 0.18, -0.16 - random() * 0.12], cuts: [[random() * 0.4 - 0.2, 0.18, 1, 0.72], [1, 0.1, 0.5, 0.82], [-1, 0.2, 0.4, 0.86], [random() * 0.8 - 0.4, 1, 0.3, 0.86]], paintAt: dyed(colour, strength, tall) });
++    addBoulder(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.3, z], size: [wide * 1.2, tall * 0.78, wide], turn: toLake + random() * 0.4 - 0.2, lean: [random() * 0.24 - 0.12, -0.06 - random() * 0.1], across: 3 + plain * 3, upward: 4 + plain * 2, isClosed: true, paintAt });
++  }
++  for (const [x, z, wide, tall, deep, sideLean] of [[79, -77, 5.4, 40, 6, -0.2], [77, -66, 5, 27, 5, -0.12], [74.6, -59.6, 3, 11, 3, 0.1], [79.6, -90, 4, 34, 5, -0.14]]) {
++    const toLake = Math.atan2(MIDDLE[0] - x, MIDDLE[1] - z);
++    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.4, z], size: [wide, tall * 0.6, deep], turn: toLake + random() * 0.3 - 0.15, parts: plain + 1, crooked: 0.5, chips: 5, lean: [sideLean, -0.1], cuts: [[0.2, 0.1, 1, 0.82], [1, 0.2, 0.4, 0.84], [-1, 0.24, 0.5, 0.86], [0.7, 1, 0.2, 0.78]] });
++  }
++  // The flat shelf of dark green rock over the slope, and the broken rocks round it.
++  for (const [x, z, long, tall, deep, turn] of [[67, -80, 6.4, 1.7, 3.4, 1.2], [63, -88, 4.6, 1.3, 2.8, 1.35], [70, -73, 4, 2.2, 3, 1.1]]) {
++    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.5, z], size: [long, tall, deep], turn, parts: plain, crooked: 0.4, chips: 6, lean: [0.05, 0.04], cuts: [[0.1, 1, 0.1, 0.7]], paint: [DARK_GREEN[0], DARK_GREEN[1], DARK_GREEN[2], 0.7] });
+   }
+-  // Rounded stones under the tower, the tilted block and the ridge behind them.
+-  for (const [x, z, wide, tall, colour, strength] of [[-38.5, -106, 3.4, 8.5, null, 0], [-34, -104, 3.4, 9.5, null, 0], [-29.5, -104, 3.6, 8.5, VIOLET, 0.6], [-25.5, -108, 4, 8, TEAL, 0.6], [-31, -111, 6, 11, null, 0], [-22, -116, 6, 10, VIOLET, 0.4], [-39, -114, 6, 13, null, 0], [-55, -108, 6, 13, VIOLET, 0.5], [-63, -101, 7, 12, null, 0], [-70, -92, 7, 14, null, 0], [-73, -78, 7, 14, null, 0], [-75, -62, 7, 13, null, 0], [-20, -129, 6, 9, null, 0], [-4, -136, 6, 10, null, 0], [8, -135, 6, 12, TEAL, 0.3], [-51, -101, 3, 4.5, null, 0], [-41, -101.5, 2.4, 4, null, 0], [-57, -97, 4, 5, null, 0]]) {
++  // The large grey slab like a pyramid on the slope left of the tower.
++  addShard(heap, random, { at: [-96, 19, -72], size: [13, 14, 13], turn: 0.86, parts: 2, crooked: 0.2, chips: 0, lean: [0.04, -0.1], cuts: [[1, 0.86, 0.1, 0.56], [-1, 1.1, 0.1, 0.52], [0, 0.2, 1, 0.86]], paint: [0.42, 0.57, 0.74, 0.6] });
++  // Tall rounded stones that carry the grey lid, and more to both sides of it and of
++  // the tower.
++  for (const [x, z, wide, tall, colour, strength] of [[-61.5, -127.5, 3.6, 17, null, 0], [-55.5, -127, 3.7, 18.5, null, 0], [-50, -132.5, 3.7, 20, null, 0], [-44.6, -139, 4.2, 19, TEAL, 0.9], [-39.6, -145, 4.2, 17, VIOLET, 0.9], [-33.4, -149, 4.6, 14, null, 0], [-66, -135, 5, 23, null, 0], [-56, -141, 6, 27, null, 0], [-68.4, -121.6, 2.6, 7, null, 0], [-73.6, -112, 2.6, 6, null, 0], [-84, -122, 7, 24, VIOLET, 0.4], [-26, -153, 6, 13, null, 0], [-15, -160, 7, 13, null, 0], [-2, -188, 7, 14, null, 0], [-92, -106, 7, 25, null, 0], [-90, -100, 5, 16, null, 0]]) {
+     let paintAt = null;
+     if (colour !== null) {
+       paintAt = dyed(colour, strength, tall);
+     }
+-    addBoulder(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.2, z], size: [wide * 1.1, tall * 0.88, wide * 1.05], turn: Math.atan2(MIDDLE[0] - x, MIDDLE[1] - z) + random() * 0.8 - 0.4, lean: [random() * 0.3 - 0.15, -random() * 0.16], across: 4 + plain * 2, upward: 3 + plain * 2, isClosed: true, paintAt });
++    addBoulder(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.24, z], size: [wide * 1.1, tall * 0.86, wide * 1.05], turn: Math.atan2(MIDDLE[0] - x, MIDDLE[1] - z) + random() * 0.8 - 0.4, lean: [random() * 0.16 - 0.08, -random() * 0.08], across: 4 + plain * 2, upward: 3 + plain * 2, isClosed: true, paintAt });
++  }
++  // Worn boulders on the beach before the tower.
++  for (const [x, z, wide, tall] of [[-74, -92, 4.4, 2.6], [-70.5, -98, 2.4, 1.5], [-77, -84, 3, 1.8], [-66.6, -112, 2.6, 1.8], [-57, -122, 3.6, 1.6]]) {
++    addBoulder(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.3, z], size: [wide, tall, wide * 0.8], turn: random() * 6, lean: [0.1, -0.1], across: 4 + plain * 2, upward: 3 + plain, isClosed: true });
++  }
++}
++
++// The cliff-sized boulder across the water: slate blue, with a broad flat face toward
++// the corner of the bank, leaning ribs and seams toward its right end, where one pale
++// thin slab leans against it. A far higher round cliff stands behind it.
++function addGreatBoulder(heap, random, quality) {
++  const parts = countFor(quality, 6, 4, 2);
++  addShard(heap, random, { at: [-77, 12, 27], size: [14, 19, 21], parts, crooked: 0.5, chips: 2, lean: [0.03, 0], paint: SLATE, cuts: [[1, 0.1, 0.04, 0.9], [0.9, 0.1, 0.8, 0.98], [0.5, 1, 0.3, 0.9], [0.7, 1, -0.1, 1.06], [0, 0.4, 1, 0.86]] });
++  addShard(heap, random, { at: [-77, 16, 2], size: [13.6, 24, 15], parts, crooked: 0.5, chips: 2, lean: [0.05, 0.05], paint: SLATE, cuts: [[1, 0.14, -0.08, 0.88], [0.9, 0.1, -0.7, 0.96], [0.8, 1, 0.2, 0.96], [0.1, 1, 0.5, 0.88]] });
++  // The ribs: each a leaning plate that stands out a little.
++  for (const [z, half, wide, out, lean] of [[14, 17, 5, 0, 0.3], [7.6, 19, 3.2, 0.9, 0.34], [2.4, 20, 2.9, 0.4, 0.4], [-2.4, 19, 2.4, 1.1, 0.42], [27, 13, 5.4, -0.2, 0.16]]) {
++    addShard(heap, random, { at: [-66.6 + out, half * 0.62, z], size: [3.4, half, wide], parts: Math.max(1, parts - 2), crooked: 0.4, chips: 3, lean: [0.1, lean], paint: SLATE, cuts: [[1, 0.1, 0.24, 0.8], [1, 0.1, -0.5, 0.92], [0.4, 1, 0.2, 0.84]] });
++  }
++  // The pale slab at its right end.
++  addShard(heap, random, { at: [-64.6, 14, -6.4], size: [2.1, 24, 7.6], parts: Math.max(1, parts - 2), crooked: 0.35, chips: 2, lean: [0.14, 0.44], cuts: [[1, 0.1, 0.1, 0.72], [-1, 0.1, 0, 0.7], [0, 1, -0.9, 0.98]] });
++  // The high round cliff behind, falling steeply to the right.
++  for (const [x, z, wide, tall, deep] of [[-93, -13, 15, 66, 13], [-92, -29, 11, 45, 10], [-89, -38, 8, 30, 8], [-94, 12, 15, 62, 14], [-93, 38, 14, 52, 14]]) {
++    addBoulder(heap, random, { at: [x, tall * 0.42, z], size: [wide, tall * 0.62, deep], turn: Math.PI / 2 + random() * 0.4 - 0.2, lean: [random() * 0.1 - 0.05, -0.06], across: 6 + parts * 2, upward: 6 + parts * 2, isClosed: true });
++  }
++  for (const [x, z, wide, tall] of [[-79, -23, 6.5, 13], [-84, -30, 7, 19], [-74, -15, 3.4, 6]]) {
++    addBoulder(heap, random, { at: [x, tall * 0.42, z], size: [wide, tall * 0.62, wide], turn: 1.2 + random() * 0.6, lean: [random() * 0.2 - 0.1, -0.1], across: 6 + parts, upward: 5 + parts, isClosed: true });
++  }
++}
++
++// The needle peak left of the boulder, and the cliff of broken white blocks that
++// stands out of the mist in the gap.
++function addGapRocks(heap, random) {
++  for (const [x, z, wide, tall, sideLean, frontLean] of [[-79, 70, 7, 60, 0.03, 0.02], [-75.4, 74.6, 5.4, 46, -0.08, 0.06], [-83.6, 67, 7, 48, 0.12, -0.05], [-85.6, 73.6, 9, 41, 0.05, 0.08], [-73.4, 67, 5, 27, -0.14, -0.1], [-79.4, 61.6, 8, 27, 0.02, -0.2], [-88, 60, 8, 36, 0.12, -0.06]]) {
++    addShard(heap, random, { at: [x, tall * 0.36, z], size: [wide, tall * 0.66, wide * 1.05], turn: random() * 3, lean: [sideLean, frontLean], cuts: [[1, 0.52, 0.3, 0.72], [-1, 0.44, 0.4, 0.74], [0.2, 0.5, -1, 0.74], [-0.2, 0.42, 1, 0.8]], chips: 8, crooked: 0.45, parts: 3 });
++  }
++  // [x, y of its middle, z, half as wide, half as high, half as deep, turn]
++  for (const [x, middle, z, wide, half, deep, turn] of [[-58, 11, 113, 4.4, 14, 5, 0.3], [-60.4, 26, 116, 4.6, 14, 5, -0.2], [-66, 14, 108, 4.6, 15, 5, 0.1], [-66.6, 33, 112, 5.4, 12, 6, 0.24], [-73, 12, 106, 5, 16, 5, -0.24], [-73.4, 32, 110, 5, 9, 6, 0.1], [-80, 15, 105, 5.4, 19, 6, 0.3], [-80.4, 38, 109, 6, 10, 6, -0.1], [-88, 20, 101, 6, 26, 6, 0.5], [-63.6, 7, 104, 3.4, 7, 3.4, 0.6], [-76.6, 6, 101, 4, 7, 4, -0.4]]) {
++    addShard(heap, random, { at: [x, middle, z], size: [wide, half, deep], turn: Math.PI - 0.3 + turn, lean: [random() * 0.12 - 0.06, -0.03], cuts: [[random() * 0.6 - 0.3, 0.1, 1, 0.8], [1, 0.2, 0.6, 0.86], [-1, 0.1, 0.5, 0.88], [random() * 0.5 - 0.25, 1, 0.24, 0.84]], chips: 5, crooked: 0.5, parts: 2 });
+   }
+ }
+ 
+ // Stones that stand up out of the edge of the cliffs, singly and in rows.
+ function addTeeth(heap, random, quality, line, tops) {
+-  const count = countFor(quality, 56, 34, 20);
++  const count = countFor(quality, 64, 40, 24);
+   const parts = countFor(quality, 2, 1, 1);
+   for (let index = 0; index < count; index += 1) {
+     const spot = line[Math.floor(((index + random() * 0.8) / count) * line.length) % line.length];
+@@ -650,7 +748,8 @@ function addTeeth(heap, random, quality, line, tops) {
+     const x = spot.x + spot.outX * back;
+     const z = spot.z + spot.outZ * back;
+     const base = tops.heightAt(x, z);
+-    if (!Number.isFinite(base)) {
++    // None on the flat wall behind you, nor on the low slope left of the tower.
++    if (!Number.isFinite(base) || sheerAt(spot.x, spot.z) > 0 || (x < -55 && z > -110 && z < -40)) {
+       continue;
+     }
+     // Not on the very point of another stone, where it would sit like a ball.
+@@ -659,7 +758,7 @@ function addTeeth(heap, random, quality, line, tops) {
+       continue;
+     }
+     // Not in front of the planet, where the ridge is a bare white slope.
+-    const isLow = z < -110 && x > -40 && x < 16;
++    const isLow = z < -150 && x > -50 && x < 34;
+     let tall = 3 + random() * 6;
+     if (isLow) {
+       tall = 1.2 + random() * 1.4;
+@@ -674,19 +773,35 @@ function addTeeth(heap, random, quality, line, tops) {
+   }
+ }
+ 
++// Thin stones that stand upright on the rocks round the tower.
++function addStandingStones(heap, random, tops) {
++  for (const [x, z, wide, tall] of [[-99, -116, 1.6, 6.4], [-96, -121, 1.3, 5], [-103, -108, 1.8, 4.6], [-84, -146, 1.5, 6], [-81, -149, 1.2, 4], [-101, -99, 1.5, 3.6]]) {
++    const base = tops.heightAt(x, z);
++    addShard(heap, random, { at: [x, base + tall * 0.6, z], size: [wide, tall, wide * 0.8], turn: random() * 3, chips: 5, crooked: 0.3, parts: 1, lean: [random() * 0.2 - 0.1, random() * 0.2 - 0.1], cuts: [[1, 0.5, 0.2, 0.7], [-1, 0.6, -0.2, 0.72]] });
++  }
++}
++
+ // Where small rubble gathers: [x, z, reach, how many (at high), largest, on the lake].
+ const RUBBLE = [
+-  [-32, -14, 7, 46, 1.1], [-31, 4, 6, 26, 0.9], [-33, -24, 6, 30, 1.0], [-36, 16, 7, 24, 1.2], [-28, -4, 4, 14, 0.5],
+-  [6, 27, 13, 46, 1.5], [26, 23, 13, 50, 1.7], [44, 10, 12, 42, 1.6], [55, -10, 10, 34, 1.6], [-10, 32, 9, 34, 1.4], [-16, 44, 7, 24, 1.3],
+-  [57, -34, 10, 40, 1.7], [58, -58, 10, 42, 1.7], [54, -78, 9, 40, 1.8], [46, -98, 9, 36, 1.7], [32, -112, 10, 34, 1.5], [14, -122, 10, 26, 1.4], [-6, -120, 9, 24, 1.3],
+-  [26, -44, 9, 34, 1.0], [15, -58, 8, 34, 0.9], [36, -30, 8, 26, 1.0], [5, -73, 7, 24, 0.8], [30, -68, 9, 24, 1.1],
+-  [-46, -98, 8, 40, 1.3], [-56, -92, 7, 28, 1.1], [-31, -98, 7, 30, 1.1], [-62, -76, 9, 26, 1.2], [-62, -56, 9, 22, 1.1], [-27, -80, 6, 18, 0.8], [-22, -88, 6, 16, 0.9],
+-  [-44, -78, 9, 20, 0.7], [-38, -88, 8, 18, 0.7], [-41, 40, 7, 22, 1.2], [-42, 60, 6, 18, 1.1], [-28, 66, 6, 16, 1.1], [-22, 40, 6, 20, 1.1], [30, 8, 6, 16, 0.8], [23, -14, 6, 16, 0.6],
++  // On the beaches across the water.
++  [-61, 20, 7, 40, 0.8], [-61, 2, 6, 40, 1.0], [-61, 38, 7, 30, 0.8], [-65, -14, 6, 30, 1.0], [-72, -36, 8, 26, 1.1], [-76, -58, 8, 24, 1.2], [-78, -80, 8, 30, 1.2], [-70, -104, 8, 40, 1.3], [-60, -120, 7, 34, 1.2], [-48, -132, 8, 28, 1.2],
++  // On the shoals and round the disc.
++  [-51, -84, 8, 22, 0.7], [-58, -94, 7, 22, 0.8], [-32, -60, 5, 30, 1.2], [-36, -70, 5, 24, 0.9], [-40, -92, 6, 20, 0.8],
++  // Along the way by the shore.
++  [-18, -39, 6, 26, 0.7], [-9, -26, 7, 34, 0.7], [1, -16, 7, 26, 0.6], [-12, -48, 8, 20, 0.5], [2, -36, 9, 34, 0.9], [14, -26, 9, 34, 1.0], [12, -54, 9, 36, 1.0], [23, -38, 9, 40, 1.2], [34, -26, 9, 34, 1.2], [24, 5, 8, 34, 0.9],
++  // Round the wreck.
++  [4, -72, 8, 26, 0.8], [16, -82, 9, 30, 1.0], [30, -96, 11, 34, 1.3], [24, -116, 11, 30, 1.4], [6, -134, 12, 30, 1.4], [-20, -134, 10, 26, 1.2], [36, -140, 13, 34, 1.7], [22, -168, 15, 30, 1.8], [48, -184, 13, 34, 2],
++  // Under the stained wall.
++  [66, -82, 9, 46, 1.8], [68, -62, 9, 40, 1.8], [66, -44, 10, 36, 1.7], [64, -20, 11, 34, 1.7], [62, -108, 10, 40, 1.9], [62, -130, 10, 40, 2], [56, -156, 11, 34, 2],
++  // The ramp of rubble along the great wall, and its tongue down to the lake.
++  [52, 84, 11, 40, 2], [36, 87, 11, 50, 2.1], [20, 88, 11, 50, 2], [4, 88, 11, 56, 2], [-12, 88, 11, 60, 2.1], [-28, 88, 10, 60, 2], [-42, 88, 9, 60, 1.9], [-53, 90, 7, 40, 1.4], [-34, 78, 8, 26, 1.2], [6, 76, 12, 26, 1.4], [-64, 98, 8, 30, 1.6],
+ ];
+ 
+-// Whether a place is kept clear: the slab, the wreck's floor and the beam's way in.
++// Whether a place is kept clear: the corner of the bank, the wreck's floor and the way
++// in along the beam.
+ function isKeptClear(pointX, pointZ) {
+-  return insideOutline(SLAB, pointX, pointZ) > -0.6 || Math.hypot(pointX - FLOOR.x, pointZ - FLOOR.z) < FLOOR.radius + 1.5;
++  const [right, ahead] = atWreck(pointX, pointZ);
++  return insideOutline(SLAB, pointX, pointZ) > -0.6 || insideOutline(PLATFORM, right, ahead) > -1 || (Math.abs(right) < 5.5 && ahead > -46 && ahead < -18) || (Math.abs(right) < BEAM.halfWide + 1 && ahead > BEAM.from - 2 && ahead < 0);
+ }
+ 
+ // Scatters the rubble. Most of it is small, sunk in the dust, no two alike.
+@@ -724,16 +839,46 @@ async function addRubble(heap, random, quality, land, breathe) {
+   }
+ }
+ 
+-// Broken slabs of rock along the ledges of the right bank, flat on top, dark in front.
++// Broken slabs of rock along the steps of the right bank, flat on top and dark in
++// front; the long shelf with the dark gap under it; and single stones by the way.
+ function addLedgeStones(heap, random, quality, land) {
+-  const parts = countFor(quality, 4, 3, 2);
+-  for (const [x, z, long, tall, deep, turn] of [[5, -66.5, 4.4, 1.5, 2.6, 0.9], [9, -58.5, 5, 1.8, 2.8, 0.95], [13, -48.5, 5.4, 2, 3, 0.95], [19.5, -39, 5, 1.8, 3, 1.0], [27, -28, 4.6, 1.7, 3, 0.9], [9.5, -70, 5, 1.7, 3, 0.8], [15, -60.5, 5.4, 2.1, 3.2, 0.8], [25, -48, 5.6, 2.2, 3.4, 1.0], [34, -34, 5.4, 2.1, 3.2, 0.95], [41, -20, 5, 1.9, 3.2, 1.1], [29, -58, 5, 1.8, 3, 0.9], [38, -44, 5, 1.9, 3, 1.0], [23, -22, 3, 1.2, 2.2, 1.1]]) {
+-    const height = land.heightAt(x, z);
+-    for (const [shift, share] of [[-0.55, 0.8], [0.5, 1]]) {
+-      const along = shift * long;
+-      addShard(heap, random, { at: [x + Math.cos(turn) * along, height - tall * 0.1 - share * 0.2 + 0.2, z - Math.sin(turn) * along], size: [long * 0.72, tall * share, deep], parts, crooked: 0.4, chips: 6, turn: turn + random() * 0.4 - 0.2, lean: [random() * 0.14 - 0.07, random() * 0.2 - 0.02], cuts: [[random() * 0.3 - 0.15, 1, 0.08, 0.62]] });
++  const parts = countFor(quality, 4, 3, 1);
++  for (const { rise, line } of LEDGES) {
++    if (rise < 0.8) {
++      continue;
++    }
++    for (let index = 0; index + 1 < line.length; index += 1) {
++      const [from, to] = [line[index], line[index + 1]];
++      const wayX = to[0] - from[0];
++      const wayZ = to[1] - from[1];
++      const long = Math.hypot(wayX, wayZ);
++      const count = Math.max(1, Math.round(long / 4.4));
++      for (let slab = 0; slab < count; slab += 1) {
++        const share = (slab + 0.3 + random() * 0.4) / count;
++        // A little behind the line, on the upper side.
++        const back = 1.5 + random() * 1.6;
++        const x = from[0] + wayX * share + (wayZ / long) * back;
++        const z = from[1] + wayZ * share - (wayX / long) * back;
++        const deep = 1.6 + random() * 1.3;
++        const tall = rise * (0.5 + random() * 0.22);
++        addShard(heap, random, { at: [x, land.heightAt(x, z) - tall * 0.62 + 0.12 + random() * 0.16, z], size: [2.3 + random() * 1.5, tall, deep], parts, crooked: 0.32, chips: 6, turn: Math.atan2(-wayZ, wayX) + random() * 0.4 - 0.2, lean: [random() * 0.12 - 0.06, random() * 0.12 - 0.04], cuts: [[random() * 0.3 - 0.15, 1, 0.08, 0.72], [0.2, 0.3, 1, 0.86]] });
++      }
+     }
+   }
++  // The shelf: three long plates end to end, held up behind, open in front.
++  for (const [x, z, half, tall, deep, top] of [[26, 3.6, 6.4, 0.9, 2.8, 12.1], [18, 7.4, 5.8, 0.8, 2.6, 10.7], [11.4, 10.8, 4, 0.6, 2, 9.1]]) {
++    addShard(heap, random, { at: [x, top - tall, z], size: [half, tall, deep], parts, crooked: 0.3, chips: 5, turn: 0.46, lean: [0.18, 0.05], cuts: [[0.1, 1, -0.1, 0.8]] });
++    addShard(heap, random, { at: [x + 0.9, top - tall * 2 - 1.2, z + 1.8], size: [half * 0.9, 1.5, deep * 0.7], parts, crooked: 0.4, chips: 6, turn: 0.46, lean: [0.18, 0], backShade: 0.4 });
++  }
++  // A knee-high cluster of upright plates by the way.
++  for (const [x, z, wide, tall, turn, lean] of [[-8, -25.4, 0.9, 1.1, 0.5, 0.2], [-7.2, -24.4, 0.7, 0.8, 0.9, -0.3], [-9.2, -26, 1.1, 0.7, 0.3, 0.34], [-8.6, -23.8, 0.8, 0.9, 1.4, 0.1], [-6.4, -25.6, 0.6, 0.6, 0.1, -0.36], [-10, -24.6, 0.7, 0.5, 2, 0.24]]) {
++    addShard(heap, random, { at: [x, land.heightAt(x, z) + tall * 0.4, z], size: [wide, tall, 0.2], parts: 1, crooked: 0.06, chips: 4, turn, lean: [lean, lean * 0.6] });
++  }
++  // The thin blue blade and the small cairn beyond the rose block.
++  addShard(heap, random, { at: [12.2, land.heightAt(12.2, -70) + 0.8, -70], size: [0.5, 1.4, 0.22], parts: 1, crooked: 0.05, chips: 3, turn: 0.9, lean: [-0.34, 0.1], paint: [0.36, 0.52, 0.74, 0.8] });
++  for (const [lift, wide, tall] of [[0.6, 1.9, 1.2], [2.3, 1.3, 1], [3.5, 0.8, 0.8]]) {
++    addShard(heap, random, { at: [20, land.heightAt(20, -83) + lift, -83], size: [wide, tall, wide * 0.8], parts: 2, crooked: 0.2, chips: 7, turn: random() * 3, lean: [random() * 0.3 - 0.15, random() * 0.2 - 0.1] });
++  }
+ }
+ 
+ // Adds every rock that isn't part of the cliffs: large ones to the heap `solid`, small
+@@ -743,6 +888,7 @@ export async function addRocks({ solid, loose }, random, quality, { land, line,
+   addNamedRocks(solid, random, quality, land);
+   await breathe();
+   addTeeth(solid, random, quality, line, tops);
++  addStandingStones(solid, random, tops);
+   await breathe();
+   addLedgeStones(loose, random, quality, land);
+   await addRubble(loose, random, quality, land, breathe);
+diff --git a/main-site/js/explore/ponds/valley-eternity-around-plan.js b/main-site/js/explore/ponds/valley-eternity-around-plan.js
+index 15e04ad..f7e88c0 100644
+--- a/main-site/js/explore/ponds/valley-eternity-around-plan.js
++++ b/main-site/js/explore/ponds/valley-eternity-around-plan.js
+@@ -1,22 +1,23 @@
+ // Explore: where everything stands in the Valley, in Eternity. Only numbers and
+ // sums, so that the lake, the land, the cliffs and the wreck all agree.
+ //
+-// x grows to the right and z towards you. You start on the white slab and look
+-// along -z, over the lake, at the wreck, the planet and the star. The numbers
+-// were worked out from pictures of the real place taken from the slab and from
+-// the beam: the ways to the same things from both give how far off they are.
++// x grows to the right and z towards you. You start on the corner of the white
++// bank, four metres over the water, and look along -z and a little to the left, over
++// the lake, at the wreck, the planet and the star. The numbers were worked out from
++// pictures of the real place: from the same corners seen from four or five sides one
++// can tell how far off each of them is.
+ // Colours are written as they look on the screen, [red, green, blue] to 255.
+ 
+ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+ 
+ export const LAKE_LEVEL = -0.2;
+-// The slab's top, which orbs start over.
+-export const SLAB_TOP = 0.7;
++// The top of the bank's corner, which orbs start over.
++export const SLAB_TOP = 3.8;
+ // The middle the cliffs are measured round: every line out from it crosses
+ // them once.
+ export const MIDDLE = [-5, -35];
+ // The picture of the dyes on the walls reaches up to here.
+-export const DYE_HEIGHT = 84;
++export const DYE_HEIGHT = 110;
+ // The way to the light, high over the star.
+ export const LIGHT_WAY = [-0.36, 0.62, -0.7];
+ 
+@@ -24,25 +25,33 @@ export const LIGHT_WAY = [-0.36, 0.62, -0.7];
+ /* Outlines                                                             */
+ /* ------------------------------------------------------------------ */
+ 
+-// The white slab, straight-edged, with the corner that stands out into the water.
+-export const SLAB = [[-14, 3], [-11.5, -8.6], [-1.6, -10.8], [0.8, -6.6], [16, -9.2], [27, -6], [31, 7], [19, 17], [2, 19], [-12, 13]];
++// The corner of the bank, cut straight toward the water, with a notch in it. Behind
++// it the bank runs on as bare ground.
++export const SLAB = [[-10, 3.2], [-5.6, 5.4], [-4.2, 2.2], [-5.6, -3.4], [-1, -6.4], [6, -3.4], [9, 5], [5, 15], [-3, 18.4], [-9, 15], [-11, 9]];
+ 
+-// The water's edge.
++// The water's edge: from behind the wreck along the right bank to the corner and on to
++// the gap, then back along the left side.
+ const LAKE = [
+-  [17, -10], [23, -16], [19, -25], [13, -36], [8, -47], [4, -56], [0, -64], [-1, -67], [-5, -69], [-13, -70.5], [-21, -73.5], [-26, -79], [-28, -87], [-30, -93], [-35, -101],
+-  [-42, -102], [-50, -98], [-56, -89], [-58, -77], [-57, -64], [-53, -52], [-48, -40], [-43, -30], [-33, -21], [-28.5, -11], [-28, -2], [-31, 8],
+-  [-34, 19], [-35, 31], [-36, 44], [-40, 58], [-43, 72], [-44, 88], [-38, 92], [-33, 74], [-28, 58], [-23, 42], [-19, 28], [-15, 15], [-13, 4], [-10, -8], [-2, -10.4], [1, -6.2],
++  [-38, -133], [-40, -107], [-40, -86], [-34, -66], [-30, -58], [-31, -47], [-21, -44], [-19, -32], [-13, -27], [-7, -20], [-8.4, -11], [-7.4, -5], [-6.6, 0], [-7, 3], [-10.6, 2.4], [-12, 5], [-11, 14], [-16, 28],
++  [-25, 50], [-40, 75], [-54, 90], [-66, 93], [-63, 76], [-60, 60], [-62, 45], [-62, 20], [-60, -8], [-66, -18], [-72, -30], [-74, -40], [-73, -53], [-77, -84], [-72, -112], [-60, -122], [-50, -130],
+ ];
+ 
+ // The foot of the cliffs, all the way round, clockwise from the front left:
+-// [x, z, how high the cliff stands there].
++// [x, z, how high the cliff stands there]. The great flat wall behind you ends at the
++// gap in one upright edge.
+ export const CLIFF_FOOT = [
+-  [-76, -104, 27], [-62, -116, 25], [-46, -124, 23], [-28, -129, 23], [-10, -137, 25], [6, -140, 29], [22, -138, 36], [36, -131, 46], [48, -119, 57],
+-  [56, -104, 68], [62, -88, 80], [67, -70, 88], [70, -50, 84], [69, -30, 78], [65, -10, 72], [60, 8, 66], [52, 24, 60], [38, 35, 56], [20, 41, 52],
+-  [4, 43, 54], [-8, 46, 52], [-17, 53, 50], [-22, 65, 46], [-26, 80, 44], [-32, 96, 38], [-50, 104, 34], [-54, 91, 38], [-49, 77, 44], [-48, 65, 46],
+-  [-52, 53, 42], [-66, 40, 44], [-76, 22, 48], [-81, 0, 50], [-83, -24, 46], [-84, -48, 38], [-84, -74, 31], [-82, -92, 28],
++  [-94, -118, 38], [-88, -138, 40], [-70, -148, 41], [-52, -152, 42], [-35, -158, 44], [-20, -178, 47], [-6, -204, 52], [8, -219, 58], [25, -226, 66], [42, -221, 78], [56, -205, 92],
++  [66, -181, 104], [72, -157, 114], [76, -133, 119], [77, -108, 118], [76, -83, 114], [75, -60, 108], [74, -40, 98], [71, -18, 88], [68, 2, 80], [66, 26, 78], [67, 50, 80], [66, 75, 80],
++  [60, 93, 80], [46, 98, 84], [30, 99, 85], [12, 98, 89], [-6, 97, 90], [-24, 98, 87], [-40, 98.5, 84], [-49, 97, 82], [-53, 102, 72], [-56, 111, 50], [-61, 118, 43], [-72, 115, 44], [-85, 110, 42],
++  [-93, 96, 44], [-95, 78, 48], [-93, 58, 52], [-96, 36, 58], [-98, 10, 64], [-97, -12, 62], [-96, -30, 48], [-98, -48, 40], [-99, -70, 36], [-98, -95, 36],
+ ];
+ 
++// How much of the great flat wall behind you is in a place at the cliffs' foot, 0 to 1:
++// it stands upright, with hardly anything that sticks out.
++export function sheerAt(pointX, pointZ) {
++  return smoothStep(78, 92, pointZ) * smoothStep(-55, -50, pointX);
++}
++
+ // How far (metres) a place is inside an outline; below 0 outside it.
+ export function insideOutline(outline, pointX, pointZ) {
+   let isInside = false;
+@@ -70,10 +79,10 @@ export function insideOutline(outline, pointX, pointZ) {
+ /* The wreck's own places                                               */
+ /* ------------------------------------------------------------------ */
+ 
+-// The middle of its round floor, and the way the beam points: from the lake
+-// straight in over the floor.
+-export const FLOOR = { x: -10.9, z: -89.2, top: 2.5, radius: 14 };
+-const AHEAD = [0.358, -0.934];
++// The spot everything at the wreck is measured from, near the middle of its floor, and
++// the way the beam points: from the lake straight in over the floor.
++export const FLOOR = { x: -10.9, z: -89.2, top: 1.8 };
++export const AHEAD = [0.358, -0.934];
+ 
+ // A place at the wreck in the world: `right` and `ahead` in metres from the
+ // middle of the floor, for somebody who comes along the beam.
+@@ -82,18 +91,26 @@ export function wreckPlace(right, height, ahead) {
+ }
+ 
+ // The same the other way round: [right, ahead] of a place in the world.
+-function atWreck(pointX, pointZ) {
++export function atWreck(pointX, pointZ) {
+   const offX = pointX - FLOOR.x;
+   const offZ = pointZ - FLOOR.z;
+   return [-offX * AHEAD[1] + offZ * AHEAD[0], offX * AHEAD[0] + offZ * AHEAD[1]];
+ }
+ 
+-// The beam: how wide and deep it is, and from where to where it runs.
+-// Its end lies on the round floor: a hand higher, or the two would flicker through
+-// each other.
+-export const BEAM = { halfWide: 1.8, bottom: 0.2, top: 2.6, from: -57, to: -9 };
++// The round white disc in the floor: how far before that spot its middle lies.
++export const WHITE_DISC = { ahead: -6, radius: 10 };
++// The beam: how wide and thick it is, from where to where it runs, and how high its
++// top lies at both ends. It hangs free over the water and leans down to the floor.
++export const BEAM = { halfWide: 1.1, thick: 1.3, from: -71, to: -28, topFrom: 3.9, topTo: 2.02 };
+ // The low round disc in the water with the gold ball over it.
+-export const DISC = { x: -24, z: -71, radius: 1.9, top: 0.12 };
++export const DISC = { x: -34.8, z: -55.3, radius: 2.9, top: 0.14, ballRadius: 1, ballHeight: 2.7 };
++
++// The outline of the wreck's floor, [right, ahead]: a low platform, worn ochre and
++// white, which the snow has half covered.
++export const PLATFORM = [
++  [-4.6, -21.6], [-0.5, -20.6], [2.8, -24.2], [7.4, -20.6], [12.4, -14.4], [17, -8], [22.6, -2.4], [25.6, 6], [26.6, 13.6], [22.4, 20.6], [14, 25], [4, 26], [-6, 25.4], [-14.8, 23], [-23.6, 17],
++  [-30, 11], [-30.6, 5.4], [-25, 2], [-18.4, -0.6], [-14, -8], [-10.6, -15.6],
++];
+ 
+ /* ------------------------------------------------------------------ */
+ /* The land                                                             */
+@@ -102,17 +119,39 @@ export const DISC = { x: -24, z: -71, radius: 1.9, top: 0.12 };
+ // White shoals that nearly reach the surface, and a few that break it:
+ // [x, z, half its length, half its width, turn, height of its top].
+ const SHOALS = [
+-  [-33, -76, 6.5, 2.2, 0.5, -0.05], [-40, -84, 5, 1.6, 0.9, -0.12], [-45, -74, 7, 1.7, 0.2, -0.02], [-38, -66, 5.5, 2.4, 0.3, -0.42], [-47, -90, 5, 2, 1.1, -0.04], [-36, -93, 4, 1.4, 0.7, -0.08],
+-  [-24, -71, 4.5, 3, 0.2, -0.36], [-44, -58, 6, 2.6, 1.2, -0.5], [-30, -57, 8, 3, 0.8, -0.7], [-37, -46, 5, 2, 1.4, -0.65], [-8, -52, 7, 2.6, 0.7, -0.35], [5, -40, 6, 2.6, 1.1, -0.4], [-49, -81, 3.4, 1.3, 0.1, 0],
+-  [14, -19, 5, 2.4, 1.2, -0.5], [-31, 40, 4, 2, 1.4, -0.5],
++  [-34.8, -55.3, 5.4, 4, 0.2, -0.42], [-44, -61, 6.5, 2.4, 0.3, -0.1], [-49, -72, 6, 2, 0.6, -0.08], [-56, -80, 6, 1.9, 0.2, -0.04], [-50, -86, 5, 1.7, 0.9, -0.1], [-58, -92, 6, 2, 0.4, -0.02], [-47, -98, 5, 2, 1.1, -0.06],
++  [-54, -104, 5, 1.6, 0.7, -0.04], [-63, -86, 5, 1.8, 0.1, -0.05], [-46, -114, 4.6, 2, 0.8, -0.12], [-64, -101, 4.4, 1.6, 0.5, -0.06], [-46, -46, 8, 3, 1.2, -0.5], [-54, -56, 8, 2.6, 1.3, -0.45], [-41, -77, 5, 2.4, 0.4, -0.1],
++  [-20, -30, 8, 3, 0.8, -0.5], [-13, -16, 8, 2.6, 1.2, -0.6], [-26, -6, 9, 2.6, 0.5, -1.1], [-55, 14, 9, 3, 1.4, -0.6], [-20, 34, 7, 3, 1.1, -0.5], [-50, 78, 9, 4, 0.8, -0.3],
+ ];
+ 
+-// The low ledges of cracked rock on the right bank: lines [x, z] that a step of
++// The broken steps of cracked rock on the right bank: lines [x, z] that a step of
+ // `rise` metres runs along, on the side away from the water.
+-const LEDGES = [
+-  { rise: 1.7, line: [[4, -70], [8, -62], [13, -53], [16, -44], [24, -32], [31, -22]] },
+-  { rise: 2.1, line: [[7, -76], [13, -66], [20, -55], [29, -42], [38, -28], [44, -14]] },
+-  { rise: 1.4, line: [[22, -66], [33, -52], [42, -38], [49, -22]] },
++export const LEDGES = [
++  { rise: 0.9, line: [[-26, -56], [-21, -47], [-17.5, -40]] },
++  { rise: 2, line: [[-17.5, -40], [-15, -31], [-6, -22.4], [1.4, -15], [8, -10]] },
++  { rise: 1.5, line: [[-15, -53], [-7, -43], [3, -34], [13, -25], [22, -17]] },
++  { rise: 2.6, line: [[9, -62], [15, -49], [23, -36], [33, -24], [42, -12]] },
++  { rise: 0.45, line: [[3, -7], [9, -1], [14, 7]] },
++  { rise: 0.4, line: [[13, 19], [6, 18], [-1, 21]] },
++];
++
++// How high the ground lies here and there, [x, z, height]; between them it runs softly
++// from one to the other (groundBetween).
++const HEIGHTS = [
++  // The wreck and what is round it.
++  [-30, -60, 0.8], [-24, -61, 1.5], [-17, -72, 1.55], [-11, -89, 1.5], [-24, -84, 1.4], [-34, -92, 0.8], [-37, -112, 0.7], [-26, -118, 1.7], [-8, -116, 1.7], [4, -104, 1.7], [2, -80, 1.6], [-3, -66, 1.6], [12, -92, 1.8], [20, -110, 2],
++  [14, -127, 2.6], [0, -150, 4], [20, -160, 4.5], [46, -178, 6.5], [8, -196, 5], [38, -206, 6.5], [-14, -165, 8], [-30, -148, 4],
++  // The way along the shore, and the corner.
++  [-16, -54, 1.9], [-9, -44, 2.4], [-10, -30, 1.9], [-2, -20, 2.6], [1, -9, 3.6], [2, 6, 3.74], [-6, 12, 3.76], [6, 14, 3.9],
++  // The long white slope up to the stained wall.
++  [4, -30, 3.6], [8, -52, 4], [20, -47, 6.6], [14, -70, 3.8], [22, -88, 3.8], [30, -128, 4.6], [40, -92, 6.4], [50, -75, 11], [40, -55, 11.4], [62, -72, 17], [71, -61, 21], [70, -83, 20], [66, -106, 17], [66, -134, 18], [58, -154, 12],
++  [25, -22, 6.4], [44, -32, 11.4], [62, -36, 19], [64, -10, 17], [42, -5, 12.4], [24, 7, 8.4], [12, 11, 6], [32, 0, 11], [56, 20, 16],
++  // Behind the corner, back to the great wall and its rubble.
++  [-8, 21, 5], [-4, 28, 5.5], [-13, 32, 3.6], [8, 27, 6], [24, 26, 9], [42, 42, 13], [58, 62, 16], [28, 60, 9.5], [4, 56, 6.4], [-16, 52, 4], [-26, 64, 2.8], [-36, 84, 3.4], [-12, 74, 6.6], [16, 76, 9.6], [44, 84, 15], [-6, 90, 14.6],
++  [-44, 92, 8.4], [-28, 92, 11], [20, 93, 15],
++  // The gap, and the left side with its slope up to the tower.
++  [-62, 99, 1.6], [-76, 102, 3], [-74, 84, 1.4], [-68, 58, 0.9], [-76, 36, 1.6], [-76, 0, 1.6], [-70, -16, 1], [-78, -30, 7], [-88, -36, 17], [-79, -56, 5.6], [-90, -60, 17], [-83, -84, 6], [-94, -88, 16], [-79, -106, 3],
++  [-90, -118, 9], [-66, -132, 3], [-50, -142, 3],
+ ];
+ 
+ // What beyondLine() found last: how far beyond, and how much it counts.
+@@ -152,17 +191,30 @@ function beyondLine(line, pointX, pointZ) {
+   }
+ }
+ 
+-// How high the land lies `away` metres from the water, by which side it is on.
++// The height of the ground out of the heights round about: the nearer one is, the more
++// it counts.
++function groundBetween(pointX, pointZ) {
++  let total = 0;
++  let height = 0;
++  for (const spot of HEIGHTS) {
++    const offX = pointX - spot[0];
++    const offZ = pointZ - spot[1];
++    const near = offX * offX + offZ * offZ + 16;
++    const share = 1 / (near * near);
++    total += share;
++    height += share * spot[2];
++  }
++  return height / total;
++}
++
++// How high the land lies `away` metres from the water. At the corner the bank breaks
++// off, elsewhere a white beach comes first.
+ function bankHeight(pointX, pointZ, away, toCliff) {
+-  // A soft white beach first.
+-  let height = 0.1 + 0.85 * smoothStep(0, 7, away) + 0.035 * Math.max(0, away - 4);
+-  // The right bank climbs in a long slope to the foot of the stained wall.
+-  const right = smoothStep(4, 40, pointX) * smoothStep(-118, -84, pointZ) * smoothStep(12, -14, pointZ);
+-  height += right * 9.5 * smoothStep(36, 3, toCliff);
+-  // Rubble has gathered against every cliff.
+-  height += (2.2 + 3 * smoothStep(20, 40, pointZ) * smoothStep(-15, 0, pointX)) * smoothStep(15, 0, toCliff);
+-  // The dune beside the great boulder on the left.
+-  height += 3.6 * Math.exp(-((pointX + 62) * (pointX + 62)) / 190 - ((pointZ + 44) * (pointZ + 44)) / 480);
++  const atCorner = smoothStep(-15, -5, insideOutline(SLAB, pointX, pointZ)) * smoothStep(-9, -3, pointZ);
++  const beach = smoothStep(0, 9 - 7.6 * atCorner, away);
++  let height = 0.1 + (groundBetween(pointX, pointZ) - LAKE_LEVEL - 0.1) * beach + 0.02 * Math.min(away, 5);
++  // Rubble has gathered against the cliffs.
++  height += 2.2 * smoothStep(12, 0, toCliff);
+   return height;
+ }
+ 
+@@ -189,10 +241,10 @@ function plainHeight(pointX, pointZ, toLake, toCliff) {
+   height = LAKE_LEVEL + bankHeight(pointX, pointZ, -toLake, toCliff);
+   for (const ledge of LEDGES) {
+     beyondLine(ledge.line, pointX, pointZ);
+-    const broken = 3.4 * (fractalNoise(pointX * 0.16 + 9, pointZ * 0.16, 41, 3) - 0.5);
++    const broken = 3 * (fractalNoise(pointX * 0.16 + 9, pointZ * 0.16, 41, 3) - 0.5);
+     const away = beyond.away + broken;
+     // A steep face, then a top that falls back to the slope.
+-    height += ledge.rise * beyond.share * smoothStep(-0.5, 0.7, away) * (1 - 0.55 * smoothStep(3, 13, away));
++    height += ledge.rise * beyond.share * smoothStep(-0.5, 0.7, away) * (1 - 0.8 * smoothStep(2.5, 11, away));
+   }
+   return height;
+ }
+@@ -209,23 +261,23 @@ export function landHeightAt(pointX, pointZ) {
+     const fine = fractalNoise(pointX * 0.7 + 4, pointZ * 0.7, 19, 2) - 0.5;
+     height += (1.3 * grain + 0.34 * fine) * smoothStep(1, 9, -toLake);
+   }
+-  // Level under the wreck's floor and under the slab.
++  // Level under the wreck's floor and at the corner of the bank.
+   const [right, ahead] = atWreck(pointX, pointZ);
+-  const underWreck = smoothStep(1.35, 0.85, Math.hypot(right / 20, (ahead - 6) / 21));
+-  if (underWreck > 0 && toLake < 0) {
+-    height += (2.3 + 0.4 * (fractalNoise(pointX * 0.3, pointZ * 0.3, 8, 2) - 0.5) - height) * underWreck * smoothStep(0, 3.5, -toLake);
++  const onFloor = insideOutline(PLATFORM, right, ahead);
++  if (onFloor > -8 && toLake < 0) {
++    let level = FLOOR.top - 0.42 + 0.7 * (fractalNoise(pointX * 0.3, pointZ * 0.3, 8, 2) - 0.5);
++    if (onFloor > 1.5) {
++      level = FLOOR.top - 0.8;
++    }
++    height += (level - height) * smoothStep(-8, -0.5, onFloor) * smoothStep(0, 2.5, -toLake);
+   }
+   const onSlab = insideOutline(SLAB, pointX, pointZ);
+-  if (onSlab > -9) {
+-    // White sand and dust lies up to the slab's edge behind.
+-    const sand = SLAB_TOP - 0.16 + 0.12 * (fractalNoise(pointX * 0.4, pointZ * 0.4, 23, 2) - 0.5);
+-    let level = sand;
+-    if (onSlab > 0) {
+-      level = SLAB_TOP - 0.16 - 0.5 * smoothStep(0, 1, onSlab);
+-      height = Math.min(height, level);
+-    } else if (toLake < 0) {
+-      height += (level - height) * smoothStep(-9, -0.4, onSlab) * smoothStep(0, 3, -toLake);
+-    }
++  if (onSlab > 0) {
++    height = Math.min(height, SLAB_TOP - 0.1 - 0.5 * smoothStep(0, 1.4, onSlab));
++  } else if (onSlab > -6 && toLake < 0) {
++    // Snow lies up to the edge of the stone, here a little lower, there level with it.
++    const level = SLAB_TOP - 0.2 + 0.3 * (fractalNoise(pointX * 0.3, pointZ * 0.3, 23, 2) - 0.5);
++    height += (level - height) * smoothStep(-6, -0.4, onSlab) * smoothStep(0.6, 2, -toLake);
+   }
+   return height;
+ }
+diff --git a/main-site/js/explore/ponds/valley-eternity-around-shapes.js b/main-site/js/explore/ponds/valley-eternity-around-shapes.js
+index 26c6e80..82646a0 100644
+--- a/main-site/js/explore/ponds/valley-eternity-around-shapes.js
++++ b/main-site/js/explore/ponds/valley-eternity-around-shapes.js
+@@ -520,9 +520,10 @@ function cutsAlong(long, cell, bevel) {
+ // Adds a block of cut stone from its eight corners (see SIDES), which need not be
+ // square. Its edges are worn round and here and there broken. `look`: { kind, paint,
+ // cell (metres between corners), wear (how far edges are worn, metres), chips (how
+-// deep breaks go), paints (one paint for each of the six sides, or null) }.
++// deep breaks go), paints (one paint for each of the six sides, or null), paintAt
++// (gives the paint for a place and a side's number, or null to keep the side's) }.
+ export function addBlock(heap, corners, look = {}) {
+-  const { kind = KINDS.marble, paint = null, wear = 0.09, chips = 0.35, paints = null } = look;
++  const { kind = KINDS.marble, paint = null, wear = 0.09, chips = 0.35, paints = null, paintAt = null } = look;
+   let { cell = 2.2 } = look;
+   cell *= heap.coarseness;
+   let bevel = 0.32;
+@@ -579,7 +580,14 @@ export function addBlock(heap, corners, look = {}) {
+             worn = 1;
+           }
+         }
+-        numbers.push(heap.add(spot, out, colour, 1, kind, worn));
++        let shown = colour;
++        if (paintAt !== null) {
++          const own = paintAt(spot, number);
++          if (own !== null) {
++            shown = own;
++          }
++        }
++        numbers.push(heap.add(spot, out, shown, 1, kind, worn));
+       }
+     }
+     for (let row = 0; row < upward.length - 1; row += 1) {
+diff --git a/main-site/js/explore/ponds/valley-eternity-around-wreck.js b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
+index b6f7759..daa6239 100644
+--- a/main-site/js/explore/ponds/valley-eternity-around-wreck.js
++++ b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
+@@ -29,27 +29,23 @@ const CABLE_BRIGHT = [0.93, 0.68, 0.40, 0.9];
+ /* Helpers                                                              */
+ /* ------------------------------------------------------------------ */
+ 
+-// How much larger what stands up at the wreck is than it was first measured, sideways
+-// and in height: from the slab it would look too small.
+-const SPREAD = 1.2;
+-// How far behind the middle of the floor the four posts stand.
+-const POSTS_AHEAD = 35.5;
+-
+-// A place of the prows, posts, balls and what belongs to them.
+-function highPlace(right, height, ahead) {
+-  return wreckPlace(right * SPREAD, 1 + (height - 1) * SPREAD, ahead);
+-}
+-
+-// Eight such corners, ready for addBlock().
+-function highPlacesOf(corners) {
+-  return corners.map((corner) => { return highPlace(corner[0], corner[1], corner[2]); });
+-}
+-
+ // Eight corners at the wreck from [right, height, ahead], ready for addBlock().
+ function placesOf(corners) {
+   return corners.map((corner) => { return wreckPlace(corner[0], corner[1], corner[2]); });
+ }
+ 
++// The rose light on some faces of the wreck: deep and strong at `low` metres, pale at
++// `high`, on the sides whose numbers (SIDES in -shapes) are in `sides`.
++function roseBetween(low, high, sides) {
++  return function paintAt(spot, side) {
++    if (!sides.includes(side)) {
++      return null;
++    }
++    const share = smoothStep(low, high, spot[1]);
++    return [1, 0.5 + 0.36 * share, 0.74 + 0.26 * share, 0.9 - 0.42 * share];
++  };
++}
++
+ // A block between two rights, two heights and two aheads, with its corners pushed a
+ // little out of true by `skew`, so that no two edges run alike.
+ function blockOf(random, fromRight, toRight, bottom, top, fromAhead, toAhead, skew) {
+@@ -146,11 +142,13 @@ function circle(middleX, middleZ, radius, corners) {
+ /* The slab and the floor                                               */
+ /* ------------------------------------------------------------------ */
+ 
+-// The white slab: one long plate, with a few thinner ones broken off behind.
+-function addSlab(heap, random) {
+-  addPlate(heap, SLAB, -2.2, SLAB_TOP, { wear: 0.12 });
+-  for (const [x, z, long, deep, turn, lift, lean] of [[-6, 21.5, 5, 2.6, 0.2, 0.55, 0.12], [8, 23, 6, 3, -0.15, 0.7, -0.1], [24, 17, 4.6, 2.8, 0.5, 0.75, 0.16], [33, 11, 4, 2.6, 1.1, 0.8, -0.14], [-15.5, 9, 2.6, 2, 1.3, 0.3, 0.2], [35, 0, 3.4, 2.2, 1.5, 0.9, 0.1]]) {
+-    addTurnedBlock(heap, { at: [x, lift, z], half: [long, 0.42 + random() * 0.2, deep], turn, lean: [lean, lean * 0.6 - 0.05] }, { cell: 1.8, wear: 0.09, chips: 0.5 });
++// The corner of the bank: one great plate of white stone, cut straight toward the water,
++// with cracked rock under it down to the lake.
++function addSlab(heap, random, quality) {
++  addPlate(heap, SLAB, 0.4, SLAB_TOP, { wear: 0.12 });
++  const parts = countFor(quality, 3, 2, 1);
++  for (const [x, z, wide, tall, deep, turn] of [[-9.6, 5.4, 1.6, 2.3, 2.6, 0.3], [-8, 4.7, 2.6, 2, 1.5, -0.5], [-5.3, 3.4, 1.2, 2.2, 2.2, 0.2], [-5.4, -1.8, 1.4, 1.8, 2.6, -0.2], [-3.6, -5, 2.4, 1.7, 1.6, 0.6], [-10.6, 9.4, 1.5, 2, 3, -0.1], [-10.4, 13.6, 1.8, 1.6, 2.6, -0.4]]) {
++    addShard(heap, random, { at: [x, SLAB_TOP - 0.5 - tall, z], size: [wide, tall, deep], turn, parts, chips: 4, crooked: 0.34, lean: [random() * 0.16 - 0.08, random() * 0.16 - 0.08] });
+   }
+ }
+ 
+@@ -171,286 +169,7 @@ function addTurnedBlock(heap, block, look) {
+   addBlock(heap, corners, look);
+ }
+ 
+-// The round ochre floor with its white ring, a step round it, and the long beam:
+-// its left half white marble, its right half worn ochre.
+-function addFloor(heap, random, quality) {
+-  const corners = countFor(quality, 64, 48, 28);
+-  addPlate(heap, circle(FLOOR.x, FLOOR.z, FLOOR.radius + 0.6, corners), 0.6, FLOOR.top - 0.2, { wear: 0.1 });
+-  addPlate(heap, circle(FLOOR.x, FLOOR.z, FLOOR.radius, corners), 0.9, FLOOR.top, { kind: KINDS.floor, sidePaint: null, wear: 0.08 });
+-  const { halfWide, bottom, top, from, to } = BEAM;
+-  // The beam: two halves side by side, each in one great length.
+-  for (const [fromRight, toRight, paint] of [[-halfWide, -0.012, null], [0.012, halfWide, OCHRE]]) {
+-    // Seen from the slab, its long side lies in deep shade.
+-    let sides = null;
+-    if (paint === OCHRE) {
+-      sides = [null, null, null, UNDER, null, null];
+-    }
+-    addBlock(heap, placesOf([[fromRight, bottom, from], [toRight, bottom, from], [toRight, bottom, to], [fromRight, bottom, to], [fromRight, top, from], [toRight, top, from], [toRight, top, to], [fromRight, top, to]]), { paint, paints: sides, wear: 0.03, chips: 0.16, cell: 1.9 });
+-  }
+-  // Blocks under it, down on the lake's bed.
+-  for (const ahead of [-49, -36, -23, -13]) {
+-    addBlock(heap, blockOf(random, -1.3, 1.3, -4.5, bottom + 0.25, ahead, ahead + 4.6, 0.25), { paint: GREY, cell: 2.4, wear: 0.12, chips: 0.5 });
+-  }
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* The great prows and the blocks                                       */
+-/* ------------------------------------------------------------------ */
+-
+-// The prow on the left: a long horn of marble that climbs from the heap of rubble on
+-// the left up to its tip on the right, with a strip of gold along it, and orange
+-// cables. The one on the right points back at it.
+-function addProws(heap, random) {
+-  // Its root is a broken heap of cut stone, every piece with slanting sides.
+-  addBlock(heap, highPlacesOf([[-13.6, 2.2, 11.6], [-4.4, 2.2, 10.6], [-3.4, 3, 16.5], [-13, 3, 16.5], [-11.8, 6.6, 13.4], [-5.6, 8.8, 12.6], [-3.6, 9, 16], [-11.4, 7, 16.4]]), { cell: 1.8, wear: 0.09, chips: 0.6 });
+-  addBlock(heap, highPlacesOf([[-11.8, 2, 8.4], [-6.2, 2, 7.8], [-5.4, 2, 12.2], [-11, 2, 12.8], [-15.4, 4.4, 8.8], [-7.4, 5.3, 8], [-6.4, 5.5, 11.8], [-14.4, 4.6, 12.8]]), { cell: 1.7, wear: 0.07, chips: 0.5, paints: [null, null, null, GREY, null, null] });
+-  addBlock(heap, highPlacesOf([[-7.6, 2, 8.6], [-4.6, 2, 7], [-3.4, 2, 10.6], [-6.6, 2, 12], [-6.8, 6.2, 11], [-5.2, 7.4, 10.4], [-4.6, 7.4, 11.4], [-6.4, 6.4, 12]]), { cell: 1.6, wear: 0.06, chips: 0.4 });
+-  // The horn: a broad white wedge that runs up to its tip, rose underneath, with a
+-  // strip of gold and orange along its upper edge.
+-  addBlock(heap, highPlacesOf([[-7.6, 7.2, 10.8], [-2.6, 6.6, 11.8], [-3, 6.6, 16.4], [-7.4, 7.2, 15.6], [3.7, 16.4, 21.2], [4.9, 16.3, 21.6], [4.8, 16.3, 22.6], [3.6, 16.5, 22.4]]), { cell: 1.7, wear: 0.06, chips: 0.35, paints: [null, ROSE, null, ROSE, null, null] });
+-  addBlock(heap, highPlacesOf([[-8, 7.3, 10.5], [-7.2, 7.3, 10.5], [-7.2, 7.3, 15.8], [-8, 7.3, 15.8], [3.45, 16.8, 20.95], [3.95, 16.75, 21], [3.95, 16.75, 22.7], [3.45, 16.8, 22.7]]), { kind: KINDS.gold, paint: GOLD, cell: 2, wear: 0.03, chips: 0.1 });
+-  addBlock(heap, highPlacesOf([[-6.7, 7.4, 10.55], [-6.45, 7.4, 10.55], [-6.45, 7.4, 11.4], [-6.7, 7.4, 11.4], [3.98, 16.2, 21], [4.12, 16.2, 21], [4.12, 16.2, 21.6], [3.98, 16.2, 21.6]]), { paint: CABLE_BRIGHT, cell: 2, wear: 0.01, chips: 0 });
+-  addBlock(heap, highPlacesOf([[3.2, 15.6, 20.9], [5, 15.2, 21.1], [5, 15.2, 22.8], [3.2, 15.6, 22.8], [3.3, 16, 20.9], [5.1, 15.6, 21.1], [5.1, 15.6, 22.8], [3.3, 16, 22.8]]), { kind: KINDS.gold, paint: DARK_GOLD, cell: 2, wear: 0.03, chips: 0.1 });
+-  // A faceted block that leans on its root.
+-  addBlock(heap, highPlacesOf([[-2.8, 2, 7.8], [1.4, 2, 7.2], [2.6, 2.2, 12.4], [-2.8, 2.2, 12.6], [-3.4, 4.6, 9.4], [1, 5.6, 10], [2.2, 5.9, 12], [-2.4, 7, 12.2]]), { cell: 1.7, wear: 0.09, chips: 0.5 });
+-  hangCable(heap, [-2.4, 11.6, 13.4], [2.2, 14.8, 19], 2.6);
+-  hangCable(heap, [0.4, 14, 17], [3.9, 15.4, 20.6], 3.4);
+-  hangCable(heap, [-0.6, 12.9, 15.4], [3.2, 15.8, 20.4], 1.7);
+-  hangCable(heap, [4.4, 15.4, 21.6], [6.6, 21, POSTS_AHEAD - 0.6], 4);
+-  hangCable(heap, [5.4, 10.4, 19], [9, 5.1, 33], 1.2);
+-  // The prow on the right, its point toward the left, rose underneath.
+-  addBlock(heap, highPlacesOf([[8.2, 5.8, 16.6], [11.6, 6.2, 16.6], [11.8, 6.2, 20.4], [8.4, 5.8, 20.4], [5.2, 10.2, 18.8], [5.9, 10.9, 18.8], [5.9, 10.9, 20], [5.2, 10.2, 20]]), { cell: 1.6, wear: 0.06, chips: 0.35, paints: [null, null, null, null, null, ROSE] });
+-  addBlock(heap, highPlacesOf([[11.5, 6.1, 16.4], [12, 6.4, 16.4], [12.1, 6.4, 20.6], [11.6, 6.1, 20.6], [5.8, 10.8, 18.6], [6, 11.1, 18.6], [6, 11.1, 20.2], [5.8, 10.8, 20.2]]), { kind: KINDS.gold, paint: GOLD, cell: 2, wear: 0.03, chips: 0.1 });
+-  addBlock(heap, highPlacesOf([[9.4, 3.5, 16.6], [15.9, 3.4, 16], [16.6, 3.4, 23], [9.8, 3.5, 23], [9.9, 6.2, 17], [16, 6.6, 16.6], [16.6, 6.4, 22.6], [10.2, 6.3, 22.6]]), { cell: 1.8, wear: 0.12, chips: 0.6, paints: [null, ROSE, null, null, null, null] });
+-  hangCable(heap, [6, 10.7, 18.5], [9, 8.3, 16.9], 0.9);
+-  hangCable(heap, [7.4, 9.6, 17.8], [11.6, 6.3, 16.2], 0.8);
+-  hangCable(heap, [6.2, 10.8, 19.2], [12.5, 15, POSTS_AHEAD - 0.6], 4.6);
+-  addBlock(heap, blockOf(random, 15.5, 20.5, 1.2, 4.2, 14, 20, 0.5), { cell: 2, wear: 0.12, chips: 0.6, paint: GREY });
+-}
+-
+-// Hangs one orange cable between two places at the wreck, `sag` metres deep.
+-function hangCable(heap, from, to, sag) {
+-  const points = [];
+-  for (let part = 0; part <= 12; part += 1) {
+-    const share = part / 12;
+-    points.push(highPlace(from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share - sag * 4 * share * (1 - share), from[2] + (to[2] - from[2]) * share - 0.3 * Math.sin(share * Math.PI)));
+-  }
+-  addBar(heap, points, () => { return 0.085; }, 5, { paint: CABLE });
+-}
+-
+-// The marble blocks that lie round the floor, and the shards between them.
+-function addBlocks(heap, random) {
+-  const plain = { cell: 1.7, wear: 0.09, chips: 0.5 };
+-  // Left of the way in: a front block and a higher one behind it.
+-  addBlock(heap, placesOf([[-9.4, 1.6, -9.6], [-3.4, 1.6, -9.2], [-3, 1.6, -4.4], [-8.8, 1.6, -4], [-10.8, 3.7, -9.4], [-4.8, 3.9, -9], [-4.5, 3.8, -4.6], [-10.4, 3.7, -4.2]]), plain);
+-  addBlock(heap, placesOf([[-11.4, 1.6, -2.6], [-6.8, 1.6, -2.2], [-6.2, 1.6, 3.4], [-11, 1.6, 3], [-12, 4.7, -2.4], [-8.4, 4.9, -2], [-7.8, 4.7, 3], [-11.6, 4.5, 2.8]]), plain);
+-  // Right of it: a long low one with a rose end, one behind it, a tall one further in.
+-  addBlock(heap, placesOf([[3.8, 1.5, -11.4], [10.8, 1.5, -10.6], [10.4, 1.5, -6.6], [3.6, 1.5, -7.2], [1.9, 4, -11.3], [8.9, 3.9, -10.4], [8.5, 3.9, -6.9], [1.8, 3.9, -7.4]]), { cell: 1.6, wear: 0.09, chips: 0.5, paints: [null, null, null, null, null, ROSE] });
+-  addBlock(heap, placesOf([[8.4, 1.5, -3.6], [13.6, 1.5, -2.4], [13, 1.5, 2.6], [8, 1.5, 1.6], [7.2, 5, -3.4], [11.8, 4.7, -2.4], [11.2, 4.7, 2.2], [6.8, 5, 1.4]]), { cell: 1.6, wear: 0.1, chips: 0.6, paints: [null, null, null, null, null, VIOLET] });
+-  addBlock(heap, placesOf([[4, 2, 7.8], [7.6, 2, 6.8], [8.8, 2.2, 11.6], [4.4, 2.2, 12], [2.6, 4.4, 8.6], [9.6, 5.4, 8.2], [9, 5.6, 11.2], [3.8, 6, 11.6]]), plain);
+-  // Shards that stand on end in the middle, like broken teeth.
+-  for (const [right, ahead, wide, tall, lean] of [[1.2, 7.4, 0.8, 3.6, 0.5], [2.4, 8.2, 0.7, 2.7, 0.7], [0.2, 8.8, 0.6, 2.2, -0.3], [-2.2, 9, 0.9, 2.9, -0.4]]) {
+-    addBlock(heap, placesOf([[right - wide, 2, ahead - 0.5], [right + wide, 2, ahead - 0.4], [right + wide, 2, ahead + 0.7], [right - wide, 2, ahead + 0.6], [right - wide * 0.4 + lean, 2 + tall, ahead - 0.2], [right + wide * 0.25 + lean, 2 + tall * 0.86, ahead - 0.2], [right + wide * 0.25 + lean, 2 + tall * 0.86, ahead + 0.4], [right - wide * 0.4 + lean, 2 + tall, ahead + 0.4]]), { cell: 1.1, wear: 0.05, chips: 0.25, paints: [null, null, null, ROSE, null, null] });
+-  }
+-  // Shards at the beam's lake end, and small broken ones all about.
+-  for (const [right, height, ahead, size] of [[-3.4, 0.1, -55, 0.9], [2.9, 0, -53, 0.8], [-3, 0.1, -46.5, 0.6], [3.3, 0.1, -33, 0.7], [-3.3, 0.2, -14, 0.9], [4.2, 1.9, -13.4, 0.8], [-6, 2, -11.8, 0.7], [-12.8, 2, -7, 1.1], [13, 2, -7.6, 1.1], [-13.6, 2, 5, 1.4], [15, 2, 5, 1.2], [1.6, 2.7, 4.4, 0.45], [-4.4, 2.7, 6, 0.5], [6, 2.7, 3.6, 0.4], [-16.5, 2, -1, 1.2], [17.4, 2, 10, 1.4], [-9.4, 3.6, 6.4, 1], [10.6, 2.6, 13, 1.2]]) {
+-    const at = wreckPlace(right, height, ahead);
+-    addTurnedBlock(heap, { at, half: [size * (0.8 + random()), size * (0.35 + random() * 0.4), size * (0.6 + random() * 0.5)], turn: random() * 3, lean: [random() * 0.7 - 0.35, random() * 0.7 - 0.35] }, { cell: 1.2, wear: 0.06, chips: 0.3 });
+-  }
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* Gold and bronze                                                      */
+-/* ------------------------------------------------------------------ */
+-
+-// The paint of the wreck's gold balls: a dark blue band round the middle.
+-function bandedGold(way) {
+-  if (Math.abs(way[1] - 0.05) < 0.24) {
+-    return [0.16, 0.24, 0.42, 0.9];
+-  }
+-  return GOLD;
+-}
+-
+-// The dark gold bar on the left with the toothed wall under it, balls on both sides,
+-// four bronze posts far behind and the broken wheel between them.
+-function addGold(heap, random, quality) {
+-  const ball = countFor(quality, 3, 3, 2);
+-  const sides = countFor(quality, 16, 12, 8);
+-  addBlock(heap, highPlacesOf([[-22.4, 4.1, 11.4], [-12.4, 4.2, 11], [-12.4, 4.2, 12.4], [-22.4, 4.1, 12.8], [-22.2, 5.1, 11.5], [-12.6, 5.3, 11.1], [-12.6, 5.3, 12.3], [-22.2, 5.1, 12.7]]), { kind: KINDS.gold, paint: DARK_GOLD, cell: 2, wear: 0.05, chips: 0.25 });
+-  addBlock(heap, highPlacesOf([[-22, 0.9, 12], [-12.6, 0.9, 11.6], [-12.4, 0.9, 15.4], [-21.6, 0.9, 15.8], [-21.8, 4.15, 12.2], [-12.8, 4.2, 11.8], [-12.6, 6, 15.2], [-21.4, 5.6, 15.6]]), { cell: 1.6, wear: 0.1, chips: 0.6, paints: [null, null, ROSE, null, null, null] });
+-  // Its teeth: a row of upright stones with dark gaps.
+-  for (let tooth = 0; tooth < 8; tooth += 1) {
+-    const right = -21.6 + tooth * 1.15;
+-    addBlock(heap, highPlacesOf([[right, 0.9, 10.9], [right + 0.72, 0.9, 10.9], [right + 0.72, 0.9, 12.4], [right, 0.9, 12.4], [right + 0.04, 3.7 + random() * 0.35, 11.2], [right + 0.68, 3.7 + random() * 0.35, 11.2], [right + 0.68, 4, 12.4], [right + 0.04, 4, 12.4]]), { cell: 1.7, wear: 0.05, chips: 0.25, paint: ROSE });
+-  }
+-  for (const [right, height, ahead, radius] of [[-14.8, 7.9, 12.6, 0.62], [-13.3, 8, 12.4, 0.62], [-11.7, 8.2, 12.2, 0.62], [10.8, 7.7, 18.2, 0.56], [12.3, 8.9, 18.2, 0.56], [13.9, 7.2, 18.2, 0.56], [15.5, 7.1, 18.4, 0.56]]) {
+-    addBall(heap, highPlace(right, height, ahead), radius, ball, KINDS.gold, bandedGold);
+-  }
+-  // The posts: thick, a little bent, thinner toward the top, a collar here and there.
+-  for (const [right, top, foot, lean] of [[-9.9, 27.5, 1.05, -0.4], [-3.6, 25.4, 0.85, 0.35], [6.6, 27.8, 1.0, 0.5], [12.5, 24.6, 0.8, -0.3]]) {
+-    const points = [];
+-    for (let part = 0; part <= 9; part += 1) {
+-      const share = part / 9;
+-      points.push(highPlace(right + lean * share * share * 3 + Math.sin(share * 7 + right) * 0.1, 0.5 + (top - 0.5) * share, POSTS_AHEAD + Math.cos(share * 5 + right) * 0.12));
+-    }
+-    addBar(heap, points, (share) => { return foot * (1 - 0.5 * share) * (1 + 0.16 * Number(Math.sin(share * 21 + right) > 0.86)); }, sides, { paint: BRONZE });
+-    addBlock(heap, blockOf(random, right - 1.9, right + 1.9, 0.2, 2.7 + random(), POSTS_AHEAD - 1.8, POSTS_AHEAD + 1.8, 0.35), { cell: 1.8, wear: 0.12, chips: 0.5, paint: GREY });
+-  }
+-  addWheel(heap, random, sides);
+-}
+-
+-// The dark wheel that hangs broken between the posts: a thick ring with a hub, spokes
+-// and a gap, held by two bent rods.
+-function addWheel(heap, random, sides) {
+-  const middle = [3, 13, POSTS_AHEAD];
+-  const points = [];
+-  for (let step = 0; step <= 26; step += 1) {
+-    const angle = 0.9 + (step / 26) * 5.3;
+-    points.push(highPlace(middle[0] + Math.cos(angle) * 2.8, middle[1] + Math.sin(angle) * 2.8, middle[2] + Math.sin(angle * 2) * 0.15));
+-  }
+-  addBar(heap, points, () => { return 0.42; }, Math.max(6, Math.round(sides * 0.6)), { paint: DARK_GOLD });
+-  addBar(heap, [highPlace(middle[0], middle[1], middle[2] - 0.6), highPlace(middle[0], middle[1], middle[2] + 0.6)], () => { return 1.05; }, sides, { paint: DARK_GOLD });
+-  for (const angle of [1.3, 2.5, 3.6, 4.8, 5.9]) {
+-    addBar(heap, [highPlace(middle[0], middle[1], middle[2]), highPlace(middle[0] + Math.cos(angle) * 2.8, middle[1] + Math.sin(angle) * 2.8, middle[2])], () => { return 0.2; }, 6, { paint: BRONZE });
+-  }
+-  addBar(heap, [highPlace(-3.4, 15.6, POSTS_AHEAD), highPlace(-0.6, 15, POSTS_AHEAD), highPlace(0.6, 14, POSTS_AHEAD)], () => { return 0.2; }, 6, { paint: BRONZE });
+-  addBar(heap, [highPlace(7, 12.6, POSTS_AHEAD), highPlace(6.4, 12.4 + random() * 0.2, POSTS_AHEAD), highPlace(5.6, 12.6, POSTS_AHEAD)], () => { return 0.2; }, 6, { paint: BRONZE });
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* Behind the prows                                                     */
+-/* ------------------------------------------------------------------ */
+-
+-// White platforms in steps, with square dark openings, broken stairs and a fan of
+-// white and ochre slabs, as seen from behind the wreck.
+-function addPlatforms(heap, random) {
+-  const look = { cell: 2, wear: 0.09, chips: 0.5 };
+-  for (const [fromRight, toRight, bottom, top, fromAhead, toAhead] of [[-12, -2.5, 0.6, 3.6, 20, 28], [3.4, 13.4, 0.6, 3.3, 25, 33], [-3, 4.4, 0.6, 2.3, 22, 36], [-13, -4.4, 0.6, 5.4, 29.4, 37.5], [7.4, 15.4, 0.6, 5, 34.6, 39.4]]) {
+-    addBlock(heap, blockOf(random, fromRight, toRight, bottom, top, fromAhead, toAhead, 0.28), look);
+-  }
+-  // The openings: frames of stone with a deep dark inside, on both long sides.
+-  for (const [right, height, ahead] of [[-10, 3.55, 24], [-5.2, 3.55, 24.6], [6, 3.25, 29], [10.6, 3.2, 29.4], [-8.8, 5.35, 33.2], [11.4, 4.95, 37]]) {
+-    addFrame(heap, right, height, ahead, 1.5, 1.6);
+-  }
+-  // Broken stairs up to the highest platform.
+-  for (let step = 0; step < 9; step += 1) {
+-    addBlock(heap, blockOf(random, -3.9 + step * 0.05, 0.9 - step * 0.22, 1, 2.6 + step * 0.4, 28.6 + step * 0.72, 29.5 + step * 0.72, 0.05), { cell: 1.6, wear: 0.05, chips: 0.35 });
+-  }
+-  // The fan: slabs that lean further and further over, white and ochre in turn.
+-  for (let blade = 0; blade < 9; blade += 1) {
+-    const lean = 0.5 + blade * 0.17;
+-    const right = 16 + blade * 0.42;
+-    const long = 7.6 - Math.abs(blade - 3) * 0.55;
+-    const endRight = right + Math.sin(lean) * long;
+-    const endUp = 1 + Math.cos(lean) * long;
+-    let paint = null;
+-    if (blade % 2 === 1) {
+-      paint = OCHRE;
+-    }
+-    addBlock(heap, placesOf([[right - 0.2, 1, 25], [right + 0.22, 0.9, 25], [right + 0.22, 0.9, 29.4], [right - 0.2, 1, 29.4], [endRight - 0.3, endUp + 0.2, 24.4], [endRight + 0.2, endUp - 0.1, 24.4], [endRight + 0.2, endUp - 0.1, 30], [endRight - 0.3, endUp + 0.2, 30]]), { cell: 1.9, wear: 0.05, chips: 0.35, paint });
+-  }
+-  // Tilted slabs along the edges, so that the platforms end in rubble.
+-  for (const [right, ahead, size] of [[-15, 24, 1.9], [-15.6, 31, 2.2], [15.6, 31, 1.8], [18, 37, 2.2], [0.4, 38.6, 1.7], [-1.4, 20.6, 1.3], [2.6, 23.4, 1.2], [-10.4, 40, 1.8], [10, 41.6, 1.7], [-17, 18, 1.8], [19.6, 21, 1.9]]) {
+-    addTurnedBlock(heap, { at: wreckPlace(right, 1.7, ahead), half: [size * 1.3, size * 0.42, size * 0.9], turn: random() * 3, lean: [random() * 0.7 - 0.35, random() * 0.6 - 0.3] }, { cell: 1.5, wear: 0.09, chips: 0.5 });
+-  }
+-}
+-
+-// A square opening that stands on a platform: four bars of stone round a dark hollow.
+-function addFrame(heap, right, height, ahead, half, tall) {
+-  const look = { cell: 1.7, wear: 0.05, chips: 0.25 };
+-  const bar = (fromRight, toRight, bottom, top) => {
+-    addBlock(heap, placesOf([[fromRight, bottom, ahead - 0.9], [toRight, bottom, ahead - 0.9], [toRight, bottom, ahead + 0.9], [fromRight, bottom, ahead + 0.9], [fromRight, top, ahead - 0.9], [toRight, top, ahead - 0.9], [toRight, top, ahead + 0.9], [fromRight, top, ahead + 0.9]]), look);
+-  };
+-  bar(right - half, right - half + 0.5, height - 0.1, height + tall);
+-  bar(right + half - 0.5, right + half, height - 0.1, height + tall);
+-  bar(right - half - 0.08, right + half + 0.08, height + tall, height + tall + 0.46);
+-  addBlock(heap, placesOf([[right - half + 0.4, height, ahead - 0.35], [right + half - 0.4, height, ahead - 0.35], [right + half - 0.4, height, ahead + 0.35], [right - half + 0.4, height, ahead + 0.35], [right - half + 0.4, height + tall, ahead - 0.35], [right + half - 0.4, height + tall, ahead - 0.35], [right + half - 0.4, height + tall, ahead + 0.35], [right - half + 0.4, height + tall, ahead + 0.35]]), { cell: 2, wear: 0.01, chips: 0, paint: INNER_DARK });
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* The tower and the tilted blocks                                      */
+-/* ------------------------------------------------------------------ */
+-
+-// The grey tower on the left: it leans, has a square hood that juts out toward the
+-// lake, and stands on two spread legs with a narrow dark slot between them.
+-export function addTower(heap, random) {
+-  const middle = [-46.7, -107.3];
+-  // The way its face looks: toward the end of the beam.
+-  const aheadX = 0.41;
+-  const aheadZ = 0.912;
+-  const at = (acrossFull, heightFull, outFull) => {
+-    // It was drawn too large at first.
+-    const across = acrossFull * 0.72;
+-    const height = heightFull * 0.72;
+-    const out = outFull * 0.72;
+-    const lean = (height - 2) * 0.055;
+-    return [middle[0] + aheadZ * (across - lean) + aheadX * out, height, middle[1] - aheadX * (across - lean) + aheadZ * out];
+-  };
+-  const add = (corners, look) => {
+-    addBlock(heap, corners.map((corner) => { return at(corner[0], corner[1], corner[2]); }), Object.assign({ cell: 1.9, wear: 0.12, chips: 0.6, paint: GREY }, look));
+-  };
+-  // A plain pier on the left, and the back that all of it stands on.
+-  add([[-8.8, 0.5, 3.4], [-3.4, 0.5, 3], [-3.4, 0.5, -5], [-8.8, 0.5, -5], [-7.4, 29.6, 5.2], [-4.2, 29.6, 5.2], [-4.2, 29.4, -4.6], [-7.4, 29.4, -4.6]], { paint: DARK_GREY });
+-  add([[-3.6, 0.5, 0.2], [4.4, 0.5, 0.2], [4.4, 0.5, -5], [-3.6, 0.5, -5], [-4.3, 29, 0.6], [5.6, 29, 0.6], [5.6, 29, -4.6], [-4.3, 29, -4.6]], { paint: INNER_DARK });
+-  // Two tall plates that run down to points, with a slit between them that opens wide
+-  // half-way down.
+-  add([[-1.7, 0.6, 3.6], [-0.55, 0.6, 3.6], [-0.55, 0.6, 1.4], [-1.7, 0.6, 1.4], [-4.1, 16.4, 2.6], [-0.65, 16.4, 2.6], [-0.65, 16.4, 0.3], [-4.1, 16.4, 0.3]], { chips: 0.35 });
+-  add([[0.95, 0.6, 3.4], [2.4, 0.6, 3.4], [2.4, 0.6, 1.2], [0.95, 0.6, 1.2], [0.55, 16.4, 2.6], [4.6, 16.4, 2.6], [4.6, 16.4, 0.3], [0.55, 16.4, 0.3]], { chips: 0.35 });
+-  add([[-4.1, 16.3, 2.62], [-0.18, 16.3, 2.62], [-0.18, 16.3, 0.3], [-4.1, 16.3, 0.3], [-4.2, 28.8, 1.7], [-0.14, 28.8, 1.7], [-0.14, 28.8, 0.3], [-4.2, 28.8, 0.3]], { chips: 0.2, wear: 0.05 });
+-  add([[0.12, 16.3, 2.62], [4.6, 16.3, 2.62], [4.6, 16.3, 0.3], [0.12, 16.3, 0.3], [0.1, 28.8, 1.7], [5.5, 28.8, 1.7], [5.5, 28.8, 0.3], [0.1, 28.8, 0.3]], { chips: 0.2, wear: 0.05 });
+-  // The cheek on the right, deep at the top and nothing at the foot, and the roof.
+-  add([[2.5, 1, 2.6], [3.4, 1, 2.6], [4.4, 1, -4.8], [3.4, 1, -4.8], [5.4, 29.2, 5.8], [6.1, 29.2, 5.8], [6.1, 29.2, -4.6], [5.4, 29.2, -4.6]]);
+-  add([[-7.7, 29.2, 5.9], [6.3, 28.9, 6.2], [6.3, 28.7, -4.8], [-7.7, 29, -4.8], [-7.5, 31.4, 5.5], [6.1, 30.1, 6], [6.1, 29.9, -4.6], [-7.5, 31.2, -4.6]], { wear: 0.09 });
+-  for (const [across, out, size] of [[-9.4, 6.4, 1.8], [8.6, 7.6, 1.6], [2.2, 9.6, 1.3], [-4, 9.4, 1.5], [11.4, 3, 2]]) {
+-    const spot = at(across, 1.2, out);
+-    addTurnedBlock(heap, { at: spot, half: [size * 1.3, size * 0.6, size], turn: random() * 3, lean: [random() * 0.6 - 0.3, random() * 0.5 - 0.25] }, { cell: 1.5, wear: 0.1, chips: 0.5, paint: GREY });
+-  }
+-  // The flat grey wall beside it, with violet that ran down it.
+-  add([[-22, 0.5, -1.5], [-9.4, 0.5, -0.5], [-9.4, 0.5, -7], [-22, 0.5, -8], [-20.6, 17, -3], [-9.2, 20.4, -2], [-9.2, 20, -7], [-20.6, 16.4, -8]], { paints: [null, null, [0.42, 0.46, 0.86, 0.6], GREY, null, GREY] });
+-}
+-
+-// The grey lid that lies across tall stones between the tower and the wreck, and more
+-// blocks up on the plain. `tops` is how high the cliffs reach (makeTops).
+-function addTilted({ built, loose }, random, quality, tops) {
+-  const lid = (across, height, out) => { return [-32.2 + 0.985 * across + 0.175 * out, height, -98.5 - 0.175 * across + 0.985 * out]; };
+-  addBlock(built, [lid(-3.4, 6.2, 3), lid(3, 5.8, 3.4), lid(3.4, 6, -3.4), lid(-3.2, 6.4, -3.4), lid(-3.9, 8.6, 3.4), lid(3.3, 10, 3.9), lid(3.9, 12, -3.4), lid(-2.6, 10.6, -3.4)], { cell: 1.8, wear: 0.08, chips: 0.35, paint: GREY });
+-  // Broad broken slabs of the plain itself, each a little askew.
+-  for (let slab = 0; slab < countFor(quality, 44, 36, 14); slab += 1) {
+-    const angle = slab * 2.39996 + random() * 0.6;
+-    const away = 112 + Math.sqrt(random()) * 118;
+-    const x = MIDDLE[0] + Math.sin(angle) * away;
+-    const z = MIDDLE[1] + Math.cos(angle) * away;
+-    const size = 5 + random() * 10;
+-    addShard(loose, random, { at: [x, tops.heightAt(x, z) - 0.5, z], size: [size, 1.6 + random() * 2.2, size * (0.5 + random() * 0.4)], turn: random() * 3, chips: 7, crooked: 0.6, parts: 2, lean: [random() * 0.24 - 0.12, random() * 0.24 - 0.12], cuts: [[random() * 0.4 - 0.2, 1, random() * 0.4 - 0.2, 0.7]] });
+-  }
+-  // Blocks that lie half sunk on the white plain, as far as the eye goes.
+-  for (const [x, z, size] of [[-104, -66, 5], [-118, 8, 6], [98, -88, 6], [116, -20, 5], [-44, -176, 5], [48, -176, 6], [36, 84, 5], [-78, 78, 5], [92, 40, 5]]) {
+-    addTurnedBlock(built, { at: [x, tops.heightAt(x, z) - size * 0.12, z], half: [size * 1.5, size * 0.5, size], turn: random() * 3, lean: [random() * 0.6 - 0.3, random() * 0.6 - 0.3] }, { cell: 2.4, wear: 0.2, chips: 1.1, paint: GREY });
+-  }
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* The disc                                                             */
+-/* ------------------------------------------------------------------ */
+-
+-// The low disc in the water beside the beam: steps of marble with rings of gold, and
+-// on it a bowl under the floating ball. The ball itself is moved by the main file.
+-function addDisc(heap, random, quality) {
+-  const corners = countFor(quality, 40, 30, 18);
+-  addPlate(heap, circle(DISC.x, DISC.z, DISC.radius, corners), -1.4, DISC.top, { kind: KINDS.gold, paint: DULL_GOLD, wear: 0.05 });
+-  addPlate(heap, circle(DISC.x, DISC.z, DISC.radius * 0.8, corners), 0, DISC.top + 0.13, { kind: KINDS.gold, paint: [0.46, 0.43, 0.35, 0], wear: 0.03 });
+-  addPlate(heap, circle(DISC.x, DISC.z, DISC.radius * 0.66, corners), 0, DISC.top + 0.26, { paint: GREY, wear: 0.04 });
+-  addPlate(heap, circle(DISC.x, DISC.z, DISC.radius * 0.36, corners), 0, DISC.top + 0.4, { kind: KINDS.gold, paint: DULL_GOLD, wear: 0.04 });
+-  // The rosy light in the bowl.
+-  addPlate(heap, circle(DISC.x, DISC.z, DISC.radius * 0.25, 16), 0.2, DISC.top + 0.43, { kind: KINDS.glow, paint: [1, 0.46, 0.88, 1], wear: 0.02 });
+-  for (let stone = 0; stone < 7; stone += 1) {
+-    const angle = stone * 0.9 + random();
+-    const away = DISC.radius + 0.5 + random() * 1.3;
+-    addRock(heap, random, { at: [DISC.x + Math.cos(angle) * away, -0.3, DISC.z + Math.sin(angle) * away], size: [0.4 + random() * 0.5, 0.25 + random() * 0.25, 0.3 + random() * 0.4], detail: countFor(quality, 2, 2, 1), turn: random() * 3, planes: 9 });
+-  }
+-}
+-
+-// Adds everything built, except the tower, to the heap `built`; what the lake
++@@MIDDLE@@// Adds everything built, except the tower, to the heap `built`; what the lake
+ // never shows, the platforms behind the prows and the slabs out on the plain, goes to
+ // `loose`.
+ export async function addWreck({ built, loose }, random, quality, tops, breathe) {

@@ -1854,7 +1854,7 @@ index 0000000..53e579c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..ba40e4f 100644
+index e1a6923..9789fa6 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -2107,7 +2107,7 @@ index e1a6923..ba40e4f 100644
    group.add(leafMesh);
    await breathe();
 -  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1400, 1000, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
-+  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 900, 700, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
++  const tufts = pickTufts(random, { floor: countFor(quality, 620, 440, 280), ledge: countFor(quality, 820, 660, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
    await breathe();
    const tuftGeometry = makeTuftCards(THREE, countFor(quality, 3, 2, 2));
    const grassPicture = paintGrass(THREE, quality, random);
@@ -2129,13 +2129,13 @@ index e1a6923..ba40e4f 100644
    }
 +  // Beds of white lilies on the left, pink daisies on the right.
 +  const bloomMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: "#0d1116" }), sway, 0.06, "garden-blooms"));
-+  const lilies = pickBlooms(random, countFor(quality, 370, 170, 80), left.lilies, islandTops, function lilyColour(share) {
++  const lilies = pickBlooms(random, countFor(quality, 310, 160, 80), left.lilies, islandTops, function lilyColour(share) {
 +    const light = 0.95 + 0.5 * share;
 +    return [light, light, light * 1.05];
 +  });
 +  const lilyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 6, 5, 4), 0.3, 0.74), bloomMaterial, lilies);
 +  lilyMesh.name = "around-lilies";
-+  const daisies = pickBlooms(random, countFor(quality, 320, 170, 70), right.daisies, islandTops, function daisyColour(share) {
++  const daisies = pickBlooms(random, countFor(quality, 240, 150, 70), right.daisies, islandTops, function daisyColour(share) {
 +    return [0.74 + 0.3 * share, 0.16 + 0.16 * share, 0.38 + 0.24 * share];
 +  });
 +  const daisyMesh = plantMany(THREE, group, makeBlooms(THREE, countFor(quality, 5, 4, 3), 0.5, 0.55), bloomMaterial, daisies);
@@ -2182,7 +2182,7 @@ index e1a6923..ba40e4f 100644
    // Ivy over the ledge's rim, and broad plants among its grass.
    const ivyMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 -  const ivy = placeMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 1200, 620, 330)));
-+  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 950, 400, 330)));
++  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 720, 380, 320)));
    ivy.name = "around-ivy";
    const broad = tufts.ledge.filter(function someTufts(tuft, index) { return index % 9 === 0; }).map(function plant(tuft) {
      return { x: tuft.x + 0.4, y: tuft.y + 0.02, z: tuft.z + 0.2, scale: 0.5 + tuft.sy * 0.5, rotation: tuft.rotation, colour: [0.8, 0.8, 0.8] };
@@ -2215,6 +2215,23 @@ index e1a6923..ba40e4f 100644
      let height = WATER_LEVEL;
      const floor = floorTopAt(pointX, pointZ);
      if (floor !== null) {
+diff --git a/main-site/js/fishing/ponds/sanctified-mind-cliffs.js b/main-site/js/fishing/ponds/sanctified-mind-cliffs.js
+index 0871b77..40d430d 100644
+--- a/main-site/js/fishing/ponds/sanctified-mind-cliffs.js
++++ b/main-site/js/fishing/ponds/sanctified-mind-cliffs.js
+@@ -110,6 +110,12 @@ function paintCliffs(picture, scale, tile, random, palette, cliffs) {
+         place.moss += 0.3 * (shoulder - 0.4);
+         // The mist on the milk hides every foot.
+         place.haze = Math.min(0.96, place.haze + 0.5 * smoothStep(610, 690, down));
++        // Where a farther cliff stands behind this edge, no sky shines through it.
++        for (let behind = index + 1; behind < cliffs.length; behind += 1) {
++          if (down - tops[behind](across) >= 1) {
++            return 1;
++          }
++        }
+         return smoothStep(-1, 1, below);
+       }
+     }
 diff --git a/main-site/js/fishing/ponds/sanctified-mind-light.js b/main-site/js/fishing/ponds/sanctified-mind-light.js
 new file mode 100644
 index 0000000..744c606

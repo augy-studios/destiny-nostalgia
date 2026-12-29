@@ -1,3 +1,16 @@
+diff --git a/main-site/js/explore/finish-looks.js b/main-site/js/explore/finish-looks.js
+index 9e102e7..a51de42 100644
+--- a/main-site/js/explore/finish-looks.js
++++ b/main-site/js/explore/finish-looks.js
+@@ -207,7 +207,7 @@ export const FINISH_LOOKS = {
+   },
+   // Lamps, water and a galaxy that shine softly into deep violet darkness.
+   "galaxy-pools": {
+-    glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
++    glowStrength: 0.75, glowFrom: 0.8, shadowTint: [0.001, 0, 0.003], saturation: 1.16, contrast: 1.1, vignette: 0.34, burn: 0.5, sharpness: 0.3,
+   },
+   // Hard light and black shade in space, teal lamps, and a flare beside Jupiter.
+   "morning-star": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
 index b20c04e..2746b2e 100644
 --- a/main-site/js/explore/places.js
@@ -36,7 +49,7 @@ index b20c04e..2746b2e 100644
      isOpen: true,
      isSecret: true,
 diff --git a/main-site/js/explore/rooms/galaxy-pools-paint.js b/main-site/js/explore/rooms/galaxy-pools-paint.js
-index f73a5cd..915d5ea 100644
+index f73a5cd..4f83913 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-paint.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-paint.js
 @@ -59,8 +59,8 @@ const NOISE = `
@@ -55,7 +68,7 @@ index f73a5cd..915d5ea 100644
      // On the picture, and then on the disc itself, which we see from the side.
      vec2 place = (vUv * 2.0 - 1.0) * vec2(${GALAXY.reachAcross.toFixed(4)}, ${GALAXY.reachUp.toFixed(4)});
 -    vec2 disc = place / vec2(0.300, 0.104);
-+    vec2 disc = place / vec2(0.215, 0.079);
++    vec2 disc = place / vec2(0.215, 0.066);
      disc /= 1.0 - 0.17 * clamp(disc.y, -2.5, 2.5);
      float far = length(disc);
      float turn = 1.35 * log(far + 0.16);
@@ -70,26 +83,57 @@ index f73a5cd..915d5ea 100644
  
      // Dust lies along the arms in fine curled threads, thickest on the near side.
      vec2 curl = wound + vec2(fray, cloud(wound * 4.3, 31.0, 4) - 0.5) * 0.62;
-@@ -107,7 +107,8 @@ const GALAXY_FRAGMENT = `
+@@ -107,47 +107,49 @@ const GALAXY_FRAGMENT = `
      dust = smoothstep(0.36, 0.86, dust) * (0.45 + 0.9 * cloud(wound * 2.2, 52.0, 4));
      float fineDust = smoothstep(0.42, 0.9, threads(curl * 11.0 + 4.0, 60.0, 5));
      float dustShare = smoothstep(0.07, 0.34, far) * smoothstep(1.35, 0.7, far);
 -    dust = dust * (0.72 + 0.4 * smoothstep(0.1, -0.7, disc.y)) + fineDust * 0.3;
 +    dust = dust * (0.72 + 0.4 * smoothstep(0.1, -0.7, disc.y)) + fineDust * 0.22;
-+    dust *= 0.55;
++    dust *= 0.85;
  
-     float body = exp(-far * 2.5) * 0.86 + 0.23 * exp(-pow(far / 0.92, 3.4));
+-    float body = exp(-far * 2.5) * 0.86 + 0.23 * exp(-pow(far / 0.92, 3.4));
++    float body = exp(-far * 2.7) * 0.66 + 0.20 * exp(-pow(far / 0.92, 3.4));
      float fromRim = (far - 0.93) / 0.3;
-@@ -130,7 +131,7 @@ const GALAXY_FRAGMENT = `
+     float rim = exp(-fromRim * fromRim);
+     float haze = exp(-far * 1.75);
+     float side = max(smoothstep(-0.5, 0.75, disc.x + fray * 0.8), 0.55 * smoothstep(-0.35, -0.75, disc.x + fray * 0.8));
+ 
+-    vec3 lavender = mix(vec3(0.48, 0.50, 0.80), vec3(0.96, 0.45, 0.56), side * 0.8 * smoothstep(0.15, 0.7, far));
++    vec3 lavender = mix(vec3(0.60, 0.52, 0.78), vec3(1.0, 0.48, 0.55), side * 0.85 * smoothstep(0.15, 0.7, far));
+     vec3 light = lavender * body * arms * mottled * 1.25;
+-    light += mix(vec3(0.075, 0.21, 0.52), vec3(0.17, 0.20, 0.44), side * 0.4) * rim * (0.3 + 0.7 * arms * mottled) * 0.62;
++    light += mix(vec3(0.075, 0.21, 0.52), vec3(0.20, 0.16, 0.34), side * 0.6) * rim * (0.3 + 0.7 * arms * mottled) * 0.42;
+     light *= mix(vec3(1.0), vec3(0.20, 0.13, 0.17) + (1.0 - vec3(0.20, 0.13, 0.17)) * exp(-dust * vec3(1.5, 2.1, 1.9)), dustShare);
+ 
+     // Knots of young stars: at the right end, below the middle and at the lower left.
+     float lone = cloud(disc * vec2(19.0, 9.0) + fray * 3.0, 70.0, 7);
+     float knots = pow(smoothstep(0.46, 0.86, lone), 1.7) * smoothstep(0.38, 0.68, cloud(disc * 3.4 + fray, 80.0, 4) + 0.10 * arms);
+     float where = smoothstep(0.55, 0.85, far) * smoothstep(1.32, 0.95, far);
+-    float favoured = exp(-dot(disc - vec2(1.0, 0.12), disc - vec2(1.0, 0.12)) * 4.5) + 0.7 * exp(-dot(disc - vec2(0.2, -0.95), disc - vec2(0.2, -0.95)) * 4.0) + 0.6 * exp(-dot(disc - vec2(-0.85, -0.5), disc - vec2(-0.85, -0.5)) * 3.5);
+-    light += vec3(0.20, 0.56, 0.90) * knots * where * (0.06 + 1.7 * favoured);
++    float favoured = exp(-dot(disc - vec2(1.0, 0.12), disc - vec2(1.0, 0.12)) * 6.0) + 0.6 * exp(-dot(disc - vec2(0.2, -0.95), disc - vec2(0.2, -0.95)) * 4.0) + 0.3 * exp(-dot(disc - vec2(-0.85, -0.5), disc - vec2(-0.85, -0.5)) * 5.0);
++    light += vec3(0.20, 0.56, 0.90) * knots * where * (0.02 + 1.5 * favoured);
+     light += vec3(0.50, 0.14, 0.2) * pow(smoothstep(0.5, 0.86, cloud(disc * 17.0 + fray * 4.0 + 9.0, 90.0, 5)), 1.6) * where * 0.26;
  
      // The core shines through the dust before it.
      float coreFar = length(disc * vec2(1.0, 0.66));
 -    light += vec3(1.0, 0.97, 1.04) * (1.7 * exp(-pow(coreFar / 0.14, 1.3)) + 0.33 * exp(-pow(coreFar / 0.31, 1.5))) * mix(1.0, exp(-dust * 0.9), smoothstep(0.05, 0.3, far));
-+    light += vec3(1.0, 0.97, 1.04) * (1.9 * exp(-pow(coreFar / 0.24, 1.7)) + 0.42 * exp(-pow(coreFar / 0.48, 1.6))) * mix(1.0, exp(-dust * 0.9), smoothstep(0.05, 0.3, far));
++    light += vec3(1.0, 0.97, 1.04) * (1.7 * exp(-pow(coreFar / 0.19, 1.6)) + 0.30 * exp(-pow(coreFar / 0.40, 1.5))) * mix(1.0, exp(-dust * 0.9), smoothstep(0.05, 0.3, far));
  
      // Single stars, fewer toward the rim.
      vec2 pixel = vUv * uSize;
-@@ -146,8 +147,9 @@ const GALAXY_FRAGMENT = `
+     float crowd = exp(-far * 1.15) * (0.35 + arms) + where * favoured * 0.8;
+-    light += grains(pixel, 100.0, 3.6, 0.3) * crowd * 0.32;
+-    light += grains(pixel, 110.0, 11.0, 0.2) * crowd * 1.0;
++    light += grains(pixel, 100.0, 3.6, 0.3) * crowd * 0.13;
++    light += grains(pixel, 110.0, 11.0, 0.2) * crowd * 0.4;
+ 
+     // The blue air round it all.
+-    light += vec3(0.012, 0.066, 0.20) * haze * 0.85 + vec3(0.005, 0.036, 0.115) * exp(-pow(far / 1.2, 2.0)) * 1.25;
++    light += vec3(0.012, 0.066, 0.20) * haze * 0.7 + vec3(0.004, 0.028, 0.085) * exp(-pow(far / 1.2, 2.0));
+     // Nothing is left of it at the edge of the picture.
+     vec2 border = smoothstep(vec2(1.0), vec2(0.62), abs(vUv * 2.0 - 1.0));
+     gl_FragColor = vec4(light * border.x * border.y, 1.0);
    }
  `;
  
@@ -113,9 +157,9 @@ index f73a5cd..915d5ea 100644
 +    // Black high up, dull and hazy near the horizon and all the way below it.
 +    float low = smoothstep(0.74, 0.10, way.y) * mix(0.75, 1.0, smoothstep(-0.9, -0.1, way.y));
 +    vec3 light = vec3(0.0006, 0.0006, 0.0008);
-+    light += vec3(0.0064, 0.0036, 0.0036) * low * (0.45 + 0.6 * thick);
-+    light += vec3(0.0010, 0.0142, 0.0092) * low * (near(way, vec3(-0.85, 0.28, 0.42), 2.6) + 0.55 * near(way, vec3(0.35, 0.35, 0.95), 5.0)) * (0.2 + 1.0 * thick);
-+    light += vec3(0.0165, 0.0038, 0.0046) * low * (near(way, vec3(0.85, 0.12, -0.62), 5.0) + 0.8 * near(way, vec3(0.1, -0.22, -1.0), 7.0)) * (0.35 + 0.8 * thick);
++    light += vec3(0.0042, 0.0028, 0.0024) * low * (0.45 + 0.6 * thick);
++    light += vec3(0.0008, 0.0170, 0.0110) * low * (near(way, vec3(-0.85, 0.28, 0.42), 2.6) + 0.55 * near(way, vec3(0.35, 0.35, 0.95), 5.0)) * (0.2 + 1.0 * thick);
++    light += vec3(0.0088, 0.0026, 0.0026) * low * (near(way, vec3(0.85, 0.12, -0.62), 5.0) + 0.8 * near(way, vec3(0.1, -0.22, -1.0), 7.0)) * (0.35 + 0.8 * thick);
 +    // A fan of olive light over the right end of the galaxy.
 +    vec3 source = normalize(vec3(0.62, 0.22, -0.78));
 +    float olive = near(way, vec3(0.80, 0.52, -0.62), 6.0) * smoothstep(0.85, 0.45, way.y);
@@ -164,7 +208,7 @@ index f73a5cd..915d5ea 100644
 +  // Where the few real cracks are: long broken lines, only here and there.
 +  float cracksAt(vec2 place) {
 +    vec2 bent = place + (vec2(cloud(place, 5.0, 3.0, 4), cloud(place, 5.0, 13.0, 4)) - 0.5) * 0.05;
-+    return smoothstep(0.014, 0.002, joint(bent, 2.0, 40.0)) * smoothstep(0.50, 0.60, cloud(place, 3.0, 48.0, 3));
++    return smoothstep(0.014, 0.002, joint(bent, 2.0, 40.0)) * smoothstep(0.56, 0.66, cloud(place, 3.0, 48.0, 3));
 +  }
 +  // Patches of small holes.
 +  float holesAt(vec2 place) {
@@ -200,7 +244,7 @@ index f73a5cd..915d5ea 100644
    }
  `;
 diff --git a/main-site/js/explore/rooms/galaxy-pools-plan.js b/main-site/js/explore/rooms/galaxy-pools-plan.js
-index df5468e..e374750 100644
+index df5468e..0797b61 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-plan.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-plan.js
 @@ -1,14 +1,18 @@
@@ -282,7 +326,7 @@ index df5468e..e374750 100644
 +// The floor of a channel falls from the foot of the stairs to the end of the
 +// arms, and goes on in broad low ledges, [out where it ends, height], to the rim.
 +export const FLOOR = { from: 22, slope: 7 / 36 };
-+export const LEDGES = [[61.5, -7.7], [65.5, -8.6], [69, -9.4]];
++export const LEDGES = [[61.5, -7.4], [65.5, -8.3], [69, -9.2]];
 +// The ring of great slabs: how far out their fronts stand, and their upper and
 +// lower side.
 +export const RIM = { out: 75, top: -10, bottom: -15, inner: 61 };
@@ -291,8 +335,8 @@ index df5468e..e374750 100644
 +export const GATE = {
 +  top: 1.5,
 +  bottom: -11,
-+  upper: [[57.6, 9.6], [72.6, 15.2], [72.4, 18.6], [58.4, 20.4]],
-+  lower: [[57.6, 5.4], [73.4, 6.9], [73.2, 18.9], [58.4, 20.6]],
++  upper: [[57.2, 8.5], [72.6, 15.2], [72.4, 18.6], [58.4, 20.4]],
++  lower: [[57.9, 5.6], [73.4, 6.9], [73.2, 18.9], [58.4, 20.6]],
 +};
 +// The dark fields between the arms: their height at the notch, and how they fall.
 +export const FIELD = { from: 22, top: 0.6, slope: 0.2 };
@@ -387,7 +431,7 @@ index df5468e..e374750 100644
 +  if (out > 73 || aside < inner) {
 +    return floorAt(out);
 +  }
-+  const upper = 9.6 + (out - 57.6) * 0.37;
++  const upper = 8.5 + (out - 57.2) * 0.435;
 +  if (aside > 19) {
 +    return Math.max(RIM.top, GATE.top - (out - 57.6) * 0.6);
 +  }
@@ -447,7 +491,7 @@ index df5468e..e374750 100644
  }
 diff --git a/main-site/js/explore/rooms/galaxy-pools-rock.js b/main-site/js/explore/rooms/galaxy-pools-rock.js
 new file mode 100644
-index 0000000..8f6891c
+index 0000000..44701f3
 --- /dev/null
 +++ b/main-site/js/explore/rooms/galaxy-pools-rock.js
 @@ -0,0 +1,209 @@
@@ -598,12 +642,12 @@ index 0000000..8f6891c
 +    }
 +    const crown = corner(0, 60.2, -14.2, 0.5);
 +    const crownEdge = corner(0.62 * side, 61.8, -14.2, 0.5);
-+    const crownMiddle = corner(side, 61.3, -14.2, 0.52);
-+    const valley = corner(0, 56.6, -45, 0.55);
-+    const shoulder = corner(0.2 * side, 54.6, -62, 0.6);
-+    const recess = corner(0, 51.2, -61, 0.3);
-+    const kitePoint = corner(0, 38, -84.5, 0.34);
-+    const knee = corner(side, 57.2, -59, 0.62);
++    const crownMiddle = corner(side, 65.6, -14.2, 0.52);
++    const valley = corner(0, 55.6, -42, 0.55);
++    const shoulder = corner(0.2 * side, 54.6, -57, 0.6);
++    const recess = corner(0, 50.4, -56, 0.3);
++    const kitePoint = corner(0, 37.2, -81, 0.34);
++    const knee = corner(side, 60, -55, 0.62);
 +    const tip = corner(side, 2.8, KEEL_TIP + 1.4, 1);
 +    const tipMiddle = corner(0, 2.8, KEEL_TIP + 1.4, 1);
 +    const bright = 0.95;
@@ -661,7 +705,7 @@ index 0000000..8f6891c
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..8cd53e9 100644
+index 4c76cef..e59d0f4 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
 @@ -5,7 +5,7 @@
@@ -682,25 +726,39 @@ index 4c76cef..8cd53e9 100644
  
  // Numbers that look random but are the same on every graphics card.
  export const CHANCE = `
-@@ -74,7 +74,7 @@ const GLOW = `
+@@ -72,9 +72,10 @@ const GLOW = `
+     float along = dot(toEye, way);
+     float wide = sqrt(max(dot(toEye, toEye) - along * along, 0.0) + 14.0);
      float gathered = (atan((far + along) / wide) - atan(along / wide)) / wide;
-     // From beside the pool one looks out of the haze, into a sky that stays black.
-     float outside = 0.16 + 0.84 * smoothstep(9.0, 30.0, length(toEye));
+-    // From beside the pool one looks out of the haze, into a sky that stays black.
+-    float outside = 0.16 + 0.84 * smoothstep(9.0, 30.0, length(toEye));
 -    return vec3(0.42, 0.08, 0.19) * gathered * exp(-wide / 15.0) * 0.72 * outside;
-+    return vec3(0.46, 0.10, 0.22) * gathered * exp(-wide / 13.0) * 1.3 * outside;
++    // From near the pool one looks out of the haze, into a sky that stays black.
++    // There only the lamps have it round them.
++    float outside = 0.10 + 0.90 * smoothstep(24.0, 62.0, length(toEye));
++    return vec3(0.46, 0.10, 0.22) * gathered * exp(-wide / 8.0) * 2.1 * outside;
    }
  `;
  
-@@ -93,6 +93,8 @@ const STONE_VERTEX = `
+@@ -93,6 +94,8 @@ const STONE_VERTEX = `
  `;
  
  const STONE_FRAGMENT = `
 +  // The weak light on the cold rock.
-+  const vec3 COLD_LIGHT = vec3(0.0135, 0.0125, 0.0285);
++  const vec3 COLD_LIGHT = vec3(0.036, 0.033, 0.064);
    uniform sampler2D uStone;
    uniform vec2 uTurn;
    varying vec3 vPlace;
-@@ -124,16 +126,17 @@ const STONE_FRAGMENT = `
+@@ -105,7 +108,7 @@ const STONE_FRAGMENT = `
+     vec3 toLamp = lamp - place;
+     float distance2 = dot(toLamp, toLamp);
+     float slant = max(dot(facing, toLamp) / sqrt(distance2 + 0.001) + 0.12, 0.0);
+-    return slant / (soft + distance2 + distance2 * distance2 * 0.05);
++    return slant / (soft + distance2 * 0.55 + distance2 * distance2 * 0.012);
+   }
+ 
+   void main() {
+@@ -124,16 +127,17 @@ const STONE_FRAGMENT = `
        }
      }
      float rough = vLook.y;
@@ -722,13 +780,15 @@ index 4c76cef..8cd53e9 100644
  
      // Into one half of one channel (see the top of this file).
      vec2 fold = abs(vPlace.xz);
-@@ -150,42 +153,66 @@ const STONE_FRAGMENT = `
+@@ -150,42 +154,85 @@ const STONE_FRAGMENT = `
      }
      vec3 place = vec3(fold.x, vPlace.y, fold.y);
      vec3 folded = vec3(foldFacing.x, facing.y, foldFacing.y);
 +    // Long straight joints where the great plates of the decks and arms meet, and
 +    // one down the middle of each prow.
 +    float line = 9.0;
++    // Far away they get fainter, not thinner than a pixel.
++    float lineWidth = max(0.03, 0.7 * fwidth(place.x + place.z));
 +    if (vPlace.y > ${real(DECK_HEIGHT - 0.12)} && vPlace.y < ${real(DECK_HEIGHT + 0.1)} && facing.y > 0.7) {
 +      float wobble = (broad.w - 0.5) * 0.25;
 +      line = min(line, abs(place.x - 24.4 + place.z * 0.12 + wobble));
@@ -740,7 +800,20 @@ index 4c76cef..8cd53e9 100644
 +    if (isStraight < 0.5 && vPlace.y > 3.5 && vPlace.y < 6.6 && place.x > 10.2) {
 +      line = min(line, abs(place.z) * 1.1 + 0.012 - 0.05 * fine.w);
 +    }
-+    open *= 1.0 - 0.85 * smoothstep(0.045, 0.012, line);
++    open *= 1.0 - 0.85 * (0.03 / lineWidth) * smoothstep(lineWidth * 1.5, lineWidth * 0.4, line);
++
++    // One outer face of each blade is pecked rough at a third of its height, as if
++    // flakes had been struck off it.
++    float turnSide = sign(vPlace.x * vPlace.z * (abs(vPlace.x) - abs(vPlace.z)));
++    if (isStraight < 0.5 && place.x > 7.12 && place.x < 8.8 && vPlace.y > ${real(DAIS_HEIGHT + 0.4)} && turnSide > 0.0 && abs(place.z) > 0.12) {
++      vec2 patchPlace = vec2(place.x - 7.35, vPlace.y - ${real(DAIS_HEIGHT + BLADE.height * 0.31)});
++      float ragged = fine.w * 0.9 + broad.w * 0.5;
++      float pecked = smoothstep(0.95, 0.7, length(patchPlace * vec2(1.25, 0.72)) + ragged - 0.62);
++      vec4 struck = texture2D(uStone, (skin + vec2(0.35, 0.2) * skin.y) * vec2(0.62, 1.05));
++      vec4 chip = texture2D(uStone, skin * 1.9 + 0.2);
++      facing = normalize(facing + (across * (struck.x - 0.5 + 0.5 * (chip.x - 0.5)) + along * (struck.y - 0.35 + 0.5 * (chip.y - 0.5))) * 6.0 * pecked);
++      open *= 1.0 - pecked * smoothstep(0.52, 0.36, struck.w * 0.7 + chip.w * 0.3);
++    }
  
 -    // The pool lights what looks at it, and a glow round it the rest.
 +    // The pool lights what looks at it. The light that hangs round it reaches the
@@ -749,16 +822,21 @@ index 4c76cef..8cd53e9 100644
      float away = length(toPool);
 -    float slant = max(dot(facing, toPool / away) * 0.8 + 0.2, 0.0);
 -    float reach = 1.0 / (1.0 + pow(away / 11.5, 3.2));
+-    float isHigh = smoothstep(-0.5, 3.6, vPlace.y);
+-    vec3 light = vec3(0.93, 0.5, 1.16) * slant * reach * 1.45 * mix(0.2, 1.0, isHigh);
+-    float glowReach = exp(-max(away - 9.0, 0.0) / 11.0);
+-    light += vec3(0.37, 0.14, 0.92) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.35, 1.0, isHigh);
 +    float toward = dot(facing, toPool / away);
 +    float slant = max(toward * 0.85 + 0.15, 0.0);
++    // The blades stand in the light from all sides.
++    float isBlade = smoothstep(7.5, 7.9, vPlace.y);
 +    float reach = 1.0 / (1.0 + pow(max(away / 11.5, 0.0), 3.2));
-     float isHigh = smoothstep(-0.5, 3.6, vPlace.y);
--    vec3 light = vec3(0.93, 0.5, 1.16) * slant * reach * 1.45 * mix(0.2, 1.0, isHigh);
-+    float looksIn = mix(0.12, 1.0, smoothstep(-0.12, 0.2, toward));
-+    vec3 light = vec3(0.93, 0.5, 1.16) * slant * reach * 1.5 * mix(0.12, 1.0, isHigh) * looksIn;
-     float glowReach = exp(-max(away - 9.0, 0.0) / 11.0);
--    light += vec3(0.37, 0.14, 0.92) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.35, 1.0, isHigh);
-+    light += vec3(0.33, 0.12, 0.92) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.10, 1.0, isHigh) * looksIn;
++    float isHigh = smoothstep(1.2, 3.55, vPlace.y);
++    float looksIn = max(mix(0.10, 1.0, smoothstep(-0.12, 0.2, toward)), isBlade);
++    vec3 light = vec3(0.88, 0.40, 1.22) * slant * reach * 1.9 * mix(0.06, 1.0, isHigh) * looksIn;
++    light += vec3(0.30, 0.07, 0.62) * isBlade * (0.55 + 0.45 * dot(facing, vec3(0.48, 0.6, -0.64)));
++    float glowReach = exp(-max(away - 9.0, 0.0) / 7.5);
++    light += vec3(0.33, 0.12, 0.92) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
 +    // Each blade throws a long shadow outward, over the dais and the prow.
 +    float behind = (1.0 - isStraight) * smoothstep(8.3, 8.8, place.x) * smoothstep(17.0, 10.0, place.x) * smoothstep(${real(DAIS_HEIGHT + 0.3)}, ${real(DAIS_HEIGHT + 0.1)}, vPlace.y);
 +    light *= 1.0 - 0.8 * behind * smoothstep(0.35, -0.35, abs(place.z) - 0.17 * place.x);
@@ -774,15 +852,16 @@ index 4c76cef..8cd53e9 100644
 -    vec3 lampSum = mix(vec3(0.30, 0.15, 0.88), vec3(0.8, 0.62, 1.0), clamp(lamps * 0.35, 0.0, 1.0)) * lamps * 2.3;
 -    float stairLamps = lampLight(place, folded, vec3(${real(STAIR_LAMPS[0][0])}, ${real(STAIR_LAMPS[0][1] + 0.2)}, ${real(CHANNEL_HALF + 0.35)}), 0.3);
 -    stairLamps += lampLight(place, folded, vec3(${real(STAIR_LAMPS[1][0])}, ${real(STAIR_LAMPS[1][1] + 0.2)}, ${real(CHANNEL_HALF + 0.35)}), 0.3);
+-    lampSum += vec3(1.0, 0.5, 0.82) * stairLamps * isStraight * 0.62;
 +${ARM_LAMPS.map(([out, aside]) => {
-+    return `    lamps += lampLight(place, folded, vec3(${real(out)}, ${real(LAMP_HEIGHT)}, ${real(aside - 0.45)}), 0.2);`;
++    return `    lamps += lampLight(place, folded, vec3(${real(out)}, ${real(LAMP_HEIGHT)}, ${real(aside - 0.45)}), 1.1);`;
 +  }).join("\n")}
-+    vec3 lampSum = mix(vec3(0.24, 0.13, 0.95), vec3(0.74, 0.56, 1.0), clamp(lamps * 0.5, 0.0, 1.0)) * lamps * 3.4;
++    vec3 lampSum = mix(vec3(0.17, 0.08, 0.95), vec3(0.80, 0.50, 1.0), clamp(lamps * 1.5, 0.0, 1.0)) * lamps * 2.0;
 +    float stairLamps = 0.0;
 +${STAIR_LAMPS.map(([out, height]) => {
 +    return `    stairLamps += lampLight(place, folded, vec3(${real(out)}, ${real(height + 0.2)}, ${real(STAIR_LAMP_ASIDE)}), 0.3);`;
 +  }).join("\n")}
-     lampSum += vec3(1.0, 0.5, 0.82) * stairLamps * isStraight * 0.62;
++    lampSum += vec3(1.0, 0.5, 0.82) * stairLamps * isStraight * 0.75;
      light += lampSum;
  
      // A breath of blue from the galaxy, wherever it stands now, and of violet
@@ -797,7 +876,8 @@ index 4c76cef..8cd53e9 100644
 +    // comes from nowhere in particular, a little stronger on what looks down.
 +    float streaks = 0.82 + 0.36 * texture2D(uStone, vec2(skin.x / 9.0, skin.y / 61.0)).w;
 +    streaks *= 1.0 - 0.10 * smoothstep(0.46, 0.5, abs(fract(skin.y / 11.0 + 0.04 * broad.w) - 0.5));
-+    light = mix(light, light * 0.35 + COLD_LIGHT * (0.62 + 0.38 * facing.y * facing.y + 0.25 * dot(facing, vec3(0.6, 0.0, 0.8))) * streaks, isCold);
++    light = mix(light, light * 0.3 + vec3(0.034, 0.032, 0.040) * (0.5 + 0.5 * facing.y), isBlack);
++    light = mix(light, light * 0.12 + COLD_LIGHT * (0.62 + 0.38 * facing.y * facing.y + 0.25 * dot(facing, vec3(0.6, 0.0, 0.8))) * streaks, isCold);
  
      vec3 colour = mix(vec3(0.80, 0.75, 0.80) * (0.72 + 0.5 * broad.w * fine.w + 0.12 * fine.w), vec3(0.20, 0.18, 0.20), isBlack);
      colour *= light * open;
@@ -806,7 +886,7 @@ index 4c76cef..8cd53e9 100644
  
      vec3 way = vPlace - cameraPosition;
      float far = length(way);
-@@ -194,8 +221,8 @@ const STONE_FRAGMENT = `
+@@ -194,8 +241,8 @@ const STONE_FRAGMENT = `
    }
  `;
  
@@ -817,7 +897,7 @@ index 4c76cef..8cd53e9 100644
  const WATER_VERTEX = `
    varying vec3 vPlace;
    void main() {
-@@ -204,14 +231,13 @@ const WATER_VERTEX = `
+@@ -204,14 +251,13 @@ const WATER_VERTEX = `
    }
  `;
  
@@ -833,7 +913,7 @@ index 4c76cef..8cd53e9 100644
    ${GLOW}
  
    // The slope of long, silky waves that hardly rise.
-@@ -269,21 +295,23 @@ const WATER_FRAGMENT = `
+@@ -269,21 +315,23 @@ const WATER_FRAGMENT = `
      vec3 bounced = reflect(way, facing);
      bounced.y = abs(bounced.y);
      float grazing = 1.0 - max(dot(-way, facing), 0.0);
@@ -855,7 +935,7 @@ index 4c76cef..8cd53e9 100644
      float well = exp(-middle * middle / ${real(POOL_MIDDLE * POOL_MIDDLE * 1.3)});
      float rings = 0.75 + 0.25 * sin(middle * 6.0 - uSeconds * 1.5);
 -    milk += vec3(0.32, 0.46, 0.62) * well * rings;
-+    milk += vec3(0.11, 0.16, 0.21) * well * rings;
++    milk += vec3(0.05, 0.08, 0.11) * well * rings;
  
 -    vec3 mirrored = skyLight(bounced) * 1.25 + poolGlow(vPlace, bounced, 400.0);
 +    // Only the blades are seen in it, as pale upright streaks, and none of the sky.
@@ -863,7 +943,17 @@ index 4c76cef..8cd53e9 100644
      vec4 blade = bladeLight(vPlace, bounced);
      mirrored = mix(mirrored, blade.rgb, blade.a);
      vec3 colour = mix(milk, mirrored, mirror);
-@@ -351,11 +379,15 @@ const FLARE_VERTEX = `
+@@ -341,7 +389,8 @@ const STAR_FRAGMENT = `
+   }
+ `;
+ 
+-// Lamps (kind 0), and the star where the beam begins (kind 1), as upright cards.
++// Lamps (kind 0), the red air round them (kind -1), and the star where the beam
++// begins (kind 1), as upright cards.
+ const FLARE_VERTEX = `
+   attribute vec4 flare;
+   varying vec2 vCorner;
+@@ -351,11 +400,18 @@ const FLARE_VERTEX = `
      vec3 middle = flare.xyz;
      vKind = flare.w;
      float far = distance(cameraPosition, middle);
@@ -872,6 +962,9 @@ index 4c76cef..8cd53e9 100644
      if (vKind > 0.5) {
 -      size = max(5.0, far * 0.03);
 +      size = max(2.0, far * 0.012);
++    }
++    if (vKind < -0.5) {
++      size *= 3.4;
      }
      vShare = clamp(60.0 / max(far, 1.0), 0.25, 1.0);
 +    if (vKind > 0.5) {
@@ -881,11 +974,20 @@ index 4c76cef..8cd53e9 100644
      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
      vec3 toEye = normalize(cameraPosition - middle);
-@@ -377,15 +409,9 @@ const FLARE_FRAGMENT = `
-     if (vKind < 0.5) {
-       light += vec3(9.0, 7.6, 7.4) * exp(-far * far * 190.0);
-       light += vec3(1.0, 0.26, 0.24) * exp(-far * 5.2) * 1.0;
+@@ -374,18 +430,15 @@ const FLARE_FRAGMENT = `
+     float far = length(place);
+     float edge = max(0.0, 1.0 - length(vCorner));
+     vec3 light = vec3(0.0);
+-    if (vKind < 0.5) {
+-      light += vec3(9.0, 7.6, 7.4) * exp(-far * far * 190.0);
+-      light += vec3(1.0, 0.26, 0.24) * exp(-far * 5.2) * 1.0;
 -      light += vec3(1.0, 0.36, 0.42) * exp(-abs(place.x) * 34.0) * exp(-abs(place.y) * 2.3) * 0.85;
++    if (vKind < -0.5) {
++      // The soft red air round a lamp, which has no hard middle.
++      light += vec3(0.30, 0.045, 0.085) * exp(-far * far * 5.0) * edge;
++    } else if (vKind < 0.5) {
++      light += vec3(9.0, 7.0, 7.4) * exp(-far * far * 260.0);
++      light += vec3(1.0, 0.22, 0.26) * exp(-far * 5.6) * 0.8;
 +      light += vec3(1.0, 0.36, 0.42) * exp(-abs(place.x) * 30.0) * exp(-abs(place.y) * 1.9) * 1.1;
      } else {
        light += vec3(3.0, 3.2, 3.4) * exp(-far * 9.0);
@@ -898,7 +1000,7 @@ index 4c76cef..8cd53e9 100644
      }
      gl_FragColor = vec4(light * edge * vShare, 1.0);
    }
-@@ -413,6 +439,7 @@ const BEAM_FRAGMENT = `
+@@ -413,6 +466,7 @@ const BEAM_FRAGMENT = `
      float aside = abs(vCorner.x);
      float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
      light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
@@ -1132,10 +1234,21 @@ index 11edc48..cf46d9e 100644
      step,
      // All of it as one geometry.
 diff --git a/main-site/js/explore/rooms/galaxy-pools-sky.js b/main-site/js/explore/rooms/galaxy-pools-sky.js
-index 2fe31ab..5bc0692 100644
+index 2fe31ab..6e68ec6 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-sky.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-sky.js
-@@ -18,7 +18,7 @@ function wayFrom(first, second) {
+@@ -1,6 +1,7 @@
+-// Explore: the stars over the Galaxy Pools, as points in one mesh. They lie in
+-// loose clusters, with more small ones than big ones, as in the real sky there.
+-// Which way they stand and the picture of the galaxy are in galaxy-pools-shades.js.
++// Explore: the stars over the Galaxy Pools, as points in one mesh, and the odd
++// shooting star, a thin line of its own. The stars lie in loose clusters, with
++// more small ones than big ones, as in the real sky there. Which way they stand
++// and the picture of the galaxy are in galaxy-pools-shades.js.
+ import { GALAXY } from "./galaxy-pools-shades.js";
+ import { chanceAt } from "./galaxy-pools-shape.js";
+ 
+@@ -18,7 +19,7 @@ function wayFrom(first, second) {
  // How much a direction lies in the bright part of the galaxy, 0 to 1.
  function galaxyShare(way) {
    const ahead = way[1] * Math.sin(GALAXY.height) - way[2] * Math.cos(GALAXY.height);
@@ -1144,7 +1257,7 @@ index 2fe31ab..5bc0692 100644
  }
  
  // The stars as a geometry: position is the way to a star; star is { size, light,
-@@ -28,9 +28,9 @@ export function makeStars(THREE, quality) {
+@@ -28,9 +29,9 @@ export function makeStars(THREE, quality) {
    const positions = [];
    const stars = [];
    const tints = [];
@@ -1156,7 +1269,7 @@ index 2fe31ab..5bc0692 100644
        // Part of a cluster.
        const cluster = Math.floor(chanceAt(index, 3, 1) * CLUSTERS);
        const middle = wayFrom(chanceAt(cluster, 4, 9), chanceAt(cluster, 5, 9));
-@@ -43,6 +43,10 @@ export function makeStars(THREE, quality) {
+@@ -43,6 +44,10 @@ export function makeStars(THREE, quality) {
          return value / size;
        });
      }
@@ -1167,7 +1280,7 @@ index 2fe31ab..5bc0692 100644
      // The galaxy hides most of what is behind it.
      if (chanceAt(index, 8, 1) < galaxyShare(way) * 0.85) {
        continue;
-@@ -58,7 +62,7 @@ export function makeStars(THREE, quality) {
+@@ -58,7 +63,7 @@ export function makeStars(THREE, quality) {
        tint = [0.55, 0.74, 1];
      }
      positions.push(way[0], way[1], way[2]);
@@ -1176,8 +1289,117 @@ index 2fe31ab..5bc0692 100644
      tints.push(tint[0], tint[1], tint[2]);
    }
    const geometry = new THREE.BufferGeometry();
+@@ -67,3 +72,108 @@ export function makeStars(THREE, quality) {
+   geometry.setAttribute("tint", new THREE.BufferAttribute(new Float32Array(tints), 3));
+   return geometry;
+ }
++
++// A shooting star: seconds between two of them, how long one lasts, and how long
++// its line is and how far it flies, in radians.
++const SHOOTING = { waitLeast: 40, waitMost: 90, lasts: 1.3, line: 0.13, flight: 0.42 };
++
++const SHOOTING_VERTEX = `
++  uniform vec3 uFrom;
++  uniform vec3 uAlong;
++  uniform float uHead;
++  uniform float uPixels;
++  varying float vTail;
++  varying float vAcross;
++  void main() {
++    vTail = position.x;
++    vAcross = position.y;
++    float angle = uHead - (1.0 - position.x) * ${SHOOTING.line.toFixed(4)};
++    vec3 way = uFrom * cos(angle) + uAlong * sin(angle) + cross(uFrom, uAlong) * position.y * 1.6 / uPixels;
++    vec4 place = projectionMatrix * vec4(mat3(viewMatrix) * way, 1.0);
++    gl_Position = vec4(place.xy, place.w * 0.999999, place.w);
++  }
++`;
++const SHOOTING_FRAGMENT = `
++  uniform vec3 uTint;
++  uniform float uLight;
++  varying float vTail;
++  varying float vAcross;
++  void main() {
++    float light = vTail * vTail * max(1.0 - abs(vAcross), 0.0) * smoothstep(1.0, 0.97, vTail);
++    gl_FragColor = vec4(uTint * light * uLight, 1.0);
++  }
++`;
++
++// Makes the one shooting star, a hair-thin line that crosses the sky now and
++// then. Returns { mesh, update(delta, pixels, isReduced), dispose() }; `pixels` is
++// the height of one radian in the middle of the picture.
++export function createShootingStar(THREE) {
++  const uniforms = {
++    uFrom: { value: new THREE.Vector3(0, 0, -1) },
++    uAlong: { value: new THREE.Vector3(1, 0, 0) },
++    uHead: { value: 0 },
++    uPixels: { value: 500 },
++    uTint: { value: new THREE.Vector3(1, 1, 1) },
++    uLight: { value: 0 },
++  };
++  const material = new THREE.ShaderMaterial({ vertexShader: SHOOTING_VERTEX, fragmentShader: SHOOTING_FRAGMENT, uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
++  geometry.setIndex([0, 1, 2, 0, 2, 3]);
++  const mesh = new THREE.Mesh(geometry, material);
++  mesh.frustumCulled = false;
++  mesh.visible = false;
++  let waiting = SHOOTING.waitLeast * 0.5;
++  let flown = 0;
++
++  // Picks where the next one flies: high up, and falling a little.
++  function begin() {
++    const around = Math.random() * Math.PI * 2;
++    const up = 0.45 + Math.random() * 0.5;
++    const from = uniforms.uFrom.value.set(Math.sin(around) * Math.cos(up), Math.sin(up), Math.cos(around) * Math.cos(up));
++    let side = 1;
++    if (Math.random() < 0.5) {
++      side = -1;
++    }
++    const along = uniforms.uAlong.value.set(Math.cos(around) * side, -0.2 - Math.random() * 0.6, -Math.sin(around) * side);
++    along.addScaledVector(from, -along.dot(from)).normalize();
++    if (Math.random() < 0.4) {
++      uniforms.uTint.value.set(1, 0.72, 0.5);
++    } else {
++      uniforms.uTint.value.set(0.92, 0.96, 1);
++    }
++    flown = 0;
++    mesh.visible = true;
++  }
++
++  return {
++    mesh,
++    begin,
++    update(delta, pixels, isReduced) {
++      if (isReduced) {
++        mesh.visible = false;
++        return;
++      }
++      if (!mesh.visible) {
++        waiting -= delta;
++        if (waiting <= 0) {
++          waiting = SHOOTING.waitLeast + Math.random() * (SHOOTING.waitMost - SHOOTING.waitLeast);
++          begin();
++        }
++        return;
++      }
++      flown += delta / SHOOTING.lasts;
++      if (flown >= 1) {
++        mesh.visible = false;
++        return;
++      }
++      uniforms.uPixels.value = pixels;
++      uniforms.uHead.value = flown * SHOOTING.flight;
++      uniforms.uLight.value = 1.5 * Math.sin(Math.PI * flown);
++    },
++    dispose() {
++      geometry.dispose();
++      material.dispose();
++    },
++  };
++}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-stone.js b/main-site/js/explore/rooms/galaxy-pools-stone.js
-index 2960539..7b8299e 100644
+index 2960539..eadc0d3 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-stone.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-stone.js
 @@ -1,19 +1,17 @@
@@ -1221,7 +1443,7 @@ index 2960539..7b8299e 100644
    for (let index = ARM_EDGE.length - 1; index >= 0; index -= 1) {
      side.push(ARM_EDGE[index]);
    }
-@@ -36,7 +37,14 @@ function addWedge(mason, angle) {
+@@ -36,118 +37,192 @@ function addWedge(mason, angle) {
      return placeOn(angle + EIGHTH, out, -aside);
    }).reverse();
    const outline = [...first, placeOn(angle + EIGHTH / 2, NOTCH_OUT, 0), ...second];
@@ -1237,7 +1459,11 @@ index 2960539..7b8299e 100644
    // The raised plate before the notch, broken in two along its middle.
    const middle = angle + EIGHTH / 2;
    for (const sign of [-1, 1]) {
-@@ -47,107 +55,174 @@ function addWedge(mason, angle) {
+-    const half = [[16.5, 0.05], [16.2, 2.3], [17.6, 3.7], [19.2, 2.5], [18.9, 0.05]].map(([out, aside]) => {
++    const half = [[15.6, 0.05], [15.3, 2.4], [17.3, 3.9], [19.1, 2.5], [18.9, 0.05]].map(([out, aside]) => {
+       return placeOn(middle, out, aside * sign);
+     });
+     mason.block(half, DECK_HEIGHT - 0.1, PLATE_HEIGHT + sign * 0.03, { wear: 0.05, bevel: 0.07, footShade: 0.12, lean: [0.004 * sign, 0.006] });
    }
  }
  
@@ -1306,11 +1532,11 @@ index 2960539..7b8299e 100644
 +  const away = placeOn(angle, 1, 0);
 +  const levels = [1, 0.85, CREASE.up, 0.33, -0.06];
 +  for (let index = 1; index < levels.length; index += 1) {
-+    const upper = corner(end, levels[index - 1], 0.4, 0.03);
-+    const lower = corner(end, levels[index], 0.3, 0.03);
++    const upper = corner(end, levels[index - 1], 0.3, 0.03);
++    const lower = corner(end, levels[index], 0.14, 0.03);
 +    const back = [upper, lower].map((place) => {
 +      const [x, z] = placeOn(angle, end, side * (wallAt(ARM_END, 1) + 0.5));
-+      return [x, place[1], z, 0.4];
++      return [x, place[1], z, 0.2];
 +    });
 +    mason.quad(upper, back[0], back[1], lower, [away[0], 0, away[1]], 1);
 +  }
@@ -1586,17 +1812,18 @@ index 2960539..7b8299e 100644
    return mason.finish(THREE);
  }
 diff --git a/main-site/js/explore/rooms/galaxy-pools.js b/main-site/js/explore/rooms/galaxy-pools.js
-index 49ece66..7b3df90 100644
+index 49ece66..8ce4db8 100644
 --- a/main-site/js/explore/rooms/galaxy-pools.js
 +++ b/main-site/js/explore/rooms/galaxy-pools.js
-@@ -8,13 +8,14 @@
+@@ -8,16 +8,17 @@
  //   galaxy-pools-plan.js    measures, and where one can stand
  //   galaxy-pools-shape.js   how stone is cut
  //   galaxy-pools-stone.js   the star, one quarter of it
 +//   galaxy-pools-rock.js    the slabs round the star and the body of stone under it
  //   galaxy-pools-shades.js  how everything is lit
  //   galaxy-pools-paint.js   the pictures of the galaxy, the veils and the stone
- //   galaxy-pools-sky.js     the stars
+-//   galaxy-pools-sky.js     the stars
++//   galaxy-pools-sky.js     the stars, and a shooting star now and then
  //   galaxy-pools-water.js   the ripples
  // The soft glow over each picture is Explore's own (../finish.js).
  import { canUseWebGl2, loadThree } from "../../play/verity-scene-common.js";
@@ -1604,8 +1831,12 @@ index 49ece66..7b3df90 100644
 +import { ARM_LAMPS, BEAM, LAMP_HEIGHT, STAIR_LAMPS, STAIR_LAMP_ASIDE, WATER_HEIGHT, isInPool, stoneHeightAt } from "./galaxy-pools-plan.js";
  import { paintPictures } from "./galaxy-pools-paint.js";
  import { WATER_REACH, createShades } from "./galaxy-pools-shades.js";
- import { makeStars } from "./galaxy-pools-sky.js";
-@@ -40,12 +41,12 @@ function makeFlares(THREE) {
+-import { makeStars } from "./galaxy-pools-sky.js";
++import { createShootingStar, makeStars } from "./galaxy-pools-sky.js";
+ import { makeQuarter } from "./galaxy-pools-stone.js";
+ import { createRipples } from "./galaxy-pools-water.js";
+ 
+@@ -40,17 +41,18 @@ function makeFlares(THREE) {
    const flares = [];
    for (let channel = 0; channel < 8; channel += 1) {
      const angle = (channel * Math.PI) / 4;
@@ -1621,3 +1852,44 @@ index 49ece66..7b3df90 100644
        }
      }
      for (const [out, height, aside] of lamps) {
+       for (const side of [-aside, aside]) {
+         flares.push(out * Math.sin(angle) + side * Math.cos(angle), height, out * Math.cos(angle) - side * Math.sin(angle), 0);
++        flares.push(out * Math.sin(angle) + side * Math.cos(angle), height, out * Math.cos(angle) - side * Math.sin(angle), -1);
+       }
+     }
+   }
+@@ -127,6 +129,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+   stars.frustumCulled = false;
+   stars.renderOrder = -2;
+   scene.add(stars);
++  const shootingStar = createShootingStar(THREE);
++  shootingStar.mesh.renderOrder = -2;
++  scene.add(shootingStar.mesh);
+   addLight(new THREE.PlaneGeometry(2, 2), shades.beam, -1);
+   addLight(makeFlares(THREE), shades.flares, 1);
+ 
+@@ -150,6 +155,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+     shared.uSeconds.value = seconds;
+     shared.uTurn.value.set(Math.cos(turn), Math.sin(turn));
+     shared.uPixels.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
++    shootingStar.update(delta, shared.uPixels.value, isReduced);
+     renderer.info.reset();
+     finish.render(scene, camera);
+   }
+@@ -173,6 +179,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+           item.geometry.dispose();
+         }
+       });
++      shootingStar.dispose();
+       shades.dispose();
+       pictures.dispose();
+       ripples.dispose();
+@@ -192,6 +199,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+       setTurn(value) {
+         turn = value;
+       },
++      // Sends a shooting star at once.
++      sendStar: shootingStar.begin,
+       getTurn() {
+         return turn;
+       },
