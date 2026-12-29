@@ -42,7 +42,7 @@ const ROCKS = [
 ];
 
 // A reed or a long blade of grass: a thin leaf in three pieces that bends over as it
-// rises, dark at its foot with the dawn on its tip.
+// rises, dark at its foot, pale and dry at its tip.
 function pushReed(random, root, tall, positions, colours) {
   const turn = random() * 6.283;
   const bend = tall * (0.05 + random() * random() * 0.7);
@@ -56,7 +56,7 @@ function pushReed(random, root, tall, positions, colours) {
     const half = wide * (1 - share * 0.85);
     const x = root[0] + Math.cos(turn) * out;
     const z = root[2] + Math.sin(turn) * out;
-    const tone = [(0.03 + 0.2 * share * share) * light, (0.022 + 0.115 * share * share) * light, (0.01 + 0.04 * share * share) * light];
+    const tone = [(0.05 + 0.3 * share * share) * light, (0.07 + 0.3 * share * share) * light, (0.02 + 0.11 * share * share) * light];
     rows.push({ left: [x - half, root[1] + height, z], right: [x + half, root[1] + height, z], tone });
   }
   for (let step = 0; step < 3; step += 1) {
@@ -139,12 +139,12 @@ function rockGeometry(THREE, random) {
     }
     // Anticlockwise from above, so that the faces look outward.
     points.reverse();
-    slabs.push(dressStone(THREE, slabGeometry(THREE, points, top, top + 0.55), { stone: "#8a8a86", moss: "#6a6236", mossy: 0.34, bright: 0.86, tile: 1.7, sunWay: [-0.3, 0.75, -0.2] }));
+    slabs.push(dressStone(THREE, slabGeometry(THREE, points, top, top + 0.55), { stone: "#a3a59a", moss: "#76823f", mossy: 0.36, bright: 1.05, tile: 1.7, sunWay: [0.45, 0.77, 0.45] }));
   }
   return joinGeometries(THREE, slabs);
 }
 
-// Lily pads, green gone brown, and yellow and red leaves floating among them.
+// Lily pads, green ones, and yellow and red leaves floating among them.
 function addPads(THREE, context, material, floor) {
   const { group, random, quality } = context;
   const parts = [];
@@ -153,14 +153,14 @@ function addPads(THREE, context, material, floor) {
     const mat = lilyMat(THREE, random, 7, countFor(quality, 14, 10, 7));
     const colours = mat.getAttribute("color");
     for (let index = 0; index < colours.count; index += 1) {
-      colours.setXYZ(index, colours.getX(index) * 0.13, colours.getY(index) * 0.075, colours.getZ(index) * 0.022);
+      colours.setXYZ(index, colours.getX(index) * 0.15, colours.getY(index) * 0.17, colours.getZ(index) * 0.04);
     }
     mat.translate(spot[0], floor, spot[1]);
     parts.push(mat);
     for (let leaf = 0; leaf < 16; leaf += 1) {
       const turn = random() * 6.283;
       const away = 0.4 + random() * 1.5;
-      spots.push([spot[0] + Math.cos(turn) * away * 1.3, floor + 0.012, spot[1] + Math.sin(turn) * away]);
+      spots.push([spot[0] + Math.cos(turn) * away * 1.3, floor + 0.034, spot[1] + Math.sin(turn) * away]);
     }
   }
   const pads = new THREE.Mesh(joinGeometries(THREE, parts), material);

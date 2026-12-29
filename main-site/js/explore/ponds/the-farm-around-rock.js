@@ -5,7 +5,7 @@
 import { countFor } from "../../fishing/scene-parts.js";
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { distanceToPath } from "./around-kit.js";
-import { CLIFF, DITCH, cliffTopAt, insideCliff } from "./the-farm-around-land.js";
+import { CLIFF, DITCH, bareShare, cliffTopAt, insideCliff } from "./the-farm-around-land.js";
 import { ROCK, lookOf } from "./the-farm-around-look.js";
 
 const SEED = 613;
@@ -13,7 +13,7 @@ const SEED = 613;
 // Adds one rock: a ball pressed toward a block, lumpy, split into layers, with a
 // flattened top. `shape`: { x, y (its middle), z, wide, tall, deep (half sizes),
 // turn, square (0 round to 1 a block), layers (how strongly it is split), detail
-// (0 to 4), moss, tilt }.
+// (0 to 4), moss, tilt, tint (its colour) }.
 export function addBoulder(THREE, pile, random, shape) {
   const { wide, tall, deep } = shape;
   let square = 0.55;
@@ -108,7 +108,11 @@ export function addBoulder(THREE, pile, random, shape) {
   const light = 0.86 + random() * 0.24;
   pile.moveTo(shape.x, shape.y, shape.z);
   pile.setFootShade(0);
-  pile.add(geometry, lookOf(ROCK, 7, [0.98 * light, 0.96 * light, 0.9 * light], moss), true);
+  let tint = [1.06, 1.02, 0.94];
+  if (shape.tint !== undefined) {
+    tint = shape.tint;
+  }
+  pile.add(geometry, lookOf(ROCK, 7, [tint[0] * light, tint[1] * light, tint[2] * light], moss), true);
 }
 
 // Joins a grid of places ([column][row] of Vector3) into the pile, with one
@@ -218,7 +222,7 @@ export async function addCliff(THREE, pile, { quality, heightAt, breathe }) {
   columns.reverse();
   pile.moveTo(0, 0, 0);
   pile.setFootShade(0);
-  addSkin(THREE, pile, columns, lookOf(ROCK, 8.5, [0.64, 0.57, 0.48], 0.5));
+  addSkin(THREE, pile, columns, lookOf(ROCK, 8.5, [0.98, 1, 0.94], 0.6));
 }
 
 // The ledges of the headland, from its tip back along both sides:
@@ -227,7 +231,7 @@ const LEDGES = [
   [-52, -43.5, 0.2, 5.4, 1.9, 3.6, 0.1], [-45, -40, 0.9, 4.6, 2.1, 3.4, -0.5], [-58.5, -41.5, 0.7, 4.8, 2, 3.2, 0.3], [-50, -39.4, 2.6, 4.7, 1.6, 3.1, -0.1], [-56, -37.6, 3.1, 4.2, 1.5, 3, 0.4],
   [-41, -35.6, 0.5, 3.8, 2.1, 3.7, -0.8], [-44.5, -34.6, 2.4, 3.7, 1.7, 3.1, -0.5], [-38, -30.4, 0.4, 3.4, 1.8, 3.6, -1], [-40.6, -28.4, 2.3, 3.2, 1.5, 3.2, -0.9], [-34.4, -24, 0.3, 3.1, 1.4, 3, -0.8],
   [-65, -39, 0.4, 4.1, 2, 3.2, 0.5], [-70.6, -34.4, 0.2, 3.8, 1.8, 3.4, 0.7], [-66.8, -33.8, 2.4, 3.3, 1.6, 2.8, 0.6], [-77, -29, 0.1, 3.6, 1.5, 2.8, 0.6], [-37, -20.6, 1.5, 2.6, 1.2, 2.4, -0.4],
-  [-47.6, -20, 4.3, 3.6, 1.1, 2.5, 0.3], [-51.8, -15.4, 3.5, 2.8, 1.1, 2.1, 0.9], [-61, -21.6, 4.4, 3, 1, 2.3, -0.3], [-58, -5, 2.5, 4.4, 1.3, 2.8, 0.25], [-65.4, -2.2, 2.6, 3.6, 1.2, 2.7, -0.2], [-52, 1.2, 2.3, 2.6, 0.8, 1.9, 0.5],
+  [-47.6, -20, 4.3, 3.6, 1.1, 2.5, 0.3], [-51.8, -15.4, 3.5, 2.8, 1.1, 2.1, 0.9], [-61, -21.6, 4.4, 3, 1, 2.3, -0.3], [-61.4, -5, 2.5, 3.8, 1.3, 2.8, 0.25], [-65.4, -2.2, 2.6, 3.6, 1.2, 2.7, -0.2],
 ];
 
 // The mossy steps at the foot of the cliff, and the shelf over the lake on the
@@ -242,15 +246,23 @@ const STEPS = [
 // The broad mossy shelves in the grass between the shore and the barn: the same,
 // but the height is over the ground.
 const SHELVES = [
-  [-48, 9.4, 0.1, 5, 1.1, 3.2, 0.35], [-45.4, 7.6, 0.7, 3.4, 0.9, 2.4, 0.1], [-52.6, 11.2, -0.1, 3, 0.9, 2.3, 0.8],
+  [-57, 8.4, 0.1, 3.8, 1.1, 2.6, 0.35],
   [-66.6, 10.6, 0.3, 4.8, 1.5, 3.4, -0.4], [-69.4, 8.4, 1.4, 3.8, 1.2, 2.7, -0.2], [-62.6, 13.4, -0.1, 3.2, 0.9, 2.2, -0.7], [-73.4, 12.6, 0.2, 3.4, 1.2, 2.8, 0.3],
+];
+
+// The pale ledges on both banks of the river and the broad shelf below the barn's
+// open deck: like LEDGES, their heights over the sea.
+const RIVER_LEDGES = [
+  [-73.5, 75.4, 1.9, 4.6, 1.1, 2.6, 0.1], [-79.6, 75.8, 1.7, 3.6, 1, 2.2, -0.15], [-70.6, 77.4, 1.3, 2.6, 0.8, 1.6, 0.4], [-86.8, 77.4, 1.8, 3.8, 1.3, 2, -0.1], [-93.8, 79.6, 1.8, 3.4, 1.3, 1.9, 0.1], [-100, 82, 1.9, 3.2, 1.3, 1.9, 0.3],
+  [-75.6, 90.6, 2, 3.4, 1.2, 1.8, 0.06], [-82.6, 91.6, 2, 3.8, 1.3, 1.9, 0.12], [-90.4, 93.6, 2, 3.4, 1.3, 1.9, 0.2], [-97.6, 96.4, 2, 3.4, 1.4, 2, 0.1], [-57, 87.4, 1.9, 3, 1.1, 1.8, -0.1], [-51, 85.6, 1.8, 2.6, 1, 1.7, -0.2],
+  [-58.6, 75, 1.5, 2, 0.8, 1.3, 0.2],
 ];
 
 // Stones along the ditch's far bank and in the hollows: [x, z, size].
 const BANK_STONES = [
-  [-30, 80.6, 1.4], [-36, 82, 1.9], [-42, 82.8, 1.3], [-55, 85.6, 2.1], [-60, 87.6, 1.5], [-72, 89, 1.7], [-78, 88.6, 2.2], [-86, 90.4, 1.6], [-94, 93.4, 2.1], [-101, 96, 1.4], [-29, 71.6, 1.2], [-58, 78.4, 1.1], [-70, 80, 1.5], [-90, 83.6, 1.8],
-  [-92, 72, 1.9], [-89.6, 77, 1.2], [-96, 76.4, 1.5], [-101, 57, 1.4], [-98, 60.8, 0.9], [-47.6, 4.6, 0.8], [-41, 6, 0.7], [-55.4, 13.2, 0.75], [-37, 11, 1], [-24.6, 4, 0.9], [-20.6, 1.4, 0.7], [-15.4, -1.4, 0.8], [-24, -6.6, 1.2], [-29, -9.4, 1.4],
-  [-106, 40, 2], [-100, 24, 1.4], [-91, 15, 1.7], [-88, 8, 1.1], [-112, 103, 1.6], [-29, 104, 1.9], [-31, 113, 1.3], [-28, 123, 1.7],
+  [-30, 80.6, 1.4], [-36, 82, 1.9], [-42, 82.8, 1.3], [-46, 84, 1.1], [-79, 88.2, 0.9], [-87, 90, 1], [-94, 91.4, 1.1], [-29, 71.6, 1.2], [-55, 78.4, 0.9], [-76.6, 79.4, 0.8], [-83.6, 80.4, 1], [-90, 82, 1], [-49.6, 60.6, 0.9], [-55.6, 62.6, 1.1], [-34, 63.4, 0.8], [-57.6, 70.2, 1.2],
+  [-92, 72, 1.9], [-89.6, 77, 1.2], [-96, 76.4, 1.5], [-101, 57, 1.4], [-98, 60.8, 0.9], [-55.4, 13.2, 0.75], [-29, -9.4, 1.4], [-40.4, -7, 0.9],
+  [-111, 40, 2], [-100, 24, 1.4], [-91, 15, 1.7], [-88, 8, 1.1], [-112, 103, 1.6], [-29, 104, 1.9], [-31, 113, 1.3], [-28, 123, 1.7],
 ];
 
 // Lays every loose rock.
@@ -263,31 +275,34 @@ export async function addRocks(THREE, pile, { quality, random, heightAt, breathe
   for (const [x, z, rise, wide, tall, deep, turn] of SHELVES) {
     addBoulder(THREE, pile, random, { x, y: heightAt(x, z) + rise - 0.35, z, wide, tall: tall + 0.35, deep, turn, square: 0.75, layers: 1, detail: large, moss: 0.6 });
   }
+  for (const [x, z, y, wide, tall, deep, turn] of RIVER_LEDGES) {
+    addBoulder(THREE, pile, random, { x, y, z, wide, tall, deep, turn, square: 0.86, layers: 0.8, detail: large, moss: 0.3, tint: [1.24, 1.2, 1.08] });
+  }
   await breathe();
   for (const [x, z, size] of BANK_STONES) {
     addBoulder(THREE, pile, random, { x, y: heightAt(x, z) + size * 0.12, z, wide: size, tall: size * 0.62, deep: size * 0.78, turn: random() * 6.283, square: 0.4, layers: 0.6, detail: small, moss: 0.7 });
   }
   await breathe();
-  const count = countFor(quality, 150, 54, 14);
+  const count = countFor(quality, 112, 36, 14);
   for (let index = 0; index < count; index += 1) {
     const x = -118 + random() * 122;
     const z = -20 + random() * 150;
     const height = heightAt(x, z);
     const isClear = height > 0.3 && insideCliff(x, z) < -1 && fractalNoise(x * 0.08, z * 0.08, SEED + 20, 2) > 0.46;
-    if (isClear && !(x > -44 && x < -12 && z > 12 && z < 52) && !(x > -86 && x < -58 && z > 22 && z < 54) && !(Math.abs(x + 66) < 32 && Math.abs(z - 116) < 18) && distanceToPath(DITCH, x, z) > 1) {
+    if (isClear && !(x > -58 && x < -12 && z > -10 && z < 62) && !(x > -90 && x < -56 && z > 22 && z < 58) && !(Math.abs(x + 66) < 32 && Math.abs(z - 116) < 18) && distanceToPath(DITCH, x, z) > 1 && bareShare(x, z) < 0.4) {
       const size = 0.22 + random() * random() * 0.9;
-      addBoulder(THREE, pile, random, { x, y: height + size * 0.1, z, wide: size, tall: size * 0.6, deep: size * 0.8, turn: random() * 6.283, square: 0.35, layers: 0.4, detail: small, moss: 0.5 });
+      addBoulder(THREE, pile, random, { x, y: height + size * 0.1, z, wide: size, tall: size * 0.6, deep: size * 0.8, turn: random() * 6.283, square: 0.35, layers: 0.4, detail: Math.min(small, 1), moss: 0.5 });
     }
   }
   // Rocks among the trees on the cliff.
-  const above = countFor(quality, 40, 16, 5);
+  const above = countFor(quality, 34, 12, 5);
   for (let index = 0; index < above; index += 1) {
     const x = -8 + random() * 108;
     const z = 2 + random() * 100;
     const inside = insideCliff(x, z);
     if (inside > 6) {
       const size = 0.9 + random() * 2.6;
-      addBoulder(THREE, pile, random, { x, y: heightAt(x, z) + size * 0.08, z, wide: size * 1.2, tall: size * 0.62, deep: size, turn: random() * 6.283, square: 0.5, layers: 0.7, detail: small, moss: 0.8 });
+      addBoulder(THREE, pile, random, { x, y: heightAt(x, z) + size * 0.08, z, wide: size * 1.2, tall: size * 0.62, deep: size, turn: random() * 6.283, square: 0.5, layers: 0.7, detail: Math.min(small, 1), moss: 0.8 });
     }
   }
 }

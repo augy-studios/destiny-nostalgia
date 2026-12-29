@@ -43,9 +43,9 @@ const PLANK_GAP = 0.012;
 const STRIPS = 8;
 const BOARD_LENGTH = 5;
 
-// The planks' light: greenish tan. The beams': pale and pinkish.
-const PLANK_LIGHT = [1.52, 0.96, 0.7];
-const BEAM_LIGHT = [2.2, 1.18, 0.92];
+// The planks' light: silvery tan in full sun. The beams': paler.
+const PLANK_LIGHT = [1.6, 1.34, 1.14];
+const BEAM_LIGHT = [2.05, 1.66, 1.42];
 
 // The posts: where each stands, how high its top is, how thick it is, and how far it
 // leans over (metres at its top). The two far out in the lake stand either side of the
@@ -187,15 +187,15 @@ function boardGeometry(THREE, random, tile) {
     boards.addFace([x - beamHalf, far], [x - beamHalf, near], PLANK_TOP - 0.02, top, dimmed(BEAM_LIGHT, 0.42));
     boards.addFace([x + beamHalf, near], [x + beamHalf, far], PLANK_TOP - 0.02, top, dimmed(BEAM_LIGHT, 0.42));
   }
-  // Beams along the ends, whose near sides are in shade.
+  // Beams along the ends, whose near sides the sun lights.
   for (const beam of [[ARM_RIGHT_X + BEAM_WIDE, RIGHT_X, FRONT_Z], [LEFT_X, ARM_RIGHT_X, ARM_FRONT_Z]]) {
     const [left, right, near] = beam;
     boards.addTop(left, right, near - beamHalf, BEAM_WIDE, EDGE_TOP, BEAM_LIGHT);
-    boards.addFace([left, near], [right, near], PLANK_TOP - 0.02, EDGE_TOP, dimmed(BEAM_LIGHT, 0.36));
+    boards.addFace([left, near], [right, near], PLANK_TOP - 0.02, EDGE_TOP, dimmed(BEAM_LIGHT, 0.66));
   }
   // The right sides of the arm and of the jetty, down to the water: a deep beam under the
   // planks.
-  const outer = dimmed([1.3, 0.8, 0.52], 0.5);
+  const outer = dimmed([1.3, 1.02, 0.76], 0.62);
   boards.addFace([ARM_RIGHT_X + BEAM_WIDE, FRONT_Z - BEAM_WIDE], [ARM_RIGHT_X + BEAM_WIDE, ARM_FRONT_Z - BEAM_WIDE], 0, PLANK_TOP - 0.02, outer);
   boards.addFace([RIGHT_X + BEAM_WIDE, 0.7], [RIGHT_X + BEAM_WIDE, FRONT_Z - BEAM_WIDE], -0.02, PLANK_TOP - 0.02, outer);
   return boards.finish(THREE);
@@ -278,8 +278,8 @@ function paintPosts(random, size) {
   return canvas;
 }
 
-// Every post as one shape. The sun stands ahead, so the side toward the player is in soft
-// shade and both edges catch a warm rim.
+// Every post as one shape. The sun stands high behind the player's right shoulder, so
+// that the right near side is bright and the far left one lies in blue shade.
 export function postGeometry(THREE, sides) {
   const parts = [];
   for (const post of POSTS) {
@@ -304,18 +304,14 @@ export function postGeometry(THREE, sides) {
     const colours = new Float32Array(position.count * 3);
     for (let index = 0; index < position.count; index += 1) {
       const up = position.getY(index) / tall + 0.5;
-      let light = 0.17 + 0.05 * normal.getX(index);
-      if (post.z < -12) {
-        light *= 0.75;
-      }
-      let warm = 0.95 * smoothStep(0.36, -0.35, normal.getZ(index));
+      const sunny = smoothStep(-0.25, 0.95, normal.getX(index) * 0.7 + normal.getZ(index) * 0.7);
+      let light = 0.3 + 0.62 * sunny;
       if (normal.getY(index) > 0.6) {
-        light = 0.95;
-        warm = 0.2;
+        light = 1.12;
       }
-      colours[index * 3] = light + warm;
-      colours[index * 3 + 1] = light * 0.94 + warm * 0.72;
-      colours[index * 3 + 2] = light * 0.9 + warm * 0.44;
+      colours[index * 3] = light * 0.9;
+      colours[index * 3 + 1] = light * 0.97 + 0.02 * (1 - sunny);
+      colours[index * 3 + 2] = light * 0.98 + 0.06 * (1 - sunny);
       position.setXYZ(index, position.getX(index) + post.x + post.leanX * up, foot + up * tall, position.getZ(index) + post.z + post.leanZ * up);
     }
     whole.setAttribute("color", new THREE.BufferAttribute(colours, 3));
@@ -328,12 +324,12 @@ export function postGeometry(THREE, sides) {
 /* The bench and what lies about                                        */
 /* ------------------------------------------------------------------ */
 
-// Colours a shape in one light, dimmer on the sides that face the player.
+// Colours a shape in one light, dimmer on the sides that face the lake.
 function litAs(THREE, geometry, light) {
   const normal = geometry.getAttribute("normal");
   const colours = new Float32Array(normal.count * 3);
   for (let index = 0; index < normal.count; index += 1) {
-    const level = 0.62 + 0.5 * Math.max(0, normal.getY(index)) - 0.16 * Math.max(0, normal.getZ(index)) + 0.3 * Math.max(0, -normal.getZ(index));
+    const level = 0.85 + 0.75 * Math.max(0, normal.getY(index)) + 0.3 * Math.max(0, normal.getZ(index)) - 0.25 * Math.max(0, -normal.getZ(index));
     colours[index * 3] = light[0] * level;
     colours[index * 3 + 1] = light[1] * level;
     colours[index * 3 + 2] = light[2] * level;
@@ -349,7 +345,7 @@ function benchGeometry(THREE) {
   const left = -8.75;
   const right = -6.75;
   const back = -8.05;
-  const wood = [0.3, 0.13, 0.06];
+  const wood = [0.27, 0.17, 0.11];
   const iron = [0.045, 0.035, 0.03];
   // Seat slats, then the slats of the back, which leans toward the player.
   for (let slat = 0; slat < 5; slat += 1) {
@@ -470,7 +466,7 @@ export function addJetty(THREE, context, day, tile) {
   const boards = new THREE.Mesh(boardGeometry(THREE, random, tile), boardMaterial);
   boards.name = "boards";
   group.add(boards);
-  const under = new THREE.Mesh(underGeometry(THREE), makeShownMaterial(THREE, settings, day, 0, { color: "#1c120c" }));
+  const under = new THREE.Mesh(underGeometry(THREE), makeShownMaterial(THREE, settings, day, 0, { color: "#1a1712" }));
   under.name = "under";
   group.add(under);
 

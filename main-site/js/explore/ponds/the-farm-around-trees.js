@@ -1,6 +1,6 @@
 // Explore: what grows round the Farm: the tall thin spruces with their ragged
-// boughs, the woods far out in the valley, bushes in green and amber, grass and
-// the reeds along the ditch. The bare leaning poles between the trees are wood
+// boughs, the woods far out in the valley, bushes in green and amber, and the reeds
+// along the ditch. The grass has a file of its own (the-farm-around-grass.js). The bare leaning poles between the trees are wood
 // without leaves, so they go with the made things (addDeadPoles).
 
 import { countFor } from "../../fishing/scene-parts.js";
@@ -16,13 +16,14 @@ const PLACED = [
   // The headland's tall ones, with the lake between them.
   [-57, -31, 25, 1.1], [-49.5, -33.6, 27, 1.2], [-46, -31, 21, 1], [-43.6, -27.6, 17, 0.9], [-41, -30, 19, 0.85], [-39.4, -25, 13, 0.8], [-54, -27, 15, 0.9], [-62.4, -31.6, 21, 1], [-64.6, -27, 12, 0.8],
   // In front of the wood behind the barn.
-  [-76, 13, 31, 1.35], [-70, 5, 22, 1.05],
+  [-78, 11, 31, 1.35], [-70, 5, 22, 1.05], [-61.6, 14.8, 24, 1.05], [-55, 16, 21, 0.95], [-38.4, -13, 17, 0.8], [-41.6, -17, 20, 0.9],
   // Under the cliff, close to the house.
   [-6.6, 21.6, 15, 0.85], [-5.6, 33, 12, 0.8], [-9, 40, 7, 0.6], [-13, 49.6, 6, 0.55], [2.2, 15.4, 8, 0.62],
   // Round the silos.
-  [-24, 79, 25, 1.25], [-20.6, 76, 17, 1], [-26, 88, 21, 1], [-40, 88.6, 15, 0.85], [-44, 91, 12, 0.8], [-18, 84, 22, 1.1], [-22, 95, 19, 1], [-36, 99, 14, 0.85],
+  [-24, 79, 25, 1.25], [-20.6, 76, 17, 1], [-25.4, 88, 23, 1], [-40.4, 88.6, 17, 0.9], [-44, 92, 13, 0.8], [-18, 84, 24, 1.1], [-22, 95, 22, 1], [-36, 98.6, 18, 0.9],
+  [-28.6, 96, 24, 1.05], [-41.6, 95, 15, 0.8], [-39.6, 83.4, 15, 0.8], [-24.6, 72.6, 20, 0.95], [-20, 69, 17, 0.9], [-16.6, 90, 25, 1.1], [-31.6, 101, 21, 0.95], [-26.6, 104, 18, 0.9], [-14.4, 78, 26, 1.1], [-19.4, 100, 20, 0.95],
   // Along the field and the slopes behind.
-  [-98, 100, 8, 0.6], [-92, 126, 6.4, 0.55], [-30, 118, 12, 0.8], [-27, 129, 16, 0.9], [-112, 84, 11, 0.75], [-118, 116, 13, 0.8], [-125, 72, 14, 0.85], [-84, 146, 9, 0.7], [-60, 148, 7, 0.6],
+  [-101, 104, 12, 0.7], [-101, 127, 12, 0.7], [-30, 118, 12, 0.8], [-27, 129, 16, 0.9], [-112, 84, 11, 0.75], [-118, 116, 13, 0.8], [-125, 72, 14, 0.85], [-84, 146, 9, 0.7], [-60, 148, 7, 0.6],
 ];
 
 // A quad of the picture of plants through four corners, anticlockwise from its
@@ -163,15 +164,26 @@ function bushGeometry(THREE, random, cell, cards) {
   return finishLeaves(THREE, leaves);
 }
 
+// Boxes that things were built in: [from x, to x, from z, to z]. The house with its
+// terrace, annex and porch, the barn, its tanks, the rack, the shack with its wheel,
+// the steps, the jetty with the steps behind it, the lawn's deck, plates, cage and machine, the bridge with
+// its camp, the goals and the plates on the field.
+const BUILT = [
+  [-36.2, -19.6, 13, 44.2], [-36.4, -20, 12, 24.6], [-86.4, -58.4, 27.4, 52.6], [-84.6, -73, 52, 55.6], [-46.2, -35.8, 60, 71.6], [-49.6, -45, 69.6, 79],
+  [-50.6, -45.4, 41, 47], [-54, -50.2, 45, 50], [-11.4, 7, -14, 1.8], [-2.5, 1.3, 1.2, 4.6], [-24.6, -12.4, -8.6, 2.8], [-34.6, -22.4, 1.2, 10.6], [-47, -40.6, -1.4, 6], [-39, -33, -10, -2],
+  [-70.6, -61.4, 75, 91.4], [-95, -91.4, 114.6, 122.6], [-42.6, -39, 108.6, 116.6], [-61, -52, 107.4, 116], [-29.4, -22.6, 50, 56], [-35.4, -30, 44.6, 48.4],
+];
+
 // Whether a plant would stand in something that was built.
-function isBuiltOn(pointX, pointZ) {
-  const isHouse = pointX > -39 && pointX < -17 && pointZ > 16 && pointZ < 48;
-  const isBarn = pointX > -88 && pointX < -55 && pointZ > 20 && pointZ < 58;
-  const isShack = pointX > -52 && pointX < -35 && pointZ > 60 && pointZ < 78;
-  const isSilo = pointX > -39 && pointX < -25 && pointZ > 64 && pointZ < 97;
-  const isJetty = pointX > -11.4 && pointX < 7 && pointZ < 1.8;
-  const isYardRing = Math.hypot(pointX + 43, pointZ - 51) < 5;
-  return isHouse || isBarn || isShack || isSilo || isJetty || isYardRing;
+export function isBuiltOn(pointX, pointZ) {
+  for (const [fromX, toX, fromZ, toZ] of BUILT) {
+    if (pointX > fromX && pointX < toX && pointZ > fromZ && pointZ < toZ) {
+      return true;
+    }
+  }
+  const isFountain = Math.hypot(pointX + 43, pointZ - 51) < 5.2;
+  const isSilo = Math.hypot(pointX + 30.4, pointZ - 82) < 4.4 || Math.hypot(pointX + 34.4, pointZ - 90.6) < 4.4;
+  return isFountain || isSilo;
 }
 
 // Where the woods stand: on the cliff, behind the barn, and down the slopes.
@@ -205,15 +217,15 @@ function woodPlaces(random, quality, heightAt) {
     return insideCliff(x, z) > 6;
   });
   // The thick wood behind the barn.
-  fill(74, [-122, -76, -8, 40], 3, 16, 27, function isWood(x, z) {
-    return x < -89 || z < 17 - (x + 76) * 0.1;
+  fill(74, [-122, -76, -8, 56], 3, 16, 27, function isWood(x, z) {
+    return (x < -96 && z < 48) || (x < -90 && z > 30 && z < 56) || z < 16 - (x + 76) * 0.1;
   });
   fill(26, [-150, -98, -10, 66], 4.5, 14, 24, function isWood(x, z) {
     return Math.hypot(x + 101, z - 58) > 8;
   });
   // Behind the silos.
   fill(20, [-32, 4, 78, 130], 3.6, 13, 25, function isWood(x, z) {
-    return insideCliff(x, z) < -1 && !isBuiltOn(x, z) && Math.hypot((x - FIELD.x) / (FIELD.halfX + 3), (z - FIELD.z) / FIELD.halfZ) > 1.1;
+    return insideCliff(x, z) < -1 && !(z < 82 && x < -20) && !isBuiltOn(x, z) && Math.hypot((x - FIELD.x) / (FIELD.halfX + 3), (z - FIELD.z) / FIELD.halfZ) > 1.1;
   });
   // Single ones down the slopes.
   fill(34, [-215, 40, 128, 260], 6, 8, 18, function isSlope(x, z) {
@@ -227,14 +239,19 @@ export async function addPlants(THREE, { group, quality, random, heightAt, darke
   const trees = woodPlaces(random, quality, heightAt);
   await breathe();
   const kinds = [
-    spruceGeometry(THREE, random, { boughs: countFor(quality, 86, 46, 26), crownFrom: 0.2, sides: countFor(quality, 7, 5, 3), hasCore: true }),
-    spruceGeometry(THREE, random, { boughs: countFor(quality, 74, 38, 22), crownFrom: 0.4, sides: countFor(quality, 7, 5, 3), hasCore: true }),
+    spruceGeometry(THREE, random, { boughs: countFor(quality, 70, 33, 26), crownFrom: 0.2, sides: countFor(quality, 7, 5, 3), hasCore: true }),
+    spruceGeometry(THREE, random, { boughs: countFor(quality, 52, 21, 14), crownFrom: 0.4, sides: countFor(quality, 7, 5, 3), hasCore: true }),
+    // For those that nobody comes close to.
+    spruceGeometry(THREE, random, { boughs: countFor(quality, 26, 14, 9), crownFrom: 0.26, sides: 3, hasCore: true }),
   ];
-  const stands = [[], []];
+  const stands = [[], [], []];
   trees.forEach(function plant(tree, index) {
     let kind = 0;
     if (index % 5 === 1 || index % 5 === 3) {
       kind = 1;
+    }
+    if (insideCliff(tree.x, tree.z) > 9 || tree.x < -97 || tree.z > 126) {
+      kind = 2;
     }
     const tone = 0.8 + random() * 0.4;
     stands[kind].push({
@@ -247,7 +264,7 @@ export async function addPlants(THREE, { group, quality, random, heightAt, darke
   kinds.forEach(function putUp(geometry, kind) {
     for (const mesh of placeInSectors(THREE, group, geometry, material, stands[kind], sectors, [HOUSE.x, HOUSE.z])) {
       mesh.name = "around-spruces";
-      mesh.castShadow = quality === "high";
+      mesh.castShadow = quality === "high" && kind < 2;
     }
   });
   await breathe();
@@ -278,7 +295,7 @@ export async function addPlants(THREE, { group, quality, random, heightAt, darke
   // Bushes: green ones along the ditch, the walls and the wood's edge, amber
   // ones among them.
   const bushes = [];
-  const wantedBushes = countFor(quality, 210, 92, 26);
+  const wantedBushes = countFor(quality, 180, 76, 32);
   for (let attempt = 0; attempt < wantedBushes * 30 && bushes.length < wantedBushes; attempt += 1) {
     const x = -124 + random() * 134;
     const z = -34 + random() * 182;
@@ -286,11 +303,13 @@ export async function addPlants(THREE, { group, quality, random, heightAt, darke
     const isByDitch = Math.abs(distanceToPath(DITCH, x, z) - DITCH_HALF - 2.4) < 1.6;
     const isByCliff = insideCliff(x, z) > -5.5 && insideCliff(x, z) < 0;
     const isScrub = fractalNoise(x * 0.06 + 3, z * 0.06, SEED + 50, 2) > 0.62;
-    if (height > 0.5 && bareShare(x, z) < 0.3 && !isBuiltOn(x, z) && Math.hypot((x - FIELD.x) / FIELD.halfX, (z - FIELD.z) / FIELD.halfZ) > 0.98 && (isByDitch || isByCliff || isScrub)) {
+    // The first look at the farm, from the jetty, stays open.
+    const isBeforeJetty = x > -19 && x < 5 && z > -4 && z < 31;
+    if (height > 0.5 && bareShare(x, z) < 0.3 && !isBeforeJetty && !isBuiltOn(x, z) && Math.hypot((x - FIELD.x) / FIELD.halfX, (z - FIELD.z) / FIELD.halfZ) > 0.98 && (isByDitch || isByCliff || isScrub)) {
       const size = 0.8 + random() * 1.3;
-      let colour = new THREE.Color(0.8 + random() * 0.3, 0.9 + random() * 0.3, 0.66);
+      let colour = new THREE.Color(0.78 + random() * 0.28, 0.82 + random() * 0.28, 0.7);
       if (random() < 0.22) {
-        colour = new THREE.Color(1.25, 0.95, 0.62);
+        colour = new THREE.Color(1.05, 0.84, 0.6);
       }
       bushes.push({ x, y: height - 0.15, z, sx: size * 1.25, sy: size * (0.8 + random() * 0.5), sz: size * 1.25, rotation: random() * 6.283, colour });
       darken(x, z, size * 1.2, 0.3);
@@ -302,42 +321,47 @@ export async function addPlants(THREE, { group, quality, random, heightAt, darke
   }
   await breathe();
 
-  // Grass, thickest in tufts, never on the tracks; taller by the ditch.
-  const grass = [];
-  const wantedGrass = countFor(quality, 5100, 3200, 700);
-  for (let attempt = 0; attempt < wantedGrass * 6 && grass.length < wantedGrass; attempt += 1) {
-    // Half of it lies close to the ways one comes by.
-    let x = -122 + random() * 130;
-    let z = -36 + random() * 184;
-    if (attempt % 2 === 0) {
-      x = -72 + random() * 70;
-      z = -8 + random() * 72;
-    }
-    // Some of it grows right of the jetty and up in the wood on the cliff.
-    if (attempt % 5 === 0) {
-      x = 4 + random() * 98;
-      z = -20 + random() * 122;
-    }
-    if (attempt % 10 === 0) {
-      x = 8 + random() * 34;
-      z = -26 + random() * 34;
-    }
-    const height = heightAt(x, z);
-    const tufts = fractalNoise(x * 0.24, z * 0.24, SEED + 70, 2);
-    if (height > 0.02 && tufts > 0.4 && (insideCliff(x, z) < -0.6 || insideCliff(x, z) > 11) && !isBuiltOn(x, z) && bareShare(x, z) < 0.34) {
-      const byWater = smoothStep(DITCH_HALF + 2.6, DITCH_HALF + 1, distanceToPath(DITCH, x, z));
-      const tall = (0.2 + 0.3 * random() * random() + 0.26 * smoothStep(0.5, 0.75, tufts)) * (1 + 1.5 * byWater);
-      const tone = 0.75 + random() * 0.45;
-      grass.push({ x, y: height - 0.03, z, sx: tall * 3, sy: tall, sz: tall * 3, rotation: random() * 6.283, colour: new THREE.Color(tone * (0.46 + random() * 0.26), tone * 0.68, tone * 0.46) });
-    }
-    if (attempt % 900 === 0) {
-      await breathe();
+  addReeds(THREE, { group, quality, random, heightAt, material });
+  addAmberTrees(THREE, { group, quality, random, heightAt, material });
+  return trees;
+}
+
+// Reeds at the river's edge.
+function addReeds(THREE, { group, quality, random, heightAt, material }) {
+  const reeds = [];
+  const wantedReeds = countFor(quality, 420, 240, 70);
+  for (let attempt = 0; attempt < wantedReeds * 20 && reeds.length < wantedReeds; attempt += 1) {
+    const x = -112 + random() * 90;
+    const z = 68 + random() * 32;
+    const away = distanceToPath(DITCH, x, z);
+    if (away > DITCH_HALF - 0.9 && away < DITCH_HALF + 1 && fractalNoise(x * 0.2, z * 0.2, SEED + 95, 2) > 0.5 && !isBuiltOn(x, z)) {
+      const tall = 0.8 + random() * 0.8;
+      const tone = 0.5 + random() * 0.32;
+      reeds.push({ x, y: Math.max(heightAt(x, z), 0.9) - 0.05, z, sx: tall * 0.9, sy: tall, sz: tall * 0.9, rotation: random() * 6.283, colour: new THREE.Color(tone * 0.86, tone, tone * 0.8) });
     }
   }
-  for (const mesh of placeInSectors(THREE, group, cardGeometry(THREE, CELL.grass, 1, countFor(quality, 3, 2, 2), 0.8, 0.05, 0.16), material, grass, countFor(quality, 3, 2, 1), [HOUSE.x, HOUSE.z])) {
+  for (const mesh of placeInSectors(THREE, group, cardGeometry(THREE, CELL.grass, 0.9, 2, 0.5, 0.06, 0.1), material, reeds, 1, [HOUSE.x, HOUSE.z])) {
     mesh.name = "around-grass";
   }
-  return trees;
+}
+
+// The young trees with leaves going yellow, thin ones by the field, the shore's rock
+// and the fence.
+function addAmberTrees(THREE, { group, quality, random, heightAt, material }) {
+  const places = [];
+  for (const [x, z, tall] of [[-36, 122, 6.4], [-33, 126.6, 7.4], [-101, 116, 5.6], [-90, 141, 6], [-84, 144, 7.4], [-59, 143, 5.4], [-55, 146, 7], [-47, 141, 6], [-48, 97, 5], [-98, 106, 5], [-56, -7.6, 5], [-46.4, -9, 6], [-58, 10, 5], [-17.6, 9.6, 6.6], [-15.6, 13, 7.4], [-37, 74.6, 5], [-105, 128, 6.4], [-70, 146, 6]]) {
+    for (let stem = 0; stem < countFor(quality, 2, 2, 1); stem += 1) {
+      const pointX = x + stem * (random() - 0.5) * 3;
+      const pointZ = z + stem * (random() - 0.5) * 3;
+      const size = tall * (1 - stem * 0.3);
+      const tone = 0.62 + random() * 0.24;
+      places.push({ x: pointX, y: heightAt(pointX, pointZ) - 0.1, z: pointZ, sx: size * 0.72, sy: size, sz: size * 0.72, rotation: random() * 6.283, colour: new THREE.Color(tone, tone, tone * 0.9) });
+    }
+  }
+  for (const mesh of placeInSectors(THREE, group, cardGeometry(THREE, CELL.crown, 1, 3, 0.8, 0.02), material, places, 1, [HOUSE.x, HOUSE.z])) {
+    mesh.name = "around-amber-trees";
+    mesh.castShadow = quality === "high";
+  }
 }
 
 // The bare poles between the spruces: thin dead trunks, most of them leaning.

@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v196";
+const VERSION = "destinycorridors-v197";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -839,12 +839,22 @@ const PRECACHE = [
   "/js/explore/ponds/sunken-lair-around.js",
   "/js/explore/ponds/the-farm-around-barn.js",
   "/js/explore/ponds/the-farm-around-far.js",
+  "/js/explore/ponds/the-farm-around-field.js",
+  "/js/explore/ponds/the-farm-around-garden.js",
+  "/js/explore/ponds/the-farm-around-grass.js",
+  "/js/explore/ponds/the-farm-around-hangar.js",
   "/js/explore/ponds/the-farm-around-house.js",
   "/js/explore/ponds/the-farm-around-land.js",
   "/js/explore/ponds/the-farm-around-look.js",
+  "/js/explore/ponds/the-farm-around-parts.js",
+  "/js/explore/ponds/the-farm-around-porch.js",
+  "/js/explore/ponds/the-farm-around-regions.js",
   "/js/explore/ponds/the-farm-around-rock.js",
+  "/js/explore/ponds/the-farm-around-shack.js",
+  "/js/explore/ponds/the-farm-around-shore.js",
   "/js/explore/ponds/the-farm-around-trees.js",
   "/js/explore/ponds/the-farm-around-turbines.js",
+  "/js/explore/ponds/the-farm-around-turf.js",
   "/js/explore/ponds/the-farm-around-yard.js",
   "/js/explore/ponds/the-farm-around.js",
   "/js/explore/ponds/the-landing-around-far.js",

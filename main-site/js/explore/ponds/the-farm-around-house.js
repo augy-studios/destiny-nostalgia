@@ -1,25 +1,30 @@
-// Explore: the farmhouse at the Farm: two storeys of rough stone and plaster, a
-// shingled mansard, two gables toward the barn, a terrace with rails, a lower
-// wing with a rusty roof, and on top of it all the white scaffold decks with
-// their stairs, dishes and the huge patchwork ball of the radar.
+// Explore: the farmhouse at the Farm: two storeys of bricks and grey plaster, a
+// mansard of red tiles with one bay torn open, two gables toward the barn, a
+// terrace with crooked rails, the garage wing whose doorway looks at the yard under
+// a half raised shutter, and on top of it all the white scaffold decks with their
+// stairs, dishes and the huge patchwork ball of the radar. The porch and the annex
+// at the lake's end are in the-farm-around-porch.js.
 //
 // In the house's own frame x runs along it (the lake is at the low end) and z
 // points at the barn.
 
 import { countFor } from "../../fishing/scene-parts.js";
 import { openingCorners } from "./around-kit.js";
-import { BRICK, HOUSE, PLANK, RUST, SHEET, SHINGLE, STEEL, STONE, lookOf } from "./the-farm-around-look.js";
+import { BRICK, CLOTH, HOUSE, PLANK, PLASTER, RUST, SHEET, SHINGLE, STEEL, STONE, lookOf } from "./the-farm-around-look.js";
+import { addCrate, addTable, glowOf } from "./the-farm-around-parts.js";
+import { addTileRoof, tileLook } from "./the-farm-around-porch.js";
 
-const WALL = lookOf(STONE, 4.2, [1.06, 1.08, 1], 0.5);
-const DARK = lookOf(STONE, 3, [0.055, 0.05, 0.045]);
-const ROOF = lookOf(SHINGLE, 3, [0.84, 0.88, 0.66], 0.75);
+const WALL = lookOf(PLASTER, 4.6, [0.96, 0.96, 0.9], 0.2);
+const BRICK_WALL = lookOf(STONE, 3.4, [1.16, 1.02, 0.96], 0.2);
+const DARK = lookOf(PLASTER, 3, [0.05, 0.048, 0.046]);
+const GUTTER = lookOf(PLANK, 2, [0.5, 0.24, 0.17]);
 const WOOD = lookOf(PLANK, 2.2, [0.82, 0.72, 0.6], 0.2);
 const FRAME = lookOf(PLANK, 1.6, [1.08, 1.2, 0.98]);
 const WHITE = lookOf(STEEL, 3.6, [1.3, 1.28, 1.22]);
 const COBBLES = lookOf(BRICK, 3.2, [0.72, 0.92, 1.05], 0.3);
 const GREY = lookOf(STEEL, 2.4, [0.62, 0.62, 0.62]);
-const BRICKS = lookOf(BRICK, 2.2, [0.95, 0.88, 0.84], 0.3);
-const TILES = lookOf(SHINGLE, 2.4, [1.35, 0.76, 0.52], 0.45);
+const BRICKS = lookOf(BRICK, 2.2, [0.95, 0.78, 0.72], 0.3);
+const DARK_FRAME = lookOf(RUST, 3, [0.3, 0.26, 0.25]);
 const CABLE = lookOf(STEEL, 2, [0.05, 0.05, 0.055]);
 
 // The turn that points the house's z at the barn.
@@ -62,13 +67,21 @@ function addWalls(farm, random) {
   for (const [along, bottom, wide, tall] of upper) {
     front.push(openingCorners(along + 9, bottom, wide, tall));
   }
-  farm.wall([-9, 4.5], [5, 4.5], -0.36, [[0, -1.6], [14, -1.6], [14, 6.5], [0, 6.5]], front, WALL);
+  // Its lake half shows its bricks, the other half is plaster to the ground.
+  const cut = 7.4;
+  farm.wall([-9, 4.5], [5, 4.5], -0.36, [[0, -1.6], [cut, -1.6], [cut, 6.5], [0, 6.5]], front.filter(function isLeft(hole) {
+    return hole[0][0] < cut;
+  }), BRICK_WALL);
+  farm.wall([-9, 4.5], [5, 4.5], -0.36, [[cut, -1.6], [14, -1.6], [14, 6.5], [cut, 6.5]], front.filter(function isRight(hole) {
+    return hole[0][0] > cut;
+  }), WALL);
   const back = [];
   for (const along of [1.6, 5, 8.4, 11.8]) {
     back.push(openingCorners(along, 1.25, 1.15, 1.9, 6), openingCorners(along, 4.1, 1.05, 1.5));
   }
   farm.wall([5, -5], [-9, -5], -0.36, [[0, -1.6], [14, -1.6], [14, 6.5], [0, 6.5]], back, WALL);
-  const lakeSide = [openingCorners(2.6, 1.25, 1.2, 1.9, 6), openingCorners(6.8, 1.25, 1.2, 1.9, 6), openingCorners(4.7, 4, 1.3, 1.7)];
+  // The porch's door, and its window under boards.
+  const lakeSide = [openingCorners(4.6, 1.12, 1.35, 2.4), openingCorners(7.8, 1.95, 1.2, 1.6)];
   farm.wall([-9, -5], [-9, 4.5], -0.36, [[0, -1.6], [9.5, -1.6], [9.5, 6.5], [0, 6.5]], lakeSide, WALL);
   farm.wall([5, 4.5], [5, -5], -0.36, [[0, -1.6], [9.5, -1.6], [9.5, 6.5], [0, 6.5]], [], WALL);
   // The dark inside.
@@ -80,15 +93,12 @@ function addWalls(farm, random) {
     addWindow(farm, random, { along, bottom: 1.25, face: -5, wide: 1.15, tall: 1.9, isSide: false, out: -1, hasShutters: false });
     addWindow(farm, random, { along, bottom: 4.1, face: -5, wide: 1.05, tall: 1.5, isSide: false, out: -1, hasShutters: true });
   }
-  addWindow(farm, random, { along: -2.4, bottom: 1.25, face: -9, wide: 1.2, tall: 1.9, isSide: true, out: -1, hasShutters: true });
-  addWindow(farm, random, { along: 1.8, bottom: 1.25, face: -9, wide: 1.2, tall: 1.9, isSide: true, out: -1, hasShutters: true });
-  addWindow(farm, random, { along: -0.3, bottom: 4, face: -9, wide: 1.3, tall: 1.7, isSide: true, out: -1, hasShutters: true });
   // A door that hangs open a little.
   farm.box(1.2, 2.4, 0.08, 0.36, 0.02, 4.72, lookOf(PLANK, 2, [0.6, 0.72, 0.6]), 0.5);
 }
 
-// The mansard: four steep shingled sides round a flat top, with the two gables
-// that look at the barn.
+// The mansard: four steep sides of red tiles round a flat top, with the two gables
+// that look at the barn. The bay between them is torn open to its rafters.
 function addMansard(farm, random, level) {
   const low = 6.3;
   const high = 9.5;
@@ -96,36 +106,74 @@ function addMansard(farm, random, level) {
   const inside = [[-7.5, 3], [3.5, 3], [3.5, -3.5], [-7.5, -3.5]];
   for (let side = 0; side < 4; side += 1) {
     const next = (side + 1) % 4;
-    farm.slab([[outside[side][0], low, outside[side][1]], [outside[next][0], low, outside[next][1]], [inside[next][0], high, inside[next][1]], [inside[side][0], high, inside[side][1]]], 0.2, ROOF);
-    // The eaves and their gutter.
+    const pieces = 5 + level * 3;
+    const rows = 2 + level;
+    // A corner of the slope: how far along the side, and how far up.
+    function placeOn(along, climb, lift) {
+      const footX = outside[side][0] + (outside[next][0] - outside[side][0]) * along;
+      const footZ = outside[side][1] + (outside[next][1] - outside[side][1]) * along;
+      const topX = inside[side][0] + (inside[next][0] - inside[side][0]) * along;
+      const topZ = inside[side][1] + (inside[next][1] - inside[side][1]) * along;
+      return [footX + (topX - footX) * climb, low + (high - low) * climb + lift, footZ + (topZ - footZ) * climb];
+    }
+    for (let piece = 0; piece < pieces; piece += 1) {
+      for (let row = 0; row < rows; row += 1) {
+        const middle = (piece + 0.5) / pieces;
+        const isTorn = side === 0 && middle > 0.42 && middle < 0.6 && row > 0;
+        if (!isTorn && random() > 0.02) {
+          const lift = random() * 0.05;
+          farm.slab([placeOn(piece / pieces, row / rows - 0.02, lift), placeOn((piece + 1.01) / pieces, row / rows - 0.02, lift), placeOn((piece + 1.01) / pieces, (row + 1.02) / rows, lift), placeOn(piece / pieces, (row + 1.02) / rows, lift)], 0.12, tileLook(random, 0.3));
+        }
+      }
+    }
+    if (side === 0) {
+      // Bare rafters and laths in the hole, over the dark of the loft.
+      for (let rafter = 0; rafter < 4 + level * 2; rafter += 1) {
+        const along = 0.42 + (rafter / (3 + level * 2)) * 0.18;
+        farm.beam(placeOn(along, 0.05, -0.14), placeOn(along, 1, -0.14), 0.1, WOOD);
+      }
+      for (const climb of [0.45, 0.62, 0.8]) {
+        farm.beam(placeOn(0.41, climb, -0.06), placeOn(0.61, climb, -0.06), 0.082, WOOD);
+      }
+      farm.slab([placeOn(0.4, 0, -0.5), placeOn(0.62, 0, -0.5), placeOn(0.62, 0.98, -0.5), placeOn(0.4, 0.98, -0.5)], 0.1, DARK);
+    }
+    // The eaves and their copper brown gutter.
     farm.beam([outside[side][0], low - 0.06, outside[side][1]], [outside[next][0], low - 0.06, outside[next][1]], 0.24, WOOD);
-    farm.beam([outside[side][0] * 1.012, low + 0.02, outside[side][1] * 1.03], [outside[next][0] * 1.012, low + 0.02, outside[next][1] * 1.03], 0.13, lookOf(PLANK, 2, [0.36, 0.3, 0.26]));
+    farm.beam([outside[side][0] * 1.012, low + 0.02, outside[side][1] * 1.03], [outside[next][0] * 1.012, low + 0.02, outside[next][1] * 1.03], 0.17, GUTTER);
   }
   farm.slab([[-7.5, high, 3], [3.5, high, 3], [3.5, high, -3.5], [-7.5, high, -3.5]], 0.3, lookOf(SHEET, 3, [0.62, 0.6, 0.56], 0.5));
   for (const [middle, half, peak] of [[-6, 2.5, 9.7], [1, 2.3, 9.2]]) {
     // The gable's own wall, standing out a little.
-    farm.wall([middle - half, 5.5], [middle + half, 5.5], -0.3, [[0, 3.4], [half * 2, 3.4], [half * 2, 6.7], [half, peak - 0.3], [0, 6.7]], [openingCorners(half, 4.2, 1.05, 1.5), openingCorners(half, 6.6, 0.95, 1.2)], WALL);
+    farm.wall([middle - half, 5.5], [middle + half, 5.5], -0.3, [[0, 3.4], [half * 2, 3.4], [half * 2, 6.7], [half, peak - 0.3], [0, 6.7]], [openingCorners(half, 4.2, 1.05, 1.5), openingCorners(half, 6.6, 0.95, 1.2)], BRICK_WALL);
     farm.box(half * 1.7, 3.5, 0.8, middle, 4, 4.7, DARK);
     // A finger in front of the wall, so the two never share one face.
     farm.box(half * 2 - 0.1, 0.3, 1.04, middle, 3.3, 5, WOOD);
     addWindow(farm, random, { along: middle, bottom: 4.2, face: 5.5, wide: 1.05, tall: 1.5, isSide: false, out: 1, hasShutters: true });
     addWindow(farm, random, { along: middle, bottom: 6.6, face: 5.5, wide: 0.95, tall: 1.2, isSide: false, out: 1, hasShutters: true });
     for (const side of [-1, 1]) {
-      farm.wall([middle + side * half, 4.4], [middle + side * half, 5.5], 0.14, [[0, 3.4], [1.1, 3.4], [1.1, 6.7], [0, 6.7]], [], WALL);
+      farm.wall([middle + side * (half - 0.03), 4.4], [middle + side * (half - 0.03), 5.45], 0.14, [[0, 3.42], [1.05, 3.42], [1.05, 6.68], [0, 6.68]], [], WALL);
       const eaveX = middle + side * (half + 0.45);
-      const corners = [[eaveX, 6.25, 5.95], [eaveX, 6.25, 2.2], [middle, peak, 0.6], [middle, peak, 5.95]];
-      if (side < 0) {
-        corners.reverse();
+      // The slope in strips from the front back into the mansard.
+      const strips = 3 + level * 2;
+      for (let strip = 0; strip < strips; strip += 1) {
+        const lift = random() * 0.05;
+        const corners = [[strip / strips, 0], [(strip + 1.02) / strips, 0], [(strip + 1.02) / strips, 1], [strip / strips, 1]].map(function place([back, climb]) {
+          const deep = 5.95 - (3.75 + 1.6 * climb) * back;
+          return [eaveX + (middle - eaveX) * climb, 6.25 + (peak - 6.25) * climb + lift, deep];
+        });
+        if (side < 0) {
+          corners.reverse();
+        }
+        farm.slab(corners, 0.14, tileLook(random, 0.3));
       }
-      farm.slab(corners, 0.18, ROOF);
-      farm.beam([eaveX, 6.16, 5.98], [middle, peak - 0.1, 5.98], 0.17, FRAME);
+      farm.beam([eaveX, 6.16, 5.98], [middle, peak - 0.1, 5.98], 0.17, GUTTER);
     }
   }
   // Dormers toward the lake side and the cliff, one with its roof half gone.
   for (const [middle, isTorn] of [[-4.6, false], [1.4, true]]) {
     farm.box(1.9, 1.9, 1.7, middle, 6.9, -4.1, WALL);
     farm.box(1, 1.15, 0.1, middle, 7.35, -4.98, DARK);
-    farm.slab([[middle + 1.2, 8.7, -5.2], [middle - 1.2, 8.7, -5.2], [middle - 1.2, 9.4, -3], [middle + 1.2, 9.4, -3]], 0.14, ROOF);
+    farm.slab([[middle + 1.2, 8.7, -5.2], [middle - 1.2, 8.7, -5.2], [middle - 1.2, 9.4, -3], [middle + 1.2, 9.4, -3]], 0.14, tileLook(random, 0.4));
     if (isTorn && level > 0) {
       for (let rafter = 0; rafter < 4; rafter += 1) {
         farm.beam([middle - 1 + rafter * 0.6, 8.9, -5.7 - random() * 0.4], [middle - 1 + rafter * 0.6, 9.6, -2.9], 0.09, WOOD);
@@ -134,76 +182,151 @@ function addMansard(farm, random, level) {
   }
 }
 
-// The lower wing at the far end, with its rusty gable roof and wide doorway.
-function addWing(farm, random, level) {
-  farm.wall([5, 3.6], [11.4, 3.6], -0.3, [[0, -1.6], [6.4, -1.6], [6.4, 3.5], [0, 3.5]], [openingCorners(3.4, 0.02, 2.5, 2.7)], WALL);
-  farm.wall([11.4, -3.6], [5, -3.6], -0.3, [[0, -1.6], [6.4, -1.6], [6.4, 3.5], [0, 3.5]], [openingCorners(2.2, 1.2, 1, 1.4)], WALL);
-  farm.wall([11.4, 3.6], [11.4, -3.6], -0.3, [[0, -1.6], [7.2, -1.6], [7.2, 3.5], [3.6, 6.5], [0, 3.5]], [openingCorners(2.1, 1.2, 1, 1.5), openingCorners(5.1, 1.2, 1, 1.5), openingCorners(3.6, 4.2, 0.9, 1)], WALL);
-  farm.box(5.7, 3.4, 6.3, 8.1, 0.02, 0, DARK);
-  farm.box(1.4, 2, 5.4, 10.4, 3.1, 0, DARK);
+// The garage wing: its wide doorway under the eave toward the yard with a half
+// raised shutter and a strip of small panes over it, the ivied gable toward the
+// garden with one shuttered window, and the room inside.
+function addWing(farm, made, random, level) {
+  const face = 3.6;
+  farm.wall([5, face], [11.4, face], -0.3, [[0, -2.3], [6.4, -2.3], [6.4, 3.5], [0, 3.5]], [openingCorners(3.2, 0.02, 4.4, 3.2)], WALL);
+  farm.wall([11.4, -face], [5, -face], -0.3, [[0, -2.3], [6.4, -2.3], [6.4, 3.5], [0, 3.5]], [openingCorners(1.7, 2.2, 1.3, 0.8), openingCorners(4.2, 2.2, 1.3, 0.8)], BRICK_WALL);
+  farm.wall([11.4, face], [11.4, -face], -0.3, [[0, -2.3], [7.2, -2.3], [7.2, 3.5], [3.6, 6.5], [0, 3.5]], [openingCorners(3.6, 3.5, 0.95, 1.25)], BRICK_WALL);
+  // The window high in the gable, between its two shutters.
+  farm.box(0.05, 1.3, 1, 11.12, 3.48, 0, DARK);
+  farm.box(0.09, 1.25, 0.09, 11.3, 3.5, 0, FRAME);
+  farm.box(0.09, 0.09, 0.95, 11.3, 4.2, 0, FRAME);
+  farm.box(0.3, 0.12, 1.3, 11.42, 3.38, 0, WOOD);
+  for (const side of [-0.78, 0.78]) {
+    farm.box(0.08, 1.3, 0.5, 11.5, 3.46, side, lookOf(PLANK, 1.7, [0.92, 1.04, 0.84]));
+  }
+  // The shutter: slats of rusty iron, bent at its lower edge, and its rolls.
+  for (let slat = 0; slat < 4; slat += 1) {
+    made.box(4.3, 0.16, 0.07, 8.2, 2.28 + slat * 0.15, face - 0.2 - slat * 0.012, lookOf(RUST, 2, [0.62 + 0.08 * slat, 0.5, 0.44]), 0, (slat - 2) * 0.004);
+  }
+  farm.beam([5.95, 2.9, face - 0.16], [10.45, 2.9, face - 0.16], 0.13, WOOD);
+  for (let pane = 0; pane <= 6; pane += 1) {
+    farm.box(0.09, 0.36, 0.1, 6.02 + pane * 0.727, 2.88, face - 0.14, WOOD);
+  }
+  farm.box(4.4, 0.4, 0.04, 8.2, 2.86, face - 0.26, lookOf(PLASTER, 2, [0.1, 0.12, 0.14]));
+  farm.beam([5.8, 3.3, face + 0.06], [10.6, 3.3, face + 0.06], 0.24, WOOD);
+  for (const along of [5.86, 10.54]) {
+    farm.box(0.16, 3.2, 0.16, along, 0, face + 0.02, WOOD);
+  }
+  // The roof on both sides.
+  addTileRoof(farm, random, { from: [4.7, 2.95, 4.35], along: [7.2, 0, 0], up: [0, 3.77, -4.35], columns: 6 + level * 2, rows: 3 + level, moss: 0.35, isGone() {
+    return random() < 0.02;
+  } });
+  addTileRoof(farm, random, { from: [11.9, 2.95, -4.35], along: [-7.2, 0, 0], up: [0, 3.77, 4.35], columns: 6 + level * 2, rows: 3 + level, moss: 0.6, isGone() {
+    return random() < 0.02;
+  } });
+  farm.beam([4.8, 6.82, 0], [12, 6.78, 0], 0.22, lookOf(SHINGLE, 2, [0.9, 0.62, 0.52], 0.6));
   for (const side of [-1, 1]) {
-    // The roof in strips that don't lie quite level with each other.
-    const strips = 6;
-    for (let strip = 0; strip < strips; strip += 1) {
-      const from = 4.7 + (strip / strips) * 7.2;
-      const to = 4.7 + ((strip + 1) / strips) * 7.2 + 0.05;
-      const lift = (random() - 0.5) * 0.09;
-      const tint = 0.76 + random() * 0.5;
-      const eave = 4.25 + random() * 0.22;
-      const corners = [[from, 2.95 + lift, eave * side], [to, 2.95 + lift, eave * side], [to, 6.72 + lift, 0], [from, 6.72 + lift, 0]];
-      if (side < 0) {
-        corners.reverse();
-      }
-      farm.slab(corners, 0.1, lookOf(SHINGLE, 2.6, [1.02 * tint, 0.72 * tint, 0.54 * tint], 0.7));
+    farm.beam([11.86, 2.84, side * 4.3], [11.86, 6.62, 0], 0.17, GUTTER);
+    farm.beam([4.8, 2.86, side * 4.42], [12, 2.86, side * 4.42], 0.16, GUTTER);
+  }
+  addGarage(farm, made, random, level);
+}
+
+// What is in the garage: a blue sheet on the floor, the workbench with its lamp, a
+// wagon wheel, a rack of white hulls, the red shelf at the back, crates and beams.
+function addGarage(farm, made, random, level) {
+  let light = 0.62;
+  if (level === 0) {
+    light = 0.42;
+  }
+  const wood = lookOf(PLANK, 2, [0.6 * light, 0.46 * light, 0.34 * light]);
+  made.box(6, 0.4, 6.6, 8.2, -0.37, 0, lookOf(STEEL, 2.4, [0.3 * light, 0.32 * light, 0.33 * light]));
+  made.box(4.2, 0.02, 4.4, 8.4, 0.045, 0.4, lookOf(CLOTH, 2.2, [0.12 * light, 0.2 * light, 0.74 * light]));
+  for (const z of [-2.6, 0, 2.6]) {
+    farm.beam([5.2, 3.3, z], [11.2, 3.3, z], 0.2, wood);
+  }
+  // Workbench on the wall toward the house, lamp and paper on it.
+  farm.box(0.9, 0.09, 2.8, 5.6, 0.94, -0.2, wood);
+  for (const z of [-1.5, 1.1]) {
+    farm.box(0.8, 0.94, 0.12, 5.6, 0, z, wood);
+  }
+  farm.box(0.8, 0.5, 1.2, 5.58, 0.44, -0.8, wood);
+  made.box(0.16, 0.34, 0.16, 5.6, 1.03, 0.6, glowOf([1.7, 1.6, 1.3]));
+  made.box(0.42, 0.012, 0.3, 5.7, 1.032, -0.4, lookOf(STEEL, 1, [1.2 * light, 1.2 * light, 1.14 * light]));
+  made.box(0.3, 0.24, 0.24, 5.5, 1.03, 1, lookOf(STEEL, 1, [0.36, 0.52, 0.2]));
+  // The wagon wheel that leans in the corner.
+  farm.moveTo(farm.house.x + 2.6, farm.house.y + 0.72, farm.house.z + 6, HOUSE_TURN, 0, 0);
+  for (let piece = 0; piece < 12; piece += 1) {
+    const from = (piece / 12) * 6.283;
+    const to = ((piece + 1) / 12) * 6.283;
+    farm.beam([Math.cos(from) * 0.68, Math.sin(from) * 0.68, 0], [Math.cos(to) * 0.68, Math.sin(to) * 0.68, 0], 0.09, wood);
+    if (piece % 2 === 0) {
+      farm.beam([0, 0, 0], [Math.cos(from) * 0.68, Math.sin(from) * 0.68, 0], 0.082, wood, 0.05);
     }
   }
-  farm.beam([4.8, 6.78, 0], [12, 6.72, 0], 0.22, lookOf(SHINGLE, 2, [0.8, 0.6, 0.5], 1));
-  if (level > 0) {
-    farm.box(0.12, 2.6, 1.2, 9.8, 0, 4.1, WOOD, 0.5);
-    farm.beam([7, 2.86, 3.95], [10, 2.86, 3.95], 0.26, WOOD);
+  farm.moveTo(farm.house.x, farm.house.y, farm.house.z, HOUSE_TURN);
+  // The red shelf at the back with boards, and the rack with two white hulls.
+  for (const along of [6.4, 8.4]) {
+    made.box(0.1, 2, 0.5, along, 0.03, -2.9, lookOf(STEEL, 1.6, [0.6 * light, 0.12 * light, 0.1 * light]));
+  }
+  for (const height of [0.5, 1.2, 1.9]) {
+    farm.box(2.2, 0.06, 0.5, 7.4, height, -2.9, wood);
+  }
+  for (const height of [0.7, 1.5]) {
+    made.slab([[8.9, height, -0.4], [8.9, height, -2.8], [10.2, height + 0.1, -2.6], [10.6, height + 0.1, -0.8]], 0.3, lookOf(STEEL, 2, [1.1 * light, 1.1 * light, 1.06 * light]));
+  }
+  made.box(0.12, 2, 0.12, 9.6, 0.03, -3, DARK_FRAME);
+  made.box(0.12, 2, 0.12, 9.6, 0.03, -0.3, DARK_FRAME);
+  for (const [along, z, height] of [[10.6, 1.2, 0.03], [10.7, 2.2, 0.03], [10.6, 1.6, 0.68]]) {
+    made.box(0.9, 0.64, 0.8, along, height, z, lookOf(STEEL, 1.5, [0.2 * light, 0.34 * light, 0.36 * light]), 0.06);
   }
 }
 
-// The terrace before the front with its rails, crates and the tiled porch at the
-// lake's end, and the curved steps.
+// The terrace before the front with its crooked rail, crates, the table on a blue
+// sheet, shelves, and three plain steps at the garage's end.
 function addTerrace(farm, made, random, level) {
-  farm.box(12.4, 2.5, 4.4, -4.6, -1.62, 6.6, WALL);
-  made.box(12.7, 0.14, 4.6, -4.6, 0.86, 6.65, COBBLES);
-  const posts = 9;
+  const from = -6;
+  const to = 2.6;
+  const middle = (from + to) / 2;
+  made.box(to - from, 2.4, 4.24, middle, -1.62, 6.62, BRICKS);
+  made.box(to - from + 0.24, 0.16, 4.46, middle, 0.86, 6.66, COBBLES);
+  // Its broken edge: stones gone here and there along the front.
+  for (let stone = 0; stone < 6 + level * 8; stone += 1) {
+    made.box(0.4 + random() * 0.4, 0.2, 0.26, from + random() * (to - from), 0.72 + random() * 0.06, 8.88, lookOf(BRICK, 1.8, [1.1, 0.96, 0.86], 0.6), (random() - 0.5) * 0.2);
+  }
+  const posts = 8;
   for (let post = 0; post <= posts; post += 1) {
-    const along = -10.6 + (post / posts) * 12;
-    farm.box(0.13, 1.05 + random() * 0.12, 0.13, along, 0.98, 8.75, WOOD, 0, (random() - 0.5) * 0.08);
-    if (post < posts && post !== 4) {
-      const next = along + 12 / posts;
-      farm.beam([along, 1.95, 8.75], [next, 1.95 + (random() - 0.5) * 0.08, 8.75], 0.11, WOOD);
-      farm.beam([along, 1.42 + (random() - 0.5) * 0.1, 8.75], [next, 1.42, 8.75], 0.08, WOOD);
+    const along = from + 0.1 + (post / posts) * (to - from - 0.2);
+    farm.box(0.13, 1.05 + random() * 0.12, 0.13, along, 0.98, 8.6, WOOD, 0, (random() - 0.5) * 0.12);
+    if (post < posts && post !== 3) {
+      const next = along + (to - from - 0.2) / posts;
+      farm.beam([along, 1.98, 8.6], [next, 1.98 + (random() - 0.5) * 0.12, 8.6], 0.12, WOOD);
+      farm.beam([along, 1.46 + (random() - 0.5) * 0.12, 8.6], [next, 1.42, 8.6], 0.09, WOOD);
     }
   }
-  // The porch: four posts under old red tiles.
-  for (const [along, away] of [[-13.4, 7.4], [-13.4, 3.6], [-9.7, 7.4]]) {
-    farm.box(0.2, 3.4, 0.2, along, -0.6, away, WOOD);
+  for (let step = 0; step < 3; step += 1) {
+    made.box(0.42, 0.9, 2.2, to + 0.3 + step * 0.4, 0.74 - step * 0.26 - 0.9, 6.2, lookOf(BRICK, 2.6, [1, 1.02, 0.98], 0.3));
   }
-  farm.box(4.2, 1.1, 5, -11.5, -1.2, 5.3, WALL);
-  farm.slab([[-14, 2.75, 8.2], [-9.4, 2.75, 8.2], [-9.4, 3.95, 5.2], [-14, 3.95, 5.2]], 0.16, TILES);
-  farm.slab([[-9.4, 2.75, 2.4], [-14, 2.75, 2.4], [-14, 3.95, 5.2], [-9.4, 3.95, 5.2]], 0.16, TILES);
-  // Curved steps down to the yard, and their low wall.
-  for (let step = 0; step < 5; step += 1) {
-    const radius = 2.5 + step * 0.62;
-    const pieces = 3 + 2 * level;
-    for (let piece = 0; piece < pieces; piece += 1) {
-      const from = -0.35 + (piece / pieces) * 1.95;
-      const to = -0.35 + ((piece + 1) / pieces) * 1.95 + 0.02;
-      const top = 0.78 - step * 0.2;
-      made.slab([
-        [1.9 + Math.sin(from) * radius, top, 5 + Math.cos(from) * radius], [1.9 + Math.sin(to) * radius, top, 5 + Math.cos(to) * radius],
-        [1.9 + Math.sin(to) * 0.5, top, 5 + Math.cos(to) * 0.5], [1.9 + Math.sin(from) * 0.5, top, 5 + Math.cos(from) * 0.5],
-      ], 0.9, lookOf(0, 2.4, [1.35 - 0.06 * step, 1.28 - 0.06 * step, 1.12], 0.35));
+  // Crates along its foot, planks and a red chair on it, a table on a blue sheet.
+  for (let crate = 0; crate < 3 + level * 2; crate += 1) {
+    made.box(1 + random() * 0.3, 0.6, 0.7, from + 1 + crate * 1.12, 0, 9.5 + random() * 0.2, lookOf(STEEL, 1.4, [[0.13, 0.2, 0.42], [0.62, 0.64, 0.62], [0.18, 0.24, 0.26]][crate % 3]), (random() - 0.5) * 0.3);
+  }
+  for (let plank = 0; plank < 4; plank += 1) {
+    farm.beam([from - 0.3 + plank * 0.24, 0, 9.6 - plank * 0.1], [from + 0.05 + plank * 0.2, 1.1, 8.92], 0.2, WOOD, 0.04);
+  }
+  made.box(2.6, 0.02, 2, 0.6, 1.035, 6.9, lookOf(CLOTH, 2.2, [0.12, 0.2, 0.66]));
+  farm.box(1.7, 0.07, 0.9, 0.6, 1.74, 6.9, WOOD);
+  for (const along of [-0.1, 1.3]) {
+    farm.box(0.1, 0.7, 0.8, along, 1.04, 6.9, WOOD);
+  }
+  for (let thing = 0; thing < 3 + level * 2; thing += 1) {
+    made.box(0.24 + random() * 0.2, 0.14 + random() * 0.2, 0.24, -0.1 + thing * 0.3, 1.815, 6.8 + random() * 0.24, lookOf(STEEL, 1, [0.5, 0.56, 0.58]), random());
+  }
+  // Shelves of boxes by the garage, and a second, lower one.
+  for (const [along, look] of [[1.7, GREY], [-3.8, WOOD]]) {
+    for (const height of [1.1, 1.7, 2.3, 2.86]) {
+      made.box(1.5, 0.06, 0.5, along, height, 5, look);
+      for (let box = 0; box < 1 + level; box += 1) {
+        made.box(0.4, 0.4, 0.38, along - 0.5 + box * 0.48, height + 0.065, 5, lookOf(STEEL, 1.2, [0.5 + 0.2 * (box % 2), 0.56, 0.58]));
+      }
     }
-  }
-  const crates = 4 + level * 5;
-  for (let crate = 0; crate < crates; crate += 1) {
-    const size = 0.55 + random() * 0.5;
-    made.box(size * 1.5, size, size, -9.8 + (crate % 5) * 1.05, 1.0 + Math.floor(crate / 5) * 0.86, 5.6 + random() * 0.5, lookOf(STEEL, 1.4, [0.2, 0.25, 0.32]), (random() - 0.5) * 0.4);
+    for (const side of [-0.74, 0.74]) {
+      made.box(0.09, 2.1, 0.5, along + side, 1.03, 5.01, look);
+    }
   }
 }
 
@@ -244,18 +367,37 @@ function addScaffold(THREE, made, random, quality) {
     }
   }
   // The two tall frames that stand on the ground before the front.
-  for (const x of [-8.6, 5.5]) {
-    made.box(0.42, 13.6, 0.42, x, -0.9, 7.3, WHITE);
-    made.beam([x, 10.3, 7.3], [x, 10.3, -3], 0.3, WHITE);
-    made.beam([x, 7.4, 7.2], [x, 10.2, 3.8], 0.17, WHITE);
-    made.box(0.6, 0.5, 0.6, x, 12.4, 7.3, GREY);
+  // The lake's one stands closer in, between the annex and the terrace.
+  const frames = [[-6.8, 6.2], [5.4, 7.3]];
+  for (const [x, z] of frames) {
+    made.box(0.42, 13.6, 0.42, x, -0.9, z, WHITE);
+    made.box(0.8, 0.3, 0.8, x, -0.2, z, GREY);
+    made.beam([x, 10.3, z], [x, 10.3, -3], 0.3, WHITE);
+    made.beam([x, 7.4, z - 0.1], [x, 10.2, 3.6], 0.17, WHITE);
+    made.box(0.6, 0.5, 0.6, x, 12.4, z, GREY);
+    if (level > 0) {
+      for (let bolt = 0; bolt < 7; bolt += 1) {
+        made.box(0.5, 0.09, 0.09, x, 0.6 + bolt * 1.3, z + 0.1, GREY);
+      }
+    }
   }
-  made.beam([-8.6, 10.45, 7.3], [5.5, 10.45, 7.3], 0.3, WHITE);
-  for (let brace = 0; brace < 4 + level * 2; brace += 1) {
-    const share = brace / (4 + level * 2);
-    made.beam([-8.6 + share * 14.1, 9.5, 7.3], [-8.6 + (share + 1 / (4 + level * 2)) * 14.1, 10.4, 7.3], 0.1, WHITE);
+  const [near, far] = frames;
+  // A place on the girder between them, `share` of the way along.
+  function onGirder(share, height) {
+    return [near[0] + (far[0] - near[0]) * share, height, near[1] + (far[1] - near[1]) * share];
   }
-  made.beam([-8.6, 9.45, 7.3], [5.5, 9.45, 7.3], 0.18, WHITE);
+  made.beam(onGirder(0, 10.45), onGirder(1, 10.45), 0.3, WHITE);
+  const braces = 6 + level * 2;
+  for (let brace = 0; brace < braces; brace += 1) {
+    let low = 9.5;
+    let high = 10.4;
+    if (brace % 2 === 1) {
+      low = 10.4;
+      high = 9.5;
+    }
+    made.beam(onGirder(brace / braces, low), onGirder((brace + 1) / braces, high), 0.1, WHITE);
+  }
+  made.beam(onGirder(0, 9.45), onGirder(1, 9.45), 0.18, WHITE);
   addRail(made, [[-7.8, 10.38, 4.5], [-5, 10.38, 4.5], [-2, 10.38, 4.5], [1.4, 10.38, 4.5], [4.6, 10.38, 4.5], [4.6, 10.38, 1.2], [4.6, 10.38, -3.3], [1, 10.38, -3.3]], 1.05);
   addRail(made, [[-2.5, 12.28, 2], [0.6, 12.28, 2], [3.7, 12.28, 2], [3.7, 12.28, -2.8], [0.6, 12.28, -2.8]], 1);
   // Stairs between the decks.
@@ -308,36 +450,55 @@ function addScaffold(THREE, made, random, quality) {
   }
 }
 
-// Ivy: leafy moss that runs down the walls in sheets, close to them.
-function addIvy(farm, random, level) {
-  const leaf = lookOf(STONE, 1.3, [0.34, 0.46, 0.14], 1);
-  for (let strand = 0; strand < 14 + level * 18; strand += 1) {
-    let x = -9 + random() * 3;
-    if (random() < 0.4) {
-      x = 3 + random() * 2.2;
-    }
-    const top = 6.4 - random() * 1.2;
-    const long = 1 + random() * 4.2;
-    farm.box(0.3 + random() * 0.6, long, 0.1 + random() * 0.12, x, top - long, 4.56, leaf, 0, (random() - 0.5) * 0.24);
+// Ivy on the front, round the corner by the annex, and all over the garage's gable.
+function addHouseIvy(cards, random, level, ground) {
+  let size = 1.15;
+  if (level === 0) {
+    size = 1.9;
   }
+  const shade = [0.72, 0.84, 0.66];
+  const frontX = HOUSE.x - 4.56;
+  const base = ground;
+  // From the lake's end inland, with the windows left free.
+  cards.addIvy(random, { from: [frontX, HOUSE.z - 7.9], to: [frontX, HOUSE.z + 4.8], bottom: base + 0.2, top: base + 6.3, size, tone: shade, isLeafy(along, height) {
+    const up = height - base;
+    const onEnd = along < 1.6 && random() < 0.85;
+    const overTop = up > 5.2 && random() < 0.6;
+    const onRecess = along > 6 && along < 7.3 && random() < 0.7;
+    return onEnd || overTop || onRecess;
+  } });
+  // The gable toward the garden: from the house's back corner to its front one the
+  // wall looks inland.
+  const gableZ = HOUSE.z + 11.48;
+  cards.addIvy(random, { from: [HOUSE.x - 3.6, gableZ], to: [HOUSE.x + 3.6, gableZ], bottom: base - 1.7, top: base + 6.3, size, tone: [1.12, 1.16, 0.9], isLeafy(along, height) {
+    const up = height - base;
+    const isInWindow = Math.abs(along - 3.6) < 1.35 && up > 3.1 && up < 5.1;
+    const roof = 3.2 + (1 - Math.abs(along / 3.6 - 1)) * 3;
+    return !isInWindow && up < roof && random() < 0.93;
+  } });
+  cards.addIvy(random, { from: [HOUSE.x - 3.68, HOUSE.z + 10.2], to: [HOUSE.x - 3.68, HOUSE.z + 11.5], bottom: base, top: base + 3, size: size * 0.8, tone: shade, isLeafy() {
+    return random() < 0.7;
+  } });
 }
 
-// Builds the farmhouse. `farm` and `made` are the two piles, `ground` how high
-// the yard is there.
-export function addHouse(THREE, { farm, made, random, quality, ground }) {
+// Builds the farmhouse. `farm` and `made` are the two piles, `cards` takes the ivy,
+// `ground` is how high the yard is there.
+export function addHouse(THREE, { farm, made, cards, random, quality, ground }) {
   const level = countFor(quality, 2, 1, 0);
+  farm.house = { x: HOUSE.x, y: ground, z: HOUSE.z };
   for (const pile of [farm, made]) {
     pile.moveTo(HOUSE.x, ground, HOUSE.z, HOUSE_TURN);
     pile.setFootShade(0.4);
   }
   addWalls(farm, random);
   addMansard(farm, random, level);
-  addWing(farm, random, level);
+  addWing(farm, made, random, level);
   addTerrace(farm, made, random, level);
   addScaffold(THREE, made, random, quality);
-  if (level > 0) {
-    addIvy(farm, random, level);
-  }
+  addHouseIvy(cards, random, level, ground);
+  // Outside the garage: a table with a white hull on it, and crates.
+  addTable(made, level, -35.6, ground, 36.6, 0.2, 2, 0.9, 0.8);
+  addCrate(made, level, -35.4, ground, 28.6, 1.6, 1.4, 0.66, 0.8, 1);
 }
 
 // Fat black cables that sag from one place to the next.

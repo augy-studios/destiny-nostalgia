@@ -1,18 +1,26 @@
 // Explore: the whole of the Farm round its jetty, as it is in the game: the
-// farmhouse with the radar's ball on its roof, the rusty barn with the white
-// gantry and the mint awning, the silos, the shack with the water wheel, the
-// field with the fence and the tractor, the wind turbines behind it, the rock
-// with the tall spruces, the headland, and the misty valley with the Shard under
-// its lid of cloud. The lake lies in front, the peak behind it.
+// farmhouse with the radar's ball on its roof, its porch and garage, the rusty
+// barn with the blue banner and the ship inside, the sunken garden with its
+// fountain, the trader's shack with the water wheel, the ruined silos, the bridge,
+// the field with its goals, the wind turbines behind it, the rock with the tall
+// spruces, the headland, and the valley with the Shard under its lid of cloud, all
+// on a bright day. The lake lies in front, the peak behind it.
 //
 //   the-farm-around-look.js      surfaces, plants, the air, the materials
 //   the-farm-around-land.js      the lie of the land and its mesh
 //   the-farm-around-far.js       sky, mountains, the Shard, the lake
 //   the-farm-around-rock.js      the cliff, ledges and boulders
 //   the-farm-around-trees.js     everything that grows
-//   the-farm-around-house.js     the farmhouse and the cables
-//   the-farm-around-barn.js      the barn and the gantry
-//   the-farm-around-yard.js      silos, shack, field and small things
+//   the-farm-around-parts.js     crates, plates, ivy cards and other small tools
+//   the-farm-around-house.js     the farmhouse, its garage and the cables
+//   the-farm-around-porch.js     the lake porch and the annex
+//   the-farm-around-barn.js      the barn from outside, workshop and tanks
+//   the-farm-around-hangar.js    the ship and all else in the barn
+//   the-farm-around-garden.js    the sunken garden with the fountain
+//   the-farm-around-shack.js     the shack, the water wheel, the silos
+//   the-farm-around-field.js     bridge, camp, goals, hovering ship, fence
+//   the-farm-around-shore.js     rock, cage, deck and plates on the lawn
+//   the-farm-around-yard.js      tractor, tents, poles, chickens
 //   the-farm-around-turbines.js  the wind turbines
 //
 // The pond's own sky and mountains are pictures that are only right from the
@@ -26,24 +34,33 @@ import { makeDay } from "../../fishing/scene-paintings.js";
 import { createTextureKit } from "../../fishing/textures.js";
 import { isOnJetty, jettyHeightAt } from "../../fishing/ponds/the-farm-jetty.js";
 import { contentQualityFor, disposeAround, distanceToPath, makePacer, makePile } from "./around-kit.js";
-import { BARN, addBarn } from "./the-farm-around-barn.js";
-import { makeLake, makeMountains, makeSkyBall, makeUnderside } from "./the-farm-around-far.js";
+import { addBarn } from "./the-farm-around-barn.js";
+import { addFieldThings } from "./the-farm-around-field.js";
+import { farWater, makeLake, makeMountains, makeSkyBall, makeUnderside } from "./the-farm-around-far.js";
+import { FOUNTAIN, addGarden } from "./the-farm-around-garden.js";
 import { addCables, addHouse } from "./the-farm-around-house.js";
+import { addFarTufts, makeMeadow } from "./the-farm-around-grass.js";
 import { DITCH, DITCH_HALF, DITCH_WATER, makeLand } from "./the-farm-around-land.js";
-import { HOUSE, airCode, makeFarmMaterial, makePlantMaterial, paintCloudCover, paintPlants, paintSurfaces } from "./the-farm-around-look.js";
+import { BARN, HOUSE, airCode, makeFarmMaterial, makePlantMaterial, paintCloudCover, paintPlants, paintSurfaces } from "./the-farm-around-look.js";
+import { makeCards } from "./the-farm-around-parts.js";
+import { addPorch } from "./the-farm-around-porch.js";
+import { makeRegions, restSmallThings, restWater } from "./the-farm-around-regions.js";
 import { addCliff, addRocks } from "./the-farm-around-rock.js";
-import { addDeadPoles, addPlants } from "./the-farm-around-trees.js";
+import { SHACK, addShackAndSilos } from "./the-farm-around-shack.js";
+import { addShoreRock, addShoreThings } from "./the-farm-around-shore.js";
+import { addDeadPoles, addPlants, isBuiltOn } from "./the-farm-around-trees.js";
+import { paintTurf } from "./the-farm-around-turf.js";
 import { addTurbines, makeHeads } from "./the-farm-around-turbines.js";
 import { addYardThings } from "./the-farm-around-yard.js";
 
 const SEED = 1871;
 const EXPOSURE = 1.05;
 // The colours of the haze that rain and storms bring, as the pond has them.
-const RAIN_HAZE = "#9a928e";
-const STORM_HAZE = "#585b66";
+const RAIN_HAZE = "#93a0a4";
+const STORM_HAZE = "#565f69";
 
 // The land ends in mist, and cloud lies under that.
-export const MIST_SEA = { level: 34, halfWidth: 1500, halfDepth: 1500, middleZ: 0, white: "#b7b2ad", gap: "#969390", paintClouds: paintCloudCover };
+export const MIST_SEA = { level: 34, halfWidth: 1500, halfDepth: 1500, middleZ: 0, white: "#c3d3d6", gap: "#9fb6bd", paintClouds: paintCloudCover };
 
 // How finely the tops of solid things are kept (metres), and over which box.
 const TOP_CELL = 0.5;
@@ -162,6 +179,11 @@ function makeGroundAt(land, tops) {
       return found;
     }
     const top = tops.topAt(pointX, pointZ, nearY + HEAD_ROOM);
+    if (Math.hypot(pointX - FOUNTAIN.x, pointZ - FOUNTAIN.z) < FOUNTAIN.radius - 0.3) {
+      found.height = Math.max(top, FOUNTAIN.water);
+      found.still = FOUNTAIN.water;
+      return found;
+    }
     if (top > ground) {
       found.height = top;
       if (top > -0.2) {
@@ -256,22 +278,21 @@ export async function buildAround(THREE, options) {
   const wetness = { value: 0 };
   const air = { code: airCode(EXPOSURE), uniforms: Object.assign({ noiseMap: { value: surfaces.noise }, airTime: time }, day) };
 
-  const land = await makeLand(THREE, { pond, quality, air, breathe });
+  const painted = await paintTurf(THREE, quality, seededRandom(SEED + 1), breathe);
+  const land = await makeLand(THREE, { pond, quality, air, painted, breathe });
   group.add(land.mesh);
   onProgress(0.35);
 
-  // Two materials for all that was built, each with four surfaces. What is out
-  // of sight can be left out, so the field's things are a pile of their own.
+  // Two materials for all that was built, each with five surfaces.
   const farmLook = makeFarmMaterial(THREE, { surfaces: surfaces.farm, quality, wetness, air, name: "farm" });
   const madeLook = makeFarmMaterial(THREE, { surfaces: surfaces.ground, quality, wetness, air, name: "made" });
-  let detail = {};
+  let detail = { thinnest: countFor(quality, 0.03, 0.055, 0), smallest: countFor(quality, 0.12, 0.36, 0) };
   if (quality === "low") {
-    detail = { thinnest: 0.08, smallest: 0.4 };
+    detail = { thinnest: 0.08, smallest: 0.8 };
   }
   const tops = makeTops();
-  // Joins a pile, notes its tops and puts it up.
-  async function putUp(pile, material, name) {
-    const mesh = pile.build(material, name);
+  // Puts up what was joined into one mesh, and notes its tops.
+  async function putUp(mesh) {
     group.add(mesh);
     await breathe();
     await tops.read(mesh, breathe);
@@ -282,44 +303,79 @@ export async function buildAround(THREE, options) {
     return Math.max(land.heightAt(x, z), tops.topAt(x, z, 100));
   }
 
+  // The great cliff throws no shadow of its own: the pictures for the shadows would
+  // hold all of it, for a little shade at its foot that the ground is painted with.
+  const cliff = makePile(THREE);
+  await addCliff(THREE, cliff, { quality, heightAt: land.heightAt, breathe });
+  const cliffMesh = cliff.build(madeLook, "around-cliff");
+  cliffMesh.castShadow = false;
+  await putUp(cliffMesh);
   const rock = makePile(THREE);
-  await addCliff(THREE, rock, { quality, heightAt: land.heightAt, breathe });
   await addRocks(THREE, rock, { quality, random, heightAt: land.heightAt, breathe });
-  await putUp(rock, madeLook, "around-rock");
+  await putUp(rock.build(madeLook, "around-rock"));
+  const shoreRock = makePile(THREE);
+  addShoreRock(THREE, shoreRock, { quality, random, heightAt: land.heightAt });
+  await putUp(shoreRock.build(madeLook, "around-shore-rock"));
   onProgress(0.5);
 
-  const farm = makePile(THREE, detail);
-  const made = makePile(THREE, detail);
-  addHouse(THREE, { farm, made, random, quality, ground: land.heightAt(HOUSE.x - 7, HOUSE.z) });
-  await breathe();
-  addBarn(THREE, { farm, made, random, quality, ground: land.heightAt(BARN.x + 8, BARN.z) + 0.1 });
-  await breathe();
+  const regions = makeRegions(THREE, detail, quality !== "high");
+  const { farm, made } = regions;
+  const cards = makeCards(THREE);
+  const things = { farm, made, cards, random, quality, heightAt: land.heightAt, ground: land.heightAt(HOUSE.x - 7, HOUSE.z) };
+  for (const [region, add] of [["house", addHouse], ["house", addPorch], ["barn", addBarn], ["garden", addGarden], ["garden", addShackAndSilos], ["field", addFieldThings], ["shore", addShoreThings]]) {
+    regions.setRegion(region);
+    add(THREE, things);
+    await breathe();
+  }
   const level = countFor(quality, 2, 1, 0);
-  addCables(made, [-33.6, 13.2, 28], [BARN.x + 12.6, 13.6, BARN.z - 8.4], { count: 4 + level * 2, sag: 2.6, pieces: 7 + level * 4, thickness: 0.2, spread: 0.24 });
-  addCables(made, [-33.4, 12.6, 37.6], [-41.6, 8.4, 66], { count: 2 + level, sag: 1.8, pieces: 7 + level * 3, thickness: 0.1, spread: 0.34 });
+  regions.setRegion("garden");
+  // Thin bundles from the house's frame to the barn's post and to the shack's roof.
+  addCables(made, [-34.2, 15.6, 37.4], [BARN.x + 13.2, 14, BARN.z - 8.7], { count: 3, sag: 2.2, pieces: 9 + level * 5, thickness: 0.085, spread: 0.13 });
+  addCables(made, [-34.2, 15.2, 37.4], [-42.4, 11, 68], { count: 2 + level, sag: 1.9, pieces: 8 + level * 4, thickness: 0.09, spread: 0.2 });
+  regions.setRegion("yard");
   await addYardThings(THREE, { farm, made, random, quality, heightAt: land.heightAt, topAt, breathe });
+  regions.setRegion("far");
   addDeadPoles(farm, random, quality, land.heightAt);
   const heads = addTurbines(made, random, quality, land.heightAt);
-  await putUp(farm, farmLook, "around-farm");
-  await putUp(made, madeLook, "around-made");
+  const built = farm.buildAll(farmLook, "around-farm").concat(made.buildAll(madeLook, "around-made"));
+  for (const { mesh } of built) {
+    await putUp(mesh);
+  }
   onProgress(0.7);
 
   const kit = createTextureKit(THREE, quality, countFor(quality, 4, 2, 1));
   const sway = makeSwayUniforms();
-  const plantLook = makePlantMaterial(THREE, { picture: paintPlants(THREE, quality, kit, random, surfaces.tile), sway, air });
+  const plantPicture = paintPlants(THREE, quality, kit, random, surfaces.tile);
+  const plantLook = makePlantMaterial(THREE, { picture: plantPicture, sway, air });
   kit.dispose();
   await breathe();
   await addPlants(THREE, { group, quality, random, heightAt: land.heightAt, darken: land.darken, material: plantLook, breathe });
-  for (const [x, z, reach] of [[HOUSE.x, HOUSE.z - 5, 8], [HOUSE.x, HOUSE.z + 5, 8], [BARN.x - 5, BARN.z, 9], [BARN.x + 6, BARN.z, 9], [-41, 66, 5], [-30.4, 82, 4], [-34.4, 90.6, 4]]) {
+  addFarTufts(THREE, { group, quality, random, heightAt: land.heightAt, isBuiltOn, material: plantLook, centre: [HOUSE.x - 18, HOUSE.z + 16] });
+  const meadow = makeMeadow(THREE, { quality, heightAt: land.heightAt, isBuiltOn, material: makePlantMaterial(THREE, { picture: plantPicture, sway, air, isMeadow: true }), reach: countFor(quality, 24, 19, 15) });
+  group.add(meadow.mesh);
+  await breathe();
+  for (const [x, z, reach] of [[HOUSE.x + 1, HOUSE.z - 5, 6], [HOUSE.x + 1, HOUSE.z + 4, 6], [SHACK.x, SHACK.z, 4.4], [-30.4, 82, 4], [-34.4, 90.6, 4], [FOUNTAIN.x, FOUNTAIN.z, 4.4], [-50.6, -2, 4]]) {
     land.darken(x, z, reach, 0.4);
   }
   land.finish();
   onProgress(0.85);
 
   group.add(makeHeads(THREE, { heads, quality, air, time }));
+  const cardMesh = cards.build(plantLook);
+  cardMesh.castShadow = quality === "high";
+  group.add(cardMesh);
   group.add(await makeMountains(THREE, { quality, air, breathe }));
   const lake = makeLake(THREE, { quality, air });
   group.add(lake);
+  // The meadow is always among what is drawn, so it is what looks at the camera. What it
+  // changes counts for the next picture.
+  const judgeWater = restWater(THREE, farWater(quality));
+  const judgeSmallThings = restSmallThings(built, { small: countFor(quality, 56, 40, 28), tiny: countFor(quality, 24, 18, 14) });
+  meadow.mesh.onBeforeRender = function look(renderer, scene, camera) {
+    judgeWater(camera, scene);
+    judgeSmallThings(camera);
+    meadow.follow(camera);
+  };
   group.add(makeUnderside(THREE, air));
   group.add(makeSkyBall(THREE, air));
   onProgress(1);
@@ -354,6 +410,7 @@ export async function buildAround(THREE, options) {
       if (nextQuality !== "low") {
         return;
       }
+      meadow.thinOut();
       group.traverse(function thinOut(object) {
         if (object.name === "around-grass" || object.name === "around-far-trees") {
           object.count = Math.ceil(object.count * 0.35);
@@ -367,6 +424,7 @@ export async function buildAround(THREE, options) {
       bringBack();
       lake.material.uniforms.topsMap.value.dispose();
       surfaces.dispose();
+      painted.dispose();
       disposeAround(group);
     },
   };
