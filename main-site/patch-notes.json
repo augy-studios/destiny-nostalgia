@@ -1,5 +1,5 @@
 {
-  "smallVersions": [],
+  "smallVersions": [198],
   "versions": [
     { "number": 197, "name": "v197", "changes": [
       [{"text":"The Farm","isBold":true},{"text":" is rebuilt, and it's now a bright day there in Explore and Fishing. Look for the fountain garden, the shack with the water wheel and the ship in the barn."}]

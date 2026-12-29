@@ -325,7 +325,6 @@ export const CELL = {
   camouflage: [0.254, 0.254, 0.496, 0.496],
   flowers: [0.504, 0.254, 0.746, 0.496],
   clover: [0.754, 0.254, 0.996, 0.496],
-  emblem: [0.004, 0.004, 0.246, 0.246],
   sign: [0.254, 0.004, 0.496, 0.246],
   crown: [0.504, 0.004, 0.746, 0.246],
   ivy: [0.754, 0.004, 0.996, 0.246],
@@ -496,68 +495,6 @@ function drawLeafCarpet(pen, left, top, size, random, { count, dark, light }) {
   }
 }
 
-// The badge on the barn's banner, in white: a wreath of leaves round a disc that is
-// cut in three, with a small mark in each part.
-function drawEmblem(pen, left, top, size) {
-  const middleX = left + size / 2;
-  const middleY = top + size * 0.48;
-  const white = "rgb(236, 238, 244)";
-  pen.strokeStyle = white;
-  pen.fillStyle = white;
-  pen.lineWidth = size * 0.022;
-  pen.beginPath();
-  pen.arc(middleX, middleY, size * 0.27, 0, Math.PI * 2);
-  pen.fill();
-  for (const side of [-1, 1]) {
-    pen.beginPath();
-    pen.arc(middleX, middleY, size * 0.375, Math.PI / 2 - side * 0.16, Math.PI / 2 - side * 2.75, side > 0);
-    pen.stroke();
-    for (let leaf = 0; leaf < 13; leaf += 1) {
-      const angle = Math.PI / 2 - side * (0.24 + leaf * 0.2);
-      for (const lean of [-1, 1]) {
-        pen.save();
-        pen.translate(middleX + Math.cos(angle) * size * 0.375, middleY + Math.sin(angle) * size * 0.375);
-        pen.rotate(angle - side * (Math.PI / 2 - lean * 0.75));
-        pen.beginPath();
-        pen.ellipse(size * 0.042, 0, size * 0.046, size * 0.017, 0, 0, Math.PI * 2);
-        pen.fill();
-        pen.restore();
-      }
-    }
-  }
-  // Three cuts from the middle, and the marks, let the banner show through.
-  pen.globalCompositeOperation = "destination-out";
-  pen.lineWidth = size * 0.02;
-  for (let cut = 0; cut < 3; cut += 1) {
-    const angle = Math.PI / 6 + (cut / 3) * Math.PI * 2;
-    pen.beginPath();
-    pen.moveTo(middleX, middleY);
-    pen.lineTo(middleX + Math.cos(angle) * size * 0.28, middleY + Math.sin(angle) * size * 0.28);
-    pen.stroke();
-  }
-  // A crossed diamond, a small tree, and three peaks.
-  pen.beginPath();
-  for (const [across, down] of [[-0.19, -0.06], [-0.12, -0.13], [-0.05, -0.06], [-0.12, 0.01]]) {
-    pen.lineTo(middleX + across * size, middleY + down * size);
-  }
-  pen.fill();
-  for (const [across, down, wide] of [[0.12, -0.15, 0.03], [0.12, -0.105, 0.045], [0.12, -0.05, 0.06]]) {
-    pen.beginPath();
-    pen.moveTo(middleX + across * size, middleY + (down - 0.03) * size);
-    pen.lineTo(middleX + (across + wide) * size, middleY + (down + 0.035) * size);
-    pen.lineTo(middleX + (across - wide) * size, middleY + (down + 0.035) * size);
-    pen.fill();
-  }
-  for (const across of [-0.09, 0, 0.09]) {
-    pen.beginPath();
-    pen.moveTo(middleX + across * size, middleY + 0.1 * size);
-    pen.lineTo(middleX + (across + 0.05) * size, middleY + 0.2 * size);
-    pen.lineTo(middleX + (across - 0.05) * size, middleY + 0.2 * size);
-    pen.fill();
-  }
-  pen.globalCompositeOperation = "source-over";
-}
-
 // The pale sign on the big cloth in the shack: a diamond with rising arrows.
 function drawSign(pen, left, top, size) {
   pen.strokeStyle = "rgb(222, 176, 110)";
@@ -659,7 +596,6 @@ export function paintPlants(THREE, quality, kit, random, tile) {
   drawCamouflage(pen, quarter + inset, lower, small, random);
   drawGrass(pen, half + inset, lower, small, random, 9);
   drawCloverTuft(pen, half + quarter + inset, lower, small, random);
-  drawEmblem(pen, inset, lowest, small);
   drawSign(pen, quarter + inset, lowest, small);
   drawCrown(pen, half + inset, lowest, small, random);
   drawLeafCarpet(pen, half + quarter + inset, lowest, small, random, { count: 420, dark: [30, 46, 22], light: [112, 132, 58] });
