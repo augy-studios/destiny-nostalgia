@@ -20,7 +20,7 @@ import {
   POOL_MILLISECONDS, SOLO_MINOTAUR_HITS, SWARM_FUSE_MILLISECONDS, SWARM_SPOTS, TEAM_MINOTAUR_HITS,
 } from "../main-site/js/games/reestablish-power-ops.js";
 import reestablishPower, {
-  advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor,
+  advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, PACE, SPOTS, travelTime, viewFor,
 } from "../main-site/js/games/reestablish-power.js";
 
 import { anglesOf, createEye, createWay } from "../main-site/js/play/reestablish-power-scene-walk.js";
@@ -149,7 +149,7 @@ function makeTable(seedNumber, context) {
 // A fresh table with its game started.
 function started(seedNumber, context = {}) {
   const table = makeTable(seedNumber, context);
-  assert.equal(table.act({ k: "go" }), true);
+  assert.equal(table.act({ k: "go", v: PACE }), true);
   return table;
 }
 
@@ -405,14 +405,14 @@ check("a quick run from views alone does every circuit in any order, near 1000 e
   }
 });
 
-check("slower players still finish, in about 3 to 5 minutes, for clearly fewer points", () => {
+check("slower players still finish, in about 2 to 4 minutes, for clearly fewer points", () => {
   for (let number = 0; number < 8; number += 1) {
     const quick = playFromViews(number, 200);
     const steady = playFromViews(number, 1800);
     const slow = playFromViews(number, 3500);
     assert.deepEqual(outcomes(slow), ALL_WON);
-    assert.ok(steady.box.now > 150000 && steady.box.now < 300000, `${steady.box.now}`);
-    assert.ok(slow.box.now < 500000, `${slow.box.now}`);
+    assert.ok(steady.box.now > 120000 && steady.box.now < 240000, `${steady.box.now}`);
+    assert.ok(slow.box.now < 400000, `${slow.box.now}`);
     assert.ok(baseSum(slow) < baseSum(quick) - 300, `${baseSum(slow)} and ${baseSum(quick)}`);
     assert.ok(slow.session.localResult().score < quick.session.localResult().score * 0.7);
   }
@@ -575,8 +575,8 @@ check("nothing but the start works before the start, and it works once", () => {
     assert.equal(table.act(action), false);
   }
   assert.equal(autoAction(table.session.state, 50000), null);
-  assert.equal(table.act({ k: "go" }), true);
-  assert.equal(table.act({ k: "go" }), false);
+  assert.equal(table.act({ k: "go", v: PACE }), true);
+  assert.equal(table.act({ k: "go", v: PACE }), false);
 });
 
 check("a walk takes its time, goes past the places between, and can be changed on the way", () => {
@@ -1182,8 +1182,8 @@ check("the server refuses a party's log, a short game, a leaver and a wrong stam
     return checkStampedLog(evaluate(reestablishPower, table.seed, context, log, { isStrict: true }).traceResult);
   };
   assert.equal(problemWith(table.session.log), null);
-  assert.equal(problemWith([[0, "a", { k: "go", t: 0, g: 0 }]], party("Ana")).code, "coop");
-  assert.equal(problemWith([[0, "a", { k: "go", t: 0, g: 0 }]], { q: 1 }).code, "short");
+  assert.equal(problemWith([[0, "a", { k: "go", v: PACE, t: 0, g: 0 }]], party("Ana")).code, "coop");
+  assert.equal(problemWith([[0, "a", { k: "go", v: PACE, t: 0, g: 0 }]], { q: 1 }).code, "short");
   const partyTrace = evaluate(reestablishPower, table.seed, party("Ana"), [], { isStrict: true }).traceResult;
   assert.throws(() => { checkReestablishPowerRun(reestablishPower, partyTrace); }, /alone/);
   checkReestablishPowerRun({ id: "other" }, null);
@@ -1223,7 +1223,7 @@ check("a phone that hangs in the middle of quick shots still has a ranked run", 
       box.now += hang;
       assert.equal(session.act(action), true);
     };
-    act({ k: "go" });
+    act({ k: "go", v: PACE });
     const { spot } = viewFor(session.state, 0, 0).minotaurs[0];
     act({ k: "walk", a: spot });
     box.now += travelTime(EDGE, spot);
@@ -1263,6 +1263,7 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
   for (const kind of reestablishPower.coop.allowedKinds) {
     assert.deepEqual(cleanIntent({ k: kind, n: 2, a: 1, t: 5, g: 3 }), { k: kind, n: 2, a: 1 });
   }
+  assert.deepEqual(cleanIntent({ k: "go", v: PACE }), { k: "go", v: PACE }, "a guest may start the game too");
   assert.ok(!reestablishPower.coop.allowedKinds.includes("w") && !reestablishPower.coop.allowedKinds.includes("bot"));
   assert.deepEqual(reestablishPower.coop.sharedContext(party("Ana", "Ben")), { h: 2 });
   const moves = [{ k: "walk", a: 2 }, { k: "shoot", n: 1 }, { k: "pool" }, { k: "node", n: 19 }, { k: "w" }, { k: "go" }, { k: "bot", h: 1 }];
@@ -1272,19 +1273,88 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
   assert.equal(describeAction({ k: "node", n: 19 }), "Shot node 6 of the bottom right circuit");
 });
 
-// Follows the view on the whole walk between two places, 60 times a second, and tells how it moved.
-function followWalk(from, goal) {
-  const { eye, jumpTo, step } = createEye();
+// Two runs saved under rules version 2, when a walk took more than twice as long: one alone, and one of
+// a person with three bots. Each move is the milliseconds since the one before it, its first letter,
+// and its number.
+const OLD_RUNS = [
+  {
+    seedNumber: 2, context: {}, bases: [518, 518, 470, 516],
+    moves: "0g 3500w2 10400w9 6300w10 5300w7 8000w8 5700w3 11900s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900w8 " +
+      "14500n0 3950w7 5700n1 3950w1 6300n2 3300s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900w9 6900n3 3950n4 " +
+      "3950n5 3300s1 1150s1 1150s1 3750w4 8500w5 6100w6 6100w3 11600s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p " +
+      "3900w6 14200n6 3950w5 6100n7 3950w4 6100n8 3950w2 3100s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900n9 " +
+      "3300s1 1150s1 1150s1 3750w3 6800n10 3950w15 6500w16 5300w14 8000w0 7300s0 1150s0 1150s0 1150s0 1150s0 1150s0 " +
+      "3750p 3900w14 9900n11 3950w15 6200n12 3950n13 1350s1 1150s1 6400w13 8500w11 6100w12 5700w2 7900s0 1150s0 " +
+      "1150s0 1150s0 1150s0 1150s0 3750p 3900w12 10500n14 3950w11 5700n15 3950n16 3950n17 3950w13 6100n18 3950w2 " +
+      "5700n19",
+  },
+  {
+    seedNumber: 0, context: { h: 1, n: ["A"] }, bases: [990, 990, 916, 798],
+    moves: "0g 1200w1 4800w2 4500w9 4000w10 3000w9 3000w7 3900w8 3400w2 8000s0 550s0 550s0 550s0 550s0 550s0 550s0 550s0 " +
+      "550s0 550s0 1450p 1600w8 8900n0 1650w7 3400n1 1650w1 4000n2 1650w9 4600n3 1650n4 1650n5 1650w4 6200n8 1650w2 " +
+      "3400n9 1650w14 7550w14 3900n11 1650w15 3900n12 1650n13 1650w11 8800n16 1650n17 1650w13 3800n18 1650w2 " +
+      "3400n19",
+  },
+];
+
+// The log of an old run, written out.
+function oldLog(moves) {
+  const kinds = { g: ["go"], w: ["walk", "a"], s: ["shoot", "n"], p: ["pool"], n: ["node", "n"] };
+  let time = 0;
+  return moves.split(" ").map((text) => {
+    const [, gap, letter, number] = /^(\d+)([a-z])(\d*)$/.exec(text);
+    const [kind, key] = kinds[letter];
+    time += Number(gap);
+    const action = { k: kind, t: time, g: 0 };
+    if (key !== undefined) {
+      action[key] = Number(number);
+    }
+    return [time, "a", action];
+  });
+}
+
+check("runs saved before walking got quicker still play back to the same points, but don't count as new ones", () => {
+  for (const { seedNumber, context, bases, moves } of OLD_RUNS) {
+    const seed = seedFromNumber("RP", seedNumber);
+    const log = oldLog(moves);
+    const { traceResult } = evaluate(reestablishPower, seed, context, log);
+    const state = lastOf(traceResult.frames).state;
+    assert.deepEqual(state.results.map((result) => { return result.base; }), bases);
+    assert.throws(() => { evaluate(reestablishPower, seed, context, log, { isStrict: true }); });
+  }
+  const state = setupState(reestablishPower, seedFromNumber("RP", 1), {});
+  for (const go of [{ k: "go" }, { k: "go", v: 2 }, { k: "go", v: "3" }]) {
+    assert.equal(reestablishPower.validAction(state, { ...go, t: 0, g: 0 }), false);
+  }
+  assert.equal(reestablishPower.legacyValidAction(state, { k: "go", v: 2, t: 0, g: 0 }), false);
+});
+
+check("walking is quick: no way next door takes two seconds, and right through town takes about six", () => {
+  assert.ok(WAYS.every(([, , milliseconds]) => { return milliseconds >= 800 && milliseconds <= 1700; }));
+  const all = SPOTS.flatMap((from, start) => { return SPOTS.map((to, end) => { return travelTime(start, end); }); });
+  assert.ok(Math.max(...all) < 6500, `${Math.max(...all)}`);
+});
+
+// The way round from one angle to another, the short way.
+function turnTo(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+// Follows the view on the whole walk between two places, 60 times a second or as often as `pictures`
+// says, and tells how it moved.
+function followWalk(from, goal, pictures = 60) {
+  const gap = 1000 / pictures;
+  const { eye, isFar, jumpTo, step } = createEye();
   const way = createWay();
   const still = { from: VIEWS[goal].from, ...anglesOf(VIEWS[goal].from, VIEWS[goal].to), light: 1, isWalk: false };
   jumpTo({ from: VIEWS[from].from, ...anglesOf(VIEWS[from].from, VIEWS[from].to), light: 1 });
   let spot = from;
   let walk = { to: goal, next: nextSpot(from, goal), from: 0, at: travelTime(from, nextSpot(from, goal)) };
-  const seen = { tiltSpeed: 0, turnSpeed: 0, nods: 0, tilted: 0, jerk: 0, away: 0, turnAway: 0 };
+  const seen = { tiltSpeed: 0, turnSpeed: 0, nods: 0, tilted: 0, jerk: 0, slowest: Infinity, tooFar: 0, away: 0, turnAway: 0, jumps: 0 };
   let direction = 0;
   let left = 3000;
-  for (let time = 0; left > 0; time += 1000 / 60) {
-    if (walk !== null && time >= walk.at) {
+  for (let time = 0; left > 0; time += gap) {
+    while (walk !== null && time >= walk.at) {
       spot = walk.next;
       if (spot === goal) {
         walk = null;
@@ -1295,15 +1365,27 @@ function followWalk(from, goal) {
     }
     let wanted = still;
     if (walk === null) {
-      left -= 1000 / 60;
+      left -= gap;
     } else {
       wanted = { ...way.at(spot, walk, time, VIEWS[goal]), isWalk: true };
     }
-    const before = { pitch: eye.pitch, tiltSpeed: eye.tiltSpeed };
-    step(wanted, 1 / 60);
+    const before = { pitch: eye.pitch, tiltSpeed: eye.tiltSpeed, turnLeft: turnTo(eye.yaw, still.yaw) };
+    if (isFar(wanted)) {
+      seen.jumps += 1;
+    }
+    step(wanted, 1 / pictures);
+    if (walk === null) {
+      // Once it's there it has to stay: a turn past the goal is a wobble.
+      const turnLeft = turnTo(eye.yaw, still.yaw);
+      if (Math.abs(turnLeft) < 1 && turnLeft * before.turnLeft < 0) {
+        seen.tooFar = Math.max(seen.tooFar, Math.abs(turnLeft));
+      }
+    } else if (spot !== from && walk.next !== goal) {
+      seen.slowest = Math.min(seen.slowest, Math.hypot(...eye.speed));
+    }
     seen.tiltSpeed = Math.max(seen.tiltSpeed, Math.abs(eye.tiltSpeed));
     seen.turnSpeed = Math.max(seen.turnSpeed, Math.abs(eye.turnSpeed));
-    seen.jerk = Math.max(seen.jerk, Math.abs(eye.tiltSpeed - before.tiltSpeed) * 60);
+    seen.jerk = Math.max(seen.jerk, Math.abs(eye.tiltSpeed - before.tiltSpeed) * pictures);
     seen.tilted += Math.abs(eye.pitch - before.pitch);
     if (Math.abs(eye.tiltSpeed) > 0.03) {
       if (direction !== 0 && Math.sign(eye.tiltSpeed) !== direction) {
@@ -1323,9 +1405,21 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
       if (from !== to) {
         const seen = followWalk(from, to);
         const name = `${from} to ${to}: ${JSON.stringify(seen)}`;
-        assert.ok(seen.tiltSpeed < 0.3 && seen.turnSpeed < 2.1 && seen.jerk < 2, name);
+        assert.ok(seen.tiltSpeed < 0.35 && seen.turnSpeed < 3.6 && seen.jerk < 4, name);
+        assert.ok(seen.tooFar < 0.02 && seen.slowest > 4, name);
         assert.ok(seen.nods <= 4 && seen.tilted < 0.7, name);
         assert.ok(seen.away < 0.05 && seen.turnAway < 0.02, name);
+      }
+    }
+  }
+});
+
+check("the view doesn't leap on a slow phone either, at four pictures a second", () => {
+  for (let from = 0; from < SPOTS.length; from += 1) {
+    for (let to = 0; to < SPOTS.length; to += 1) {
+      if (from !== to) {
+        const seen = followWalk(from, to, 4);
+        assert.ok(seen.jumps === 0 && seen.away < 0.05, `${from} to ${to}: ${JSON.stringify(seen)}`);
       }
     }
   }

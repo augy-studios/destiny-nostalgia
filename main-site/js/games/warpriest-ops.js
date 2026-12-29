@@ -20,6 +20,7 @@
 //   - Whoever steps on last gets the Brand. It lasts 20 seconds and kills its holder at zero.
 //   - A Blightguard comes on a side where the Brand wasn't taken. It drops a Brand Claimer,
 //     which lets another guardian take the Brand and start its time again, twice a round.
+//     Whoever has the Claimer does the taking. The Brand's holder can't give it away.
 //   - After that, or when the holder dies, the Oculus fires. A monolith is gone once
 //     even one guardian has hidden behind it.
 //   - Failing the reading too often, or taking too long over it, wipes the team.
@@ -36,6 +37,9 @@
 //   isAway     per guardian: a person in a party who hasn't made a move for AWAY_MILLISECONDS.
 //              A bot stands in for them until they make one
 //   startedAt  when the first round started, or null
+//   rules      which rules the run is played by: RULES_VERSION, or 1 for a run saved before the
+//              Claimer always did the claiming. Those had a move in which a person had a bot take
+//              the Brand from them. They play back as they were; no new run can use them
 //   t          the last time (ms since the game began) the state was brought up to
 //   phase      "intro" | "clear" | "read" | "damage" | "oculus" | "break" | "done"
 //   round      0 to 3 (one more than the round he died in, once he is dead)
@@ -52,19 +56,27 @@
 //   foes       in the clear phase: 9 numbers, the hits left on each foe; side * 3 + place,
 //              where places 0 and 1 are Wizards and 2 is the Knight
 //   read       null | { attempt, fails, held: [sides in the order taken], isStarted, stageAt, openAt }
-//   brand      null | { holder, endsAt, claims, from: the side it was won on }
+//   brand      null | { holder, endsAt, claims, from: the side it was won on, isClaimCalled: a bot
+//              has said that it's about to take it }
 //   guard      null | { side, hits }      the Blightguard
 //   guardAt    when the next Blightguard comes, or null
 //   dropAt     when a person who carries a Brand Claimer without using it drops it, or null
 //   guardSides the sides the two Blightguards of this round take, in order
 //   floor      the side a dropped Brand Claimer lies on, or null
+//   isBotsTurn whether the bots go for the Brand Claimer now in the room without leaving it to a person any
+//              longer: a bot has set off already, or a person carried it about until it fell down
 //   faults     the round's mistakes: { fails, burnt, caught, wasted }
 //   calls      [{ f: from guardian, n: what was called, a: time, s: plates held at the time }]
-//   news       [{ c: code, a: time, g: guardian or null, s: side or null }]
+//   news       [{ c: code, a: time, g: guardian or null, s: side or null }], and for brandTaken and
+//              claimSoon also f: the guardian the Brand is taken from
 //   botAt, botSteps   per guardian: when its next bot step is due, and how many it took
 
 import { hashString, randomInteger, shuffle } from "../engine/seed.js";
 import { BOT_NAMES } from "./verity-looks.js";
+
+// The version of the rules a new run is played by. The "go" move carries it. Raise it when the
+// setup, the legal moves, the timing or the scoring change.
+export const RULES_VERSION = 2;
 
 export const GUARDIAN_COUNT = 3;
 export const SIDE_COUNT = 3;
@@ -340,6 +352,7 @@ export function setup(seed, context, random) {
     humans,
     isAway: filled(GUARDIAN_COUNT, false),
     startedAt: null,
+    rules: RULES_VERSION,
     t: 0,
     phase: "intro",
     round: 0,
@@ -359,6 +372,7 @@ export function setup(seed, context, random) {
     dropAt: null,
     guardSides: null,
     floor: null,
+    isBotsTurn: false,
     faults: { fails: 0, burnt: 0, caught: 0, wasted: 0 },
     calls: [],
     news: [],
@@ -412,7 +426,7 @@ function startDamage(state, guardian, time) {
   state.phase = "damage";
   state.read = null;
   state.endsAt = null;
-  state.brand = { holder: guardian, endsAt: time + BRAND_MILLISECONDS, claims: 0, from: side };
+  state.brand = { holder: guardian, endsAt: time + BRAND_MILLISECONDS, claims: 0, from: side, isClaimCalled: false };
   state.guardSides = freeSides;
   state.guardAt = time + GUARD_DELAY_MILLISECONDS;
   state.calls = [];
@@ -428,6 +442,7 @@ function startOculus(state, time) {
   state.guardAt = null;
   state.dropAt = null;
   state.floor = null;
+  state.isBotsTurn = false;
   for (const member of state.guardians) {
     member.hasClaimer = false;
   }
@@ -481,6 +496,7 @@ function clearRound(state) {
   state.dropAt = null;
   state.guardSides = null;
   state.floor = null;
+  state.isBotsTurn = false;
   state.endsAt = null;
   state.calls = [];
   state.botAt = filled(GUARDIAN_COUNT, null);
@@ -565,6 +581,7 @@ export function spawnGuard(state, time) {
   state.guardAt = null;
   state.dropAt = null;
   state.guard = { side, hits: GUARD_HITS[state.round] };
+  state.isBotsTurn = false;
   addNews(state, "guard", time, null, side);
 }
 
@@ -784,6 +801,7 @@ export function grabClaimer(state, guardian, time) {
   }
   state.guardians[guardian].hasClaimer = true;
   state.floor = null;
+  state.isBotsTurn = false;
   state.dropAt = null;
   if (isPresent(state, guardian)) {
     state.dropAt = time + CARRY_MILLISECONDS;
@@ -807,6 +825,7 @@ export function dropClaimer(state, time) {
   if (member.to !== null) {
     state.floor = member.to;
   }
+  state.isBotsTurn = true;
   addNews(state, "claimerDropped", time, guardian, state.floor);
 }
 
@@ -820,9 +839,11 @@ export function takeBrand(state, guardian, time) {
   if (!canTakeBrand(state, guardian)) {
     return false;
   }
+  const holderBefore = state.brand.holder;
   state.guardians[guardian].hasClaimer = false;
   state.dropAt = null;
   state.brand.holder = guardian;
+  state.brand.isClaimCalled = false;
   state.brand.claims += 1;
   state.brand.endsAt = time + BRAND_MILLISECONDS;
   state.calls = [];
@@ -830,20 +851,33 @@ export function takeBrand(state, guardian, time) {
     state.guardAt = time + GUARD_DELAY_MILLISECONDS;
   }
   addNews(state, "brandTaken", time, guardian);
+  state.news[state.news.length - 1].f = holderBefore;
   return true;
 }
 
-// The bot that stands by the Brand's holder with a Brand Claimer, waiting for the word, or -1.
-export function waitingClaimer(state) {
+// A bot with the Brand Claimer says that it's about to take the Brand, once for each Brand, so
+// that nobody is caught out by it and its holder knows to stay where they are.
+export function callClaim(state, guardian, time) {
+  if (state.brand.isClaimCalled || !canTakeBrand(state, guardian)) {
+    return false;
+  }
+  state.brand.isClaimCalled = true;
+  addNews(state, "claimSoon", time, guardian);
+  state.news[state.news.length - 1].f = state.brand.holder;
+  return true;
+}
+
+// Only for runs saved under rules version 1: the bot that stands by the Brand's holder with a Brand
+// Claimer, waiting for the word, or -1.
+function waitingClaimer(state) {
   return state.guardians.findIndex((member, guardian) => {
     return !isPresent(state, guardian) && canTakeBrand(state, guardian);
   });
 }
 
-// The holder tells the bot next to them to take the Brand. This is how one person passes
-// it on without a second person to take it.
-export function passBrand(state, guardian, time) {
-  if (state.phase !== "damage" || state.brand.holder !== guardian) {
+// Only for runs saved under rules version 1: the holder has the bot next to them take the Brand.
+export function letBotTakeBrand(state, guardian, time) {
+  if (state.rules !== 1 || state.phase !== "damage" || state.brand.holder !== guardian) {
     return false;
   }
   const claimer = waitingClaimer(state);

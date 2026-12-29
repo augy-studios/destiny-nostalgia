@@ -41,8 +41,8 @@
 // "shut", "complete", "hatch", "supplicants", "cleared", "blast", "ready" (a bot's call).
 
 import { adviceFor } from "./reestablish-power-bots.js";
-import { CIRCUITS, neighboursOf, NODES, SPOTS, travelTime } from "./reestablish-power-map.js";
-import { hasPower, isCharged, isComplete, isPoolFor, minotaurHits, TARGETS } from "./reestablish-power-ops.js";
+import { CIRCUITS, neighboursOf, NODES, SPOTS } from "./reestablish-power-map.js";
+import { hasPower, isCharged, isComplete, isPoolFor, minotaurHits, TARGETS, walkTime } from "./reestablish-power-ops.js";
 import { advanceTo } from "./reestablish-power-rules.js";
 
 export const HINT_CODES = ["start", "follow", "minotaur", "pool", "node", "supplicants", "wait"];
@@ -222,7 +222,7 @@ function waysView(state, seat) {
     from = state.walks[seat].next;
   }
   return neighboursOf(from).map((spot) => {
-    return { spot, name: SPOTS[spot].name, milliseconds: travelTime(from, spot) };
+    return { spot, name: SPOTS[spot].name, milliseconds: walkTime(state, from, spot) };
   });
 }
 

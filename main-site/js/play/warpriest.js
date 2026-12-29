@@ -24,7 +24,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { warmDestinillionAssets } from "../offline-warm.js";
 import { escapeHtml, hydrateIcons, isInSight } from "../ui.js";
-import { autoAction, viewFor } from "../games/warpriest.js";
+import { autoAction, RULES_VERSION, viewFor } from "../games/warpriest.js";
 import { roomDetail } from "./room-detail.js";
 import { rulesSectionsHtml } from "./rules-html.js";
 import { createPicture } from "./warpriest-picture.js";
@@ -103,12 +103,14 @@ const HINT_LINES = {
   waitForPlates: "Give it a second.",
   lastPlate: "Two down. Only yours is left.",
   holdBrand: "You've got the Brand. Keep shooting while a teammate fetches a Claimer.",
-  passBrand: "Your teammate's got a Claimer. Pass the Brand before it runs out!",
-  goToGuard: "There's a Blightguard {place}. Go and get it.",
+  claimerComing: "{carrier}'s bringing a Claimer. Stay put and keep shooting.",
+  holdStill: "{carrier}'s here with a Claimer. Stay put and keep shooting, they'll take the Brand from you.",
+  lastBrand: "You've got the last Brand of the round. Keep shooting!",
+  goToGuard: "There's a Blightguard {place}. Get its Claimer and you can take the Brand.",
   shootGuard: "Take the Blightguard down.",
   grabClaimer: "Grab the Brand Claimer.",
-  bringClaimer: "Get back to whoever's got the Brand.",
-  takeBrand: "Take the Brand!",
+  bringClaimer: "Run to {holder} {holderPlace} and take the Brand.",
+  takeBrand: "Take the Brand from {holder}!",
   backToAura: "You can't hurt him from here. Get back to the Brand.",
   shootBoss: "Shoot him!",
   running: "On your way.",
@@ -166,10 +168,11 @@ export function rulesHtml() {
       title: "2. Keep the Brand going",
       points: [
         "Last one on a plate gets the Brand. You can only hurt him if you're next to it, so stick close.",
-        "It runs out after 20 seconds and kills whoever's got it. So swap.",
-        "Shoot the Blightguard, grab the Brand Claimer it drops, run to the Brand and take it. You can do that twice a round.",
+        "It runs out after 20 seconds and kills whoever's got it. So somebody has to take it off them in time.",
+        "Shoot the Blightguard, grab the Brand Claimer it drops, run to whoever's got the Brand and take it from them. That works twice a round.",
+        "Got the Brand yourself? You can't give it away. Stay put, and whoever's got the Claimer takes it from you.",
         "Don't sit on a Claimer. After 8 seconds it's back on the floor.",
-        "On your own? A bot brings you one. Just don't forget to pass the Brand.",
+        "On your own? The bots leave the Claimer to you when you're free. When you've got the Brand, a bot comes and takes it.",
       ],
     },
     {
@@ -739,13 +742,10 @@ export function play(element, run, { over, done }) {
     }
   }, HOLD_CHECK_MILLISECONDS);
 
-  // What the one "hands" button does now: pick up, take or pass. Null for nothing.
+  // What the one "hands" button does now: pick up the Claimer or take the Brand with it. Null for nothing.
   function handsAct() {
     if (view.damage === null || !me().isAlive) {
       return null;
-    }
-    if (view.damage.canPass) {
-      return "pass";
     }
     if (view.damage.canTake) {
       return "take";
@@ -776,6 +776,14 @@ export function play(element, run, { over, done }) {
       return "Someone";
     }
     return entry.name;
+  }
+
+  // What a line calls a player in the middle of a sentence: "you" or their name.
+  function whoIs(guardian) {
+    if (guardian === view.you) {
+      return "you";
+    }
+    return nameOf(guardian);
   }
 
   // "You've got the Brand" or "Ana's got the Brand".
@@ -812,7 +820,8 @@ export function play(element, run, { over, done }) {
       guard: `Blightguard ${SIDE_PLACES[entry.side]}!`,
       claimerDropped: `Claimer down ${SIDE_PLACES[entry.side]}.`,
       claimerTaken: hasGotLine(entry.guardian, "a Claimer"),
-      brandTaken: hasGotLine(entry.guardian, "the Brand now"),
+      claimSoon: `${nameOf(entry.guardian)}'s about to take the Brand from ${whoIs(entry.from)}.`,
+      brandTaken: `${nameOf(entry.guardian)} took the Brand from ${whoIs(entry.from)}.`,
       brandBurnt: `The Brand ran out on ${nameOf(entry.guardian)}.`,
       oculus: "The Warpriest calls upon the Oculus!",
       survived: "You made it through.",
@@ -822,6 +831,11 @@ export function play(element, run, { over, done }) {
     if (entry.guardian === view.you) {
       lines.sequenceStarted = "Glyph sequence started. Have a look.";
       lines.brandBurnt = "The Brand ran out on you.";
+      lines.claimerTaken = "You've got the Claimer. Go and take the Brand!";
+      lines.brandTaken = `You took the Brand from ${whoIs(entry.from)}.`;
+    }
+    if (entry.code === "claimSoon" && entry.from === view.you) {
+      lines.claimSoon = `${nameOf(entry.guardian)}'s about to take the Brand from you. Stay put!`;
     }
     if (entry.code === "oculus") {
       const left = monolithsLeft(view);
@@ -840,6 +854,7 @@ export function play(element, run, { over, done }) {
     worthy: "fuse",
     claimerDropped: "leave",
     claimerTaken: "pickup",
+    claimSoon: "tick",
     brandTaken: "fuse",
     oculus: "blast",
     survived: "complete",
@@ -895,7 +910,10 @@ export function play(element, run, { over, done }) {
     for (const [seconds, line] of [[10, "Ten seconds left on your Brand."], [5, "Five seconds!"]]) {
       if (left <= seconds * 1000 && left > (seconds - 2) * 1000 && !saidSeconds.has(seconds)) {
         saidSeconds.add(seconds);
-        say(line);
+        // Somebody is about to take it, and that has just been said. It matters more.
+        if (!view.damage.isClaimCalled) {
+          say(line);
+        }
       }
     }
     // One tick for each of the last seconds.
@@ -977,8 +995,23 @@ export function play(element, run, { over, done }) {
       if (view.damage.guard !== null) {
         side = view.damage.guard.side;
       } else {
-        line = "There's a Brand Claimer {place}. Go and grab it.";
+        line = "There's a Brand Claimer {place}. Grab it and you can take the Brand.";
       }
+    }
+    if (view.damage !== null) {
+      const holder = view.guardians[view.damage.holder];
+      let holderSide = holder.side;
+      if (holder.to !== null) {
+        holderSide = holder.to;
+      }
+      const carrier = view.guardians.findIndex((member) => {
+        return member.hasClaimer;
+      });
+      line = line.replace("{holder}", () => {
+        return holder.name;
+      }).replace("{holderPlace}", SIDE_PLACES[holderSide]).replace("{carrier}", () => {
+        return nameOf(carrier);
+      });
     }
     return line.replace("{side}", SIDE_WORDS[side]).replace("{place}", SIDE_PLACES[side]);
   }
@@ -1073,7 +1106,7 @@ export function play(element, run, { over, done }) {
     const isFocusNowhere = focused === null || focused === document.body || focused.closest(".modal-backdrop") !== null;
     setText(panelTitleElement, PANEL_TITLES[view.phase]);
     if (view.phase === "intro") {
-      panelElement.innerHTML = `<p class="wp-lead">Three plates, one Brand and a Warpriest who doesn't like visitors.</p>${introStepsHtml()}${buttonHtml("go", null, "Start", { key: "Enter", className: "btn-primary wp-wide" })}`;
+      panelElement.innerHTML = `<p class="wp-lead">Three plates, one Brand and a Warpriest who doesn't like visitors.</p>${introStepsHtml()}${buttonHtml("go", RULES_VERSION, "Start", { key: "Enter", className: "btn-primary wp-wide" })}`;
     } else if (view.phase === "clear") {
       panelElement.innerHTML = clearPanelHtml();
     } else if (view.phase === "read") {
@@ -1207,6 +1240,25 @@ export function play(element, run, { over, done }) {
     setText(find("tries"), `${heldText} ${view.read.failsLeft} ${word} left.`);
   }
 
+  // Where this player should run to next, and the word for it on that button: { side, word }, or
+  // null. With the Claimer that's the Brand, and without it the Blightguard or the Claimer.
+  function runGoal() {
+    const damage = view.damage;
+    if (!me().isAlive || me().hasBrand) {
+      return null;
+    }
+    if (me().hasClaimer) {
+      return { side: view.guardians[damage.holder].side, word: "Brand" };
+    }
+    if (damage.guard !== null) {
+      return { side: damage.guard.side, word: "Guard" };
+    }
+    if (damage.claimerAt !== null) {
+      return { side: damage.claimerAt, word: "Claimer" };
+    }
+    return null;
+  }
+
   function updateDamagePanel() {
     const damage = view.damage;
     let carrierText = `${nameOf(damage.holder)}'s got the Brand ${SIDE_PLACES[view.guardians[damage.holder].side]}. Claimers left: ${damage.claimsLeft}.`;
@@ -1227,14 +1279,14 @@ export function play(element, run, { over, done }) {
     setButton(panelElement.querySelector(".wp-shoot"), label, shot !== null);
     const handsButton = panelElement.querySelector(".wp-hands");
     const act = handsAct();
-    const words = { pass: "Pass the Brand", take: "Take the Brand", grab: "Pick up the Claimer" };
+    const words = { take: `Take the Brand from ${nameOf(damage.holder)}`, grab: "Pick up the Claimer" };
     if (act === null) {
       let idle = "Nothing to pick up yet";
       if (me().hasClaimer) {
-        idle = "Take the Claimer to the Brand";
+        idle = `Run to ${nameOf(damage.holder)} first`;
       }
       if (me().hasBrand) {
-        idle = "Nobody to pass it to yet";
+        idle = "A Claimer has to take it from you";
         if (damage.claimsLeft === 0) {
           idle = "No more Claimers this round";
         }
@@ -1245,12 +1297,16 @@ export function play(element, run, { over, done }) {
       setButton(handsButton, words[act], true);
     }
     handsButton.classList.toggle("is-ready", act !== null);
+    const goal = runGoal();
     for (const button of panelElement.querySelectorAll('[data-act="run"]')) {
       const side = Number(button.getAttribute("data-n"));
       let runLabel = SIDE_LABELS[side];
       if (side === me().side && me().arriveAt === null) {
         runLabel += " (here)";
+      } else if (goal !== null && side === goal.side) {
+        runLabel += ` (${goal.word})`;
       }
+      button.classList.toggle("is-goal", goal !== null && side === goal.side && me().arriveAt === null && side !== me().side);
       setButton(button, runLabel, me().isAlive && me().arriveAt === null && side !== me().side);
     }
     for (const button of panelElement.querySelectorAll('[data-act="call"]')) {
@@ -1547,7 +1603,7 @@ export function play(element, run, { over, done }) {
     if (event.key === "Enter") {
       if (view.phase === "intro" && !isOnOtherControl(event)) {
         event.preventDefault();
-        submit({ k: "go" });
+        submit({ k: "go", n: RULES_VERSION });
       }
       return;
     }

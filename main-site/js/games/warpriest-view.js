@@ -18,23 +18,23 @@
 //   foes       null | [{ index, side, kind: "wizard"|"knight", hits }]
 //   read       null | { heldSides, isStarted, fails, failsLeft, opensAt, sees: null | [{ side, isLit }], plateBlock }
 //   damage     null | { holder, endsAt (null unless you hold it), claims, claimsLeft, guard: null | { side, hits },
-//              claimerAt: null | side, isInAura, canTake, canPass }
+//              claimerAt: null | side, isInAura, canTake, isClaimCalled: a bot said it's about to take the Brand }
 //   calls      [{ from, words (0..5, see warpriest-rules.js), at }]
-//   news       [{ code (one of NEWS_CODES), guardian, side, at }]
+//   news       [{ code (one of NEWS_CODES), guardian, side, from: who the Brand is taken from or null, at }]
 //   hint       null or one of HINT_CODES
 //   result     null until the run is over: { isWon, rounds: [{ outcome, base, reason }] }
 
 import { GUARDIAN_COLOURS } from "./verity-looks.js";
 import {
   canTakeBrand, CLAIMS_PER_ROUND, damageGate, FULL_HEALTH, isDefeated, isHuman, isInAura, isKnight, MAX_READING_FAILS, MIDDLE,
-  monolithsLeft, plateBlockOf, ROUND_COUNT, SIDE_COUNT, visibleGlows, waitingClaimer,
+  monolithsLeft, plateBlockOf, ROUND_COUNT, SIDE_COUNT, visibleGlows,
 } from "./warpriest-ops.js";
 import { advanceTo } from "./warpriest-rules.js";
 
 // Every code the news can hold (the screen writes a line and picks a sound for each).
 export const NEWS_CODES = [
   "roundStarted", "readingOpen", "sequenceStarted", "plateHeld", "readingFailed", "worthy", "guard", "claimerDropped",
-  "claimerTaken", "brandTaken", "brandBurnt", "oculus", "survived", "defeated", "wiped",
+  "claimerTaken", "claimSoon", "brandTaken", "brandBurnt", "oculus", "survived", "defeated", "wiped",
 ];
 
 // Every reason a plate can't be stepped on.
@@ -43,7 +43,7 @@ export const PLATE_BLOCK_CODES = ["notNow", "wait", "alreadyOn", "middleFirst", 
 // Every hint (the screen writes one friendly line for each).
 export const HINT_CODES = [
   "start", "shootFoes", "readMiddle", "waitForReader", "callIt", "stepOff", "holdPlate", "workItOut", "lastPlate", "waitForPlates",
-  "shootBoss", "holdBrand", "passBrand", "goToGuard", "shootGuard", "grabClaimer", "bringClaimer", "takeBrand", "backToAura",
+  "shootBoss", "holdBrand", "claimerComing", "holdStill", "lastBrand", "goToGuard", "shootGuard", "grabClaimer", "bringClaimer", "takeBrand", "backToAura",
   "running", "hide", "stayHidden", "noCover", "down", "nextRound",
 ];
 
@@ -126,7 +126,7 @@ function damageView(state, guardian) {
     claimerAt: state.floor,
     isInAura: isInAura(state, guardian),
     canTake: canTakeBrand(state, guardian),
-    canPass: isHolder && waitingClaimer(state) >= 0,
+    isClaimCalled: state.brand.isClaimCalled,
   };
 }
 
@@ -186,8 +186,20 @@ function readHint(state, guardian) {
 function damageHint(state, guardian) {
   const member = state.guardians[guardian];
   if (state.brand.holder === guardian) {
-    if (waitingClaimer(state) >= 0) {
-      return "passBrand";
+    if (state.brand.claims === CLAIMS_PER_ROUND) {
+      return "lastBrand";
+    }
+    const isClaimerHere = state.guardians.some((other, index) => {
+      return canTakeBrand(state, index);
+    });
+    if (isClaimerHere) {
+      return "holdStill";
+    }
+    const isClaimerComing = state.guardians.some((other) => {
+      return other.hasClaimer;
+    });
+    if (isClaimerComing) {
+      return "claimerComing";
     }
     return "holdBrand";
   }
@@ -289,7 +301,11 @@ export function viewFor(state, guardian, time) {
       return { from: call.f, words: call.n, at: call.a };
     }),
     news: current.news.map((entry) => {
-      return { code: entry.c, guardian: entry.g, side: entry.s, at: entry.a };
+      let from = null;
+      if (entry.f !== undefined) {
+        from = entry.f;
+      }
+      return { code: entry.c, guardian: entry.g, side: entry.s, from, at: entry.a };
     }),
     hint: hintFor(current, guardian),
     result: resultView(current),

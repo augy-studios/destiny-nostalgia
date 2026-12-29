@@ -10,6 +10,18 @@
 //          the node the light goes to, { room } for a side room's wheel, or null for a bare wall.
 //          "main" lenses start a beam, "socket" is empty until a lens is put there, and a
 //          "fixed" lens never moves.
+//
+// LIGHTS SIDE BY SIDE. While a truth isn't whole, every light that has reached its wheel stays on
+// and locks its way, so the next one needs a way that shares no lens with it. A try of every way
+// there is (everyWay and canReachAll below, and scripts/test-solve-the-riddle.mjs) says what goes:
+//   - The right main lens never reaches a left room. So in a truth of three beams the left rooms
+//     come first, from the front and the left lens, and a right room comes last, which is always
+//     left for the right lens.
+//   - The two right rooms never come in the same truth: some of the plain ways to one would block
+//     the other.
+//   - What still can block a later wheel are a few long detours through four sockets or more, such
+//     as going to the lower left room past the upper left wheel. There the light moves over to
+//     the shortest way from its main lens that leaves room (see wayThatLeavesRoom).
 
 export const CENTRE = 0;
 export const LEFT_HALL = 1;
@@ -95,11 +107,18 @@ export function stepsBetween(from, to) {
   return AREA_NAMES.length;
 }
 
+// The answer for a floor without any locked light.
+function isNeverLocked() {
+  return false;
+}
+
 // Follows the light from a main lens. `turns` holds the chosen exit of every node, and
 // `hasLens(node)` says whether a socket holds a lens. Returns { path, end }: the nodes the
 // light passes (the main lens first) and where it stops: { kind: "wheel", room },
-// { kind: "socket", node } for an empty one, { kind: "wall", node }, or { kind: "loop", node }.
-export function traceBeam(main, turns, hasLens) {
+// { kind: "socket", node } for an empty one, { kind: "wall", node }, { kind: "loop", node }, or
+// { kind: "locked", node } for a lens that another light has locked. `isLocked(node)` may be left
+// out when no light is locked.
+export function traceBeam(main, turns, hasLens, isLocked = isNeverLocked) {
   const path = [main];
   let node = main;
   while (true) {
@@ -112,6 +131,9 @@ export function traceBeam(main, turns, hasLens) {
     }
     if (path.includes(exit)) {
       return { path, end: { kind: "loop", node: exit } };
+    }
+    if (isLocked(exit)) {
+      return { path, end: { kind: "locked", node: exit } };
     }
     if (NODES[exit].kind === "socket" && !hasLens(exit)) {
       return { path, end: { kind: "socket", node: exit } };
@@ -126,12 +148,13 @@ const MISSING_LENS_COST = 1000;
 
 // The way to a side room's wheel that takes the least work as the lenses stand now: the
 // fewest lenses still missing, and among those the fewest turns still to make. `turns` and
-// `hasLens` are the same as for traceBeam. With `turns` null, turns count for nothing.
-// Returns [{ node, turn }] from the main lens on, only for the nodes that can be turned.
-export function bestWay(room, turns, hasLens) {
+// `hasLens` are the same as for traceBeam. With `turns` null, turns count for nothing. The way
+// keeps clear of every node `isLocked(node)` names. Returns [{ node, turn }] from the main lens
+// on, only for the nodes that can be turned. The list is empty when there is no way.
+export function bestWay(room, turns, hasLens, isLocked = isNeverLocked) {
   // The least work found so far to bring the light to each node, and the step it came by.
-  const costs = NODES.map((node) => {
-    if (node.kind === "main") {
+  const costs = NODES.map((node, index) => {
+    if (node.kind === "main" && !isLocked(index)) {
       return 0;
     }
     return Infinity;
@@ -171,6 +194,9 @@ export function bestWay(room, turns, hasLens) {
         }
         return;
       }
+      if (isLocked(exit)) {
+        return;
+      }
       if (NODES[exit].kind === "socket" && !hasLens(exit)) {
         cost += MISSING_LENS_COST;
       }
@@ -179,6 +205,9 @@ export function bestWay(room, turns, hasLens) {
         cameBy[exit] = { node: from, turn };
       }
     });
+  }
+  if (best.node === null) {
+    return [];
   }
   // Back from the wheel to the main lens.
   const way = [];
@@ -205,6 +234,93 @@ export function shortestWay(room) {
     shortestWays.set(room, way);
   }
   return shortestWays.get(room);
+}
+
+// Every way of the light to each side room, worked out once.
+const allWays = new Map();
+
+// Every way the light can take to a side room, from any main lens: a list of
+// { path: the nodes from the main lens on, turns: the exit each of them needs }, those with the
+// fewest lenses first. The list is shared: don't change it.
+export function everyWay(room) {
+  if (allWays.has(room)) {
+    return allWays.get(room);
+  }
+  const ways = [];
+  // Goes on from the last node of a path to everything it can look at.
+  function follow(path, turns) {
+    const node = path[path.length - 1];
+    NODES[node].exits.forEach((exit, turn) => {
+      if (exit === null) {
+        return;
+      }
+      if (typeof exit === "object") {
+        if (exit.room === room) {
+          ways.push({ path, turns: [...turns, turn] });
+        }
+      } else if (!path.includes(exit)) {
+        follow([...path, exit], [...turns, turn]);
+      }
+    });
+  }
+  for (let main = 0; main < MAIN_COUNT; main += 1) {
+    follow([main], []);
+  }
+  ways.sort((first, second) => {
+    if (lensCount(first) !== lensCount(second)) {
+      return lensCount(first) - lensCount(second);
+    }
+    return first.path.length - second.path.length;
+  });
+  allWays.set(room, ways);
+  return ways;
+}
+
+// How many lenses a way needs.
+function lensCount(way) {
+  return way.path.filter((node) => {
+    return NODES[node].kind === "socket";
+  }).length;
+}
+
+// Whether a way keeps clear of a list of locked nodes.
+function isClear(way, lockedNodes) {
+  return way.path.every((node) => {
+    return !lockedNodes.includes(node);
+  });
+}
+
+// Whether each of these side rooms can still get a light of its own, one after the other, when
+// the given nodes are locked.
+export function canReachAll(rooms, lockedNodes) {
+  if (rooms.length === 0) {
+    return true;
+  }
+  const [room, ...others] = rooms;
+  return everyWay(room).some((way) => {
+    return isClear(way, lockedNodes) && canReachAll(others, [...lockedNodes, ...way.path]);
+  });
+}
+
+// The way a light locks when it has reached the right side room by `path`: that way itself, or,
+// when it would shut a later wheel of the same truth off, the shortest one from the same main lens
+// that doesn't. `turns` holds the exits of all nodes, `lockedNodes` what is locked already, and
+// `laterRooms` the rooms the truth still asks for, in order. Returns { path, turns, isMoved }.
+export function wayThatLeavesRoom(room, path, turns, lockedNodes, laterRooms) {
+  const ownTurns = path.map((node) => {
+    return turns[node];
+  });
+  const own = { path, turns: ownTurns, isMoved: false };
+  if (canReachAll(laterRooms, [...lockedNodes, ...path])) {
+    return own;
+  }
+  const better = everyWay(room).find((way) => {
+    return way.path[0] === path[0] && isClear(way, lockedNodes) && canReachAll(laterRooms, [...lockedNodes, ...way.path]);
+  });
+  if (better === undefined) {
+    return own;
+  }
+  return { path: better.path, turns: better.turns, isMoved: true };
 }
 
 // The next area on the shortest walk from one area to another.

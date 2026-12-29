@@ -104,6 +104,12 @@ function triangleCamera(triangle) {
   return { from: [side * 1.2, y + 9.8, z + 30], to: [side * 0.5, y + 3.2, z - 3], width: 58 };
 }
 
+// The camera while Planetary Insight lights up a side: close enough to tell all six planets of
+// its two triangles apart, on a phone too. The near ones hang low in the picture, the far ones high.
+function sideCamera(side) {
+  return { from: [side * 9, 11, 24], to: [side * 14.2, 6.3, -5], width: 27, leastAngle: 35 };
+}
+
 // How big the planet over a place is, in metres from its middle to its edge.
 function planetRadius(place, { radii } = GAME_LAYOUT) {
   if (place === CENTRE_START + 1) {
@@ -355,7 +361,16 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
 
   /* Each frame. */
 
-  // Which camera suits the view: the triangle you are at, the plates, or everything.
+  // Whether your Insight is showing the side of the room you're standing on.
+  function isSideLit(view, station) {
+    if (view.insight === null || gameNow() >= view.insight.endsAt || station < 0 || station >= 4) {
+      return false;
+    }
+    const { place } = view.insight.lights[0];
+    return place < CENTRE_START && Math.floor(place / 3) % 2 === station % 2;
+  }
+
+  // Which camera suits the view: a side that's lit up, the triangle you are at, the plates, or everything.
   function wantedCamera(view) {
     if (view.phase === "intro") {
       return ["entrance", CAMERAS.entrance];
@@ -371,6 +386,10 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
     // With a planet in your hands you need to see both sides.
     const { station, holding } = view.seats[view.you];
+    if (isSideLit(view, station) && holding === null) {
+      const side = [-1, 1][station % 2];
+      return [`side${side}`, sideCamera(side)];
+    }
     if (station >= 0 && station < 4 && holding === null) {
       return [`triangle${station}`, triangleCamera(station)];
     }

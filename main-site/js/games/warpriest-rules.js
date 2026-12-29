@@ -5,7 +5,7 @@
 //
 // The stored action format (logs keep it forever). Every action holds:
 //   k  the kind:
-//        "go"    start the run (the Start button)
+//        "go"    start the run (the Start button); needs n, the version of the rules it is played by
 //        "w"     just move time on (written by autoAction when time alone changed the phase)
 //        "bot"   (co-op host) a person left and a bot plays them; needs h
 //        "foe"   shoot a Wizard or a Knight; needs n, side * 3 + place (0 to 8)
@@ -15,7 +15,7 @@
 //        "run"   run to another side; needs n (0 to 2)
 //        "boss"  shoot the Warpriest                "guard" shoot the Blightguard
 //        "grab"  pick up the Brand Claimer          "take"  take the Brand with it
-//        "pass"  have the bot next to you take the Brand from you
+//        "pass"  (only in runs saved under rules version 1) the bot next to you takes the Brand from you
 //        "hide"  hide behind a monolith; needs n (0 to 2)
 //   t  the game time of the move in whole milliseconds (read just before it is acted)
 //   g  the guardian (0 to 2) who made the move; always a person, never a bot
@@ -24,17 +24,21 @@
 // A move less than MIN_ACTION_GAP_MILLISECONDS after the same guardian's last one is
 // refused, and so is a shot or a call that comes too soon after the last. None of that costs
 // anything: a refused move never gets into the log. The host's "w" and "bot" have no such gap.
+//
+// Runs saved under rules version 1 have a "go" without n. That is how a log tells its own version,
+// so an old replay or score link plays back move for move. legacyValidAction allows those moves;
+// validAction, which is all a new run and the server's check of one ever use, refuses them.
 
 import { runBotStep } from "./warpriest-bots.js";
 import {
   arrive, awayAt, BOSS_SHOT_MILLISECONDS, CALL_GAP_MILLISECONDS, callOut, cloneState, comeBack, dropClaimer, endBrand,
-  endPhase, FOE_SHOT_MILLISECONDS, grabClaimer, GUARDIAN_COUNT, handToBot, hide, isLive, isPresent, markAway, MAX_ACTION_TIME_MILLISECONDS,
-  MIN_ACTION_GAP_MILLISECONDS, passBrand, PLAYER_BOSS_HIT, runTo, shootBoss, shootFoe, shootGuard, spawnGuard, startRound, stepOff, stepOn, takeBrand,
+  endPhase, FOE_SHOT_MILLISECONDS, grabClaimer, GUARDIAN_COUNT, handToBot, hide, isLive, isPresent, letBotTakeBrand, markAway, MAX_ACTION_TIME_MILLISECONDS,
+  MIN_ACTION_GAP_MILLISECONDS, PLAYER_BOSS_HIT, RULES_VERSION, runTo, shootBoss, shootFoe, shootGuard, spawnGuard, startRound, stepOff, stepOn, takeBrand,
 } from "./warpriest-ops.js";
 
 // Which keys each kind has besides k, t and g.
 const EXTRA_KEYS = {
-  go: [], w: [], bot: ["h"], foe: ["n"], on: [], off: [], call: ["n"], run: ["n"], boss: [], guard: [], grab: [], take: [],
+  go: ["n"], w: [], bot: ["h"], foe: ["n"], on: [], off: [], call: ["n"], run: ["n"], boss: [], guard: [], grab: [], take: [],
   pass: [], hide: ["n"],
 };
 
@@ -118,6 +122,11 @@ function hasGap(times, guardian, time, gap) {
   return times[guardian] === null || time - times[guardian] >= gap;
 }
 
+// Whether a move is the start of a run saved under rules version 1: a "go" that doesn't name a version.
+function isOldStart(action) {
+  return action.k === "go" && !Object.hasOwn(action, "n");
+}
+
 // Does one move on a state that is already at the move's time. Returns whether it was allowed.
 function performAction(state, action) {
   const guardian = action.g;
@@ -129,6 +138,10 @@ function performAction(state, action) {
   if (kind === "go") {
     if (state.phase !== "intro") {
       return false;
+    }
+    state.rules = RULES_VERSION;
+    if (isOldStart(action)) {
+      state.rules = 1;
     }
     state.startedAt = time;
     startRound(state, time);
@@ -174,7 +187,7 @@ function performAction(state, action) {
     return takeBrand(state, guardian, time);
   }
   if (kind === "pass") {
-    return passBrand(state, guardian, time);
+    return letBotTakeBrand(state, guardian, time);
   }
   return hide(state, guardian, action.n, time);
 }
@@ -205,7 +218,10 @@ function tryAction(state, action) {
 
 // Whether the action has exactly the keys its kind needs, and nothing else.
 function hasExactKeys(action) {
-  const keys = ["k", "t", "g", ...EXTRA_KEYS[action.k]];
+  let keys = ["k", "t", "g", ...EXTRA_KEYS[action.k]];
+  if (isOldStart(action)) {
+    keys = ["k", "t", "g"];
+  }
   if (Object.keys(action).length !== keys.length) {
     return false;
   }
@@ -214,9 +230,9 @@ function hasExactKeys(action) {
   });
 }
 
-// Whether a move is legal now: whole, stamped, from a person, not too soon after their last
-// move, and allowed by the rules at that moment.
-export function validAction(state, action) {
+// Whether a move is legal now in either version of the rules: whole, stamped, from a person, not
+// too soon after their last move, and allowed by the rules at that moment.
+export function legacyValidAction(state, action) {
   if (action === null || typeof action !== "object" || Array.isArray(action) || state.phase === "done") {
     return false;
   }
@@ -234,7 +250,18 @@ export function validAction(state, action) {
   if (isTimed && !hasGap(state.lastMoveAt, action.g, action.t, MIN_ACTION_GAP_MILLISECONDS)) {
     return false;
   }
+  if (action.k === "go" && !isOldStart(action) && action.n !== RULES_VERSION) {
+    return false;
+  }
   return tryAction(state, action) !== null;
+}
+
+// Whether a move is legal now in a run played by today's rules.
+export function validAction(state, action) {
+  if (!legacyValidAction(state, action)) {
+    return false;
+  }
+  return action.k !== "pass" && !isOldStart(action);
 }
 
 // The state after a legal move. (A move that is not legal just brings time forward.)

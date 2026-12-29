@@ -15,14 +15,14 @@
 
 import { BOT_READ_MILLISECONDS, BOT_SHOT_MILLISECONDS, BOT_THINK_MILLISECONDS } from "./warpriest-bots.js";
 import {
-  BOSS_SHOT_MILLISECONDS, GUARDIAN_COUNT, MIN_ACTION_GAP_MILLISECONDS, ROUND_COUNT, setup, SIDE_NAMES,
+  BOSS_SHOT_MILLISECONDS, GUARDIAN_COUNT, MIN_ACTION_GAP_MILLISECONDS, ROUND_COUNT, RULES_VERSION, setup, SIDE_NAMES,
 } from "./warpriest-ops.js";
-import { advanceTo, apply, autoAction, validAction } from "./warpriest-rules.js";
+import { advanceTo, apply, autoAction, legacyValidAction, validAction } from "./warpriest-rules.js";
 import { HINT_CODES, NEWS_CODES, PLATE_BLOCK_CODES, viewFor } from "./warpriest-view.js";
 
 export {
   advanceTo, autoAction, BOT_READ_MILLISECONDS, BOT_SHOT_MILLISECONDS, BOT_THINK_MILLISECONDS, HINT_CODES, NEWS_CODES,
-  PLATE_BLOCK_CODES, viewFor,
+  PLATE_BLOCK_CODES, RULES_VERSION, viewFor,
 };
 
 export const WARPRIEST_ID = "warpriest";
@@ -40,8 +40,9 @@ const CAPTIONS = {
   boss: "Shot the Warpriest",
   guard: "Shot the Blightguard",
   grab: "Picked up a Brand Claimer",
-  take: "Took the Brand",
-  pass: "Passed the Brand",
+  take: "Took the Brand with the Claimer",
+  // Only in replays from before the Claimer always did the claiming.
+  pass: "A bot took the Brand",
 };
 
 // What each callout says.
@@ -143,7 +144,7 @@ const coop = {
   maxPlayers: GUARDIAN_COUNT,
   guardianCount: GUARDIAN_COUNT,
   // The moves a player may send. "w" (time) and "bot" (a leaver) are written by the host only.
-  allowedKinds: ["go", "foe", "on", "off", "call", "run", "boss", "guard", "grab", "take", "pass", "hide"],
+  allowedKinds: ["go", "foe", "on", "off", "call", "run", "boss", "guard", "grab", "take", "hide"],
   // The context for a party: how many people play and their names, in guardian order.
   contextFor(names) {
     return { h: names.length, n: names };
@@ -170,7 +171,7 @@ const warpriest = {
   title: "Warpriest",
   blurb: "Read the plates, keep the Brand going and hide when the Warpriest calls the Oculus.",
   art: "/images/games/warpriest.webp",
-  rulesVersion: 1,
+  rulesVersion: RULES_VERSION,
   turnTargetMilliseconds: 60000,
   minTurnMilliseconds: 0,
   turnName: "round",
@@ -182,6 +183,7 @@ const warpriest = {
     return state.round;
   },
   validAction,
+  legacyValidAction,
   apply,
   turnOutcome,
   isOver(state) {

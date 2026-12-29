@@ -1,6 +1,14 @@
 # Patch notes
 Everything that's changed in Destiny Corridors, newest first.
 
+## 29 December 2026
+
+### v194
+- **Solve the Riddle:** a light that finds its wheel now stays on and locked, and the symbols in the side rooms stay put until you've filled in the whole truth.
+- **Macrocosm:** take down a Lieutenant and you'll see Light and Dark for both triangles on his side, near and far.
+- **Warpriest:** whoever grabs the Brand Claimer takes the Brand themselves, so there's no more passing it. The bots leave that job to you whenever you're free.
+- **Reestablish Power:** you walk more than twice as fast now, and one swipe turns your view much further.
+
 ## 28 December 2026
 
 ### v193

@@ -334,11 +334,14 @@ Verity is Salvation's Edge's statue puzzle: three rounds (Full encounter: three 
 Id `macrocosm`, seed code `MC`. The third encounter of Root of Nightmares, in three rounds. Twelve planets
 hang over four triangles; Light belongs on the left, Dark on the right, and each triangle has one that's wrong.
 
-- Shoot both Centurions, then a Lieutenant twice, and only you see what its triangle's planets are, for 5, 3.5
-  then 2.5 seconds. Swap the odd ones straight across. They move when the shift comes, or when the shard is shot.
+- Shoot both Centurions, then a Lieutenant twice, and only you see what the planets of both triangles on his
+  side are (six planets), for 6, 4.5 then 3.5 seconds. One kill on each side shows everything, and the two
+  Lieutenants left over give another look. Rules version 2: a party's context has `s: 1`, and one saved without
+  it plays on with bots that learn one triangle a kill, so that old replays still come out the same.
+- Swap the odd ones straight across. They move when the shift comes, or when the shard is shot.
 - Pressing the planet you hold puts it back. In a party a planet also slips out of your hands after 15 seconds,
   so somebody who picks one up and walks off can't lose the round for everyone.
-- Then the three middle planets are read the same way, and each plate needs a side planet of the same kind. A
+- Then the three middle planets are read the same way, for 5, 3.5 then 2.5 seconds, and each plate needs a side planet of the same kind. A
   wrong one is a wipe, which ends that round but keeps its points.
 - With all three right the planets align, a show of about four seconds, and the round is won. The fight that
   follows in the raid is left out on purpose, and so is its boss.
@@ -413,7 +416,13 @@ the second truth and three for the third.
 - The great wheel shows a truth with symbols missing. The Truthspeaker in one of the four side rooms gives the
   next one away, and the light has to reach the side room whose wheel shows it.
 - Lens Bearers drop spare lenses for the empty sockets. Three main lenses in the centre start the light. A wrong
-  wheel breaks the lenses and brings a Tormentor.
+  wheel breaks the lenses of that light and brings a Tormentor.
+- The four side wheels are drawn once for each truth and only change when it's whole. A light that has reached its
+  wheel stays on until then, and everything on its way is locked: nothing can turn, take, break or switch it. The
+  next beam of the truth starts from another main lens and keeps clear of it. Which rooms can shine side by side, and
+  why a truth of three asks for the left rooms first, is under LIGHTS SIDE BY SIDE at the top of the map file. A few
+  long detours would shut a later wheel off, so there the light moves to the shortest way that doesn't.
+- `rulesVersion` is 2 since then. A replay saved under version 1 is told to be from an older version of the game.
 - What's from the dungeon and what's our own choice is at the top of `js/games/solve-the-riddle-ops.js`. The
   floor, after a plan players drew, is `js/games/solve-the-riddle-map.js`. The screen draws only `viewFor`.
 - The screen is `js/play/solve-the-riddle.js` with `css/solve-the-riddle.css`. The fifteen symbols and the map are
@@ -477,8 +486,15 @@ is modelled, painted and written here.
   right one only left. The middle looks first and steps off; then the plates are held in the order the monoliths
   glow. A third wrong plate ends the run.
 - **Brand:** whoever steps on last gets it, for 20 seconds. The Warpriest can only be hurt next to it.
-  A Blightguard drops a Brand Claimer, which lets somebody else take the Brand, twice a round. Alone, a bot
-  fetches it and waits for Pass the Brand. Only the holder's view has the time left.
+  A Blightguard drops a Brand Claimer. Whoever picks that up takes the Brand from its holder, twice a round.
+  The holder can't give it away. Bots leave the Claimer to a person who is free for as long as they could still
+  fetch it themselves, even with a bot right next to the Blightguard, then come and help. They don't wait for
+  one that a person has carried about for 8 seconds and let fall (`state.isBotsTurn`). A bot with the Claimer
+  says so at about 7 seconds left (news `claimSoon`) and takes the Brand at about 4, from a person too. Only the
+  holder's view has the time left.
+- **Rules version 2:** the `go` move carries it as `n`. A log whose `go` has no `n` is from version 1, where a
+  person had to press Pass the Brand (`pass`) for a bot to take it. Those still play back as they were
+  (`state.rules`, `legacyValidAction`); no new run can use them.
 - In a party, a bot stands in for somebody who hasn't made a move for 15 seconds, until they make one. The last
   person who is there always keeps their own guardian.
 - **Hide:** each monolith works once, so the fourth round has nothing to hide behind.
@@ -524,6 +540,11 @@ six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
   the nodes and the ways of the cables are in `js/games/reestablish-power-map.js`. The screen draws only `viewFor`.
 - Walking is soft (`js/play/reestablish-power-scene-walk.js`): the view looks on along the way, level, and only
   turns to the new place at the end. A test follows all 272 walks, so nothing may nod or jerk.
+- Walking is quick, a second or so from place to place (`WAYS` in the map file). Until rules version 3 it took more than
+  twice as long. The `go` move holds the pace (`v: 3`), and logs without one play back at the old pace (`PACES` in the
+  ops file), so old replays still come out the same.
+- Dragging and the arrow keys look round (`MOUSE_RADIANS_PER_PIXEL`, `TOUCH_RADIANS_PER_PIXEL` and `KEY_TURN` in the scene
+  file). A thumb turns further than a mouse, and up and down is gentler than across.
 - The screen is `js/play/reestablish-power.js` with `css/reestablish-power.css`, and its map is drawn in
   `js/play/reestablish-power-art.js`.
 - The 3D town is `js/play/reestablish-power-scene.js` (`createRoom(host, options)`) and its helpers, listed at its

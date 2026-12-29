@@ -5,7 +5,8 @@
 //
 // Shape of a view (a screen should ignore fields it does not know):
 //   v, you, t, isParty, round (0 to 5), rounds, phase,
-//   openAt (the wheels are still turning before it, after "go" too), endsAt (when this beam is lost),
+//   openAt (nobody can move before it, after "go" too), endsAt (when this beam is lost),
+//   isNewTruth (whether this beam is the first of its truth: then the wheels turn until openAt),
 //   truth { index (0 to 2), count, symbols [null for a missing one], slot (the one wanted now, or null) },
 //   filled null | { index, symbols, slot }: while the wheels turn (and at the end), the truth of
 //          the beam that has just ended with its symbol (at slot) filled in. After "go" it is the
@@ -15,16 +16,20 @@
 //          walk null | { to, at } (the area they're heading for; in the next one on at `at`) }],
 //   call null | { main, seat, at }: a bot says the light of that main lens can go on,
 //   nodes [{ index, kind "main"|"socket"|"fixed", area, turn, hasLens, liveTurnsLeft null|number,
-//            isInBeam, isLit (a main lens that shines), canTurn, canPlace, canSwitch }],
-//   beam null | { main, path [nodes], end { kind "socket"|"wall"|"loop", node } },
-//   rooms [{ area, symbol null|name (seen by you), hasBearer, hasLens (one lies there) }],
+//            isInBeam (of any light), isLit (a main lens that shines), isLocked (in a light that
+//            stays on until the truth is whole), canTurn, canPlace, canSwitch }],
+//   beam null | { main, path [nodes], end { kind "socket"|"wall"|"loop"|"locked", node } or
+//          { kind "wheel", room } for one that is lit already }: the light that isn't locked,
+//   locks [{ round, main, path [nodes], room, isMoved (it took a shorter way by itself) }],
+//   rooms [{ area, symbol null|name (seen by you), isLit (by a locked light), hasBearer,
+//          hasLens (one lies there) }],
 //   foes [{ target (n of "shoot"), kind "speaker"|"bearer"|"tormentor", hits, mostHits }] in your area,
 //   canTake, tormentor null | { area, hits, mostHits, moveAt, strikeAt },
 //   wrongs, slips, lastEvent null | { kind, seat, at }, readyAt, hint, results, isWon (at the end)
 
 import { bestWay, NODES, ROOMS } from "./solve-the-riddle-map.js";
 import {
-  beamData, BEARER_HITS, hasLens, isPossible, liveBeam, MOST_LIVE_TURNS, ROUND_COUNT, shownTruth, SPEAKER_HITS, tormentorHits, TRUTH_COUNT, truthIndex,
+  beamData, BEARER_HITS, hasLens, isFirstOfTruth, isLocked, isPossible, isRoomLit, liveBeam, MOST_LIVE_TURNS, ROUND_COUNT, shownTruth, SPEAKER_HITS, tormentorHits, TRUTH_COUNT, truthIndex,
   wantedSymbol,
 } from "./solve-the-riddle-ops.js";
 import { advanceTo } from "./solve-the-riddle-rules.js";
@@ -70,7 +75,8 @@ function nodesView(state, seat, beam) {
       turn = state.turns[index];
     }
     let liveTurnsLeft = null;
-    if (state.lenses[index] !== null) {
+    const isHeld = isLocked(state, index);
+    if (state.lenses[index] !== null && !isHeld) {
       liveTurnsLeft = MOST_LIVE_TURNS - state.lenses[index].liveTurns;
     }
     return {
@@ -80,24 +86,25 @@ function nodesView(state, seat, beam) {
       turn,
       hasLens: hasLens(state, index),
       liveTurnsLeft,
-      isInBeam: beam !== null && beam.path.includes(index),
-      isLit: state.lit === index,
-      canTurn: isHere && node.kind !== "fixed",
+      isInBeam: isHeld || (beam !== null && beam.path.includes(index)),
+      isLit: state.lit === index || (isHeld && node.kind === "main"),
+      isLocked: isHeld,
+      canTurn: isHere && node.kind !== "fixed" && !isHeld,
       canPlace: isHere && state.carrying[seat] && !hasLens(state, index),
-      canSwitch: isHere && node.kind === "main",
+      canSwitch: isHere && node.kind === "main" && !isHeld,
     };
   });
 }
 
 function roomsView(state, seat) {
-  // The new symbols can't be read while the wheels are still turning.
-  const isReadable = beamData(state) !== null && state.t >= state.openAt;
+  // The new symbols can't be read while the wheels are still turning. Within a truth they don't.
+  const isReadable = beamData(state) !== null && (state.t >= state.openAt || !isFirstOfTruth(state));
   return ROOMS.map((area, room) => {
     let symbol = null;
     if (isReadable && state.seen[seat].includes(area)) {
       symbol = beamData(state).symbols[room];
     }
-    return { area, symbol, hasBearer: state.bearers[room].hits > 0, hasLens: state.dropped[room] };
+    return { area, symbol, isLit: isRoomLit(state, area), hasBearer: state.bearers[room].hits > 0, hasLens: state.dropped[room] };
   });
 }
 
@@ -130,7 +137,7 @@ function tormentorView(state) {
 
 // The side room this player should send the light to, as far as they can know, or null.
 // Without the Truthspeaker's word it is a wheel they have seen that fits the truth, but only
-// once somebody has set a lens: until then the advice stays "find the Truthspeaker", so that
+// once somebody has set a lens on this beam: until then the advice stays "find the Truthspeaker", so that
 // it doesn't give away that a wheel is the right one.
 function knownTarget(state, seat) {
   const rooms = roomsView(state, seat).filter((room) => {
@@ -144,8 +151,8 @@ function knownTarget(state, seat) {
     const isAnythingShown = shown.some((symbol) => {
       return symbol !== null;
     });
-    const isAnyLensSet = state.lenses.some((lens) => {
-      return lens !== null;
+    const isAnyLensSet = state.placedAt !== null && state.lenses.some((lens, node) => {
+      return lens !== null && !isLocked(state, node);
     });
     if (!isAnythingShown || !isAnyLensSet) {
       return null;
@@ -192,6 +199,8 @@ function hintFor(state, seat, time) {
   // Whatever way the player is building, the advice is about the one that's nearest to done.
   const way = bestWay(target, state.turns, (node) => {
     return hasLens(state, node);
+  }, (node) => {
+    return isLocked(state, node);
   });
   const isLensMissing = way.some((step) => {
     return !hasLens(state, step.node);
@@ -230,7 +239,7 @@ export function viewFor(state, seat, time) {
     beamView = { main: now.lit, path: beam.path, end: beam.end };
   }
   return {
-    v: 1,
+    v: 2,
     you: seat,
     t: now.t,
     isParty: now.fixed.isParty,
@@ -239,6 +248,7 @@ export function viewFor(state, seat, time) {
     phase: now.phase,
     openAt: now.openAt,
     endsAt: now.endsAt,
+    isNewTruth: isFirstOfTruth(now),
     truth: truthView(now),
     filled: filledView(now),
     revealed,
@@ -257,6 +267,7 @@ export function viewFor(state, seat, time) {
     call: now.call,
     nodes: nodesView(now, seat, beam),
     beam: beamView,
+    locks: now.locks,
     rooms: roomsView(now, seat),
     foes: foesView(now, seat),
     canTake: room !== -1 && now.dropped[room] && !now.carrying[seat] && now.walks[seat] === null,

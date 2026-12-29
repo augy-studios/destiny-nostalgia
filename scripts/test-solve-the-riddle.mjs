@@ -4,6 +4,7 @@
 // server's judge replays the logs. Run: node scripts/test-solve-the-riddle.mjs
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { GameSession } from "../main-site/js/engine/session.js";
 import { evaluate, setupState } from "../main-site/js/engine/rules.js";
 import { seedFromNumber } from "../main-site/js/engine/seed.js";
@@ -11,7 +12,7 @@ import { LIGHT_WAIT_MILLISECONDS } from "../main-site/js/games/solve-the-riddle-
 import { judge } from "../main-site/api/_lib/verify.js";
 import { checkSolveTheRiddleRun } from "../main-site/api/_lib/verify-solve-the-riddle.js";
 import { cleanIntent } from "../main-site/js/play/coop-core.js";
-import { AREA_NAMES, bestWay, BEHIND, CENTRE, L1, L2, LEFT_HALL, MAIN_COUNT, nextArea, R1, R2, shortestWay, traceBeam } from "../main-site/js/games/solve-the-riddle-map.js";
+import { AREA_NAMES, bestWay, canReachAll, CENTRE, everyWay as waysTo, L1, L2, LEFT_HALL, MAIN_COUNT, nextArea, R1, R2, shortestWay, traceBeam, wayThatLeavesRoom } from "../main-site/js/games/solve-the-riddle-map.js";
 import {
   BEAM_MILLISECONDS, BEARER_BACK_MILLISECONDS, BEARER_HITS, cloneState, DAZED_MILLISECONDS, isPossible, SETTLE_MILLISECONDS, SHOT_MILLISECONDS, SOLO_TORMENTOR_HITS,
   SPEAKER_HITS, STEP_MILLISECONDS, TEAM_TORMENTOR_HITS, TORMENTOR_STEP_MILLISECONDS, TORMENTOR_WINDUP_MILLISECONDS, TRUTHS,
@@ -41,6 +42,13 @@ function check(name, checkFunction) {
 // ---------------------------------------------------------------------------
 // A game on a fake clock, and players
 // ---------------------------------------------------------------------------
+
+// The way to a side room that needs the fewest lenses besides the locked lights of a state or a view.
+function clearWay(locks, area) {
+  return bestWay(area, null, () => { return false; }, (node) => {
+    return locks.some((lock) => { return lock.path.includes(node); });
+  });
+}
 
 // A game on a fake clock. `context` is {} alone, or a party's context.
 function makeTable(seedNumber, context) {
@@ -111,9 +119,9 @@ function makeTable(seedNumber, context) {
         table.must({ k: "turn", n: node }, seat);
       }
     },
-    // Lays the shortest way to a side room, and leaves the light off.
+    // Lays the shortest way to a side room that is still free, and leaves the light off.
     lay(area, seat = 0) {
-      const way = shortestWay(area);
+      const way = clearWay(table.now.locks, area);
       for (const { node, turn } of way) {
         if (!table.view(seat).nodes[node].hasLens) {
           table.fetch(ROOMS.find((room) => { return table.now.dropped[ROOMS.indexOf(room)] || table.now.bearers[ROOMS.indexOf(room)].hits > 0; }), seat);
@@ -136,9 +144,11 @@ function makeTable(seedNumber, context) {
       const { truth, slot, symbols } = table.now.fixed.beams[table.now.round];
       return ROOMS[symbols.indexOf(table.now.fixed.truths[truth][slot])];
     },
-    // A side room with a wrong symbol.
+    // A side room with a wrong symbol that the light can still get to.
     get wrongRoom() {
-      return ROOMS.find((room) => { return room !== table.rightRoom; });
+      return ROOMS.find((room) => {
+        return room !== table.rightRoom && !table.now.locks.some((lock) => { return lock.room === room; }) && clearWay(table.now.locks, room).length > 0;
+      });
     },
   };
   return table;
@@ -173,7 +183,7 @@ function guessFromLore(view) {
 
 // The next move towards a side room, from the plan of the floor and a view alone. `way` is the
 // way to build, the shortest one when it is left out.
-function layFromView(view, target, way = shortestWay(target)) {
+function layFromView(view, target, way = clearWay(view.locks, target)) {
   const doIn = (area, move) => {
     if (view.area !== area) {
       return { k: "walk", a: area };
@@ -392,18 +402,31 @@ check("the same seed gives the same game, and other seeds don't", () => {
 });
 
 check("three truths miss one, two and three symbols, in order, and lore is always enough once one is known", () => {
+  const lastRooms = new Set();
   for (let number = 0; number < 500; number += 1) {
     const { truths, beams } = setupState(solveTheRiddle, seedFromNumber("SR", number), {}).fixed;
     assert.equal(new Set(truths.map(String)).size, 3);
     assert.deepEqual(beams.map((beam) => { return beam.truth; }), [0, 1, 1, 2, 2, 2]);
     assert.ok(beams[1].slot < beams[2].slot);
     assert.deepEqual(beams.slice(3).map((beam) => { return beam.slot; }), [0, 1, 2]);
-    // Every game has the same mix of rooms, and the long way is never first or last.
+    // Every game has the same mix of rooms, and the long way is never first.
     const wanted = beams.map((beam) => { return ROOMS[beam.symbols.indexOf(truths[beam.truth][beam.slot])]; });
     const counts = ROOMS.map((room) => { return wanted.filter((other) => { return other === room; }).length; });
     assert.deepEqual([...counts].sort(), [1, 1, 2, 2]);
     assert.equal(counts[ROOMS.indexOf(R1)], 1);
-    assert.ok(wanted[0] !== R1 && wanted[5] !== R1);
+    assert.notEqual(wanted[0], R1);
+    // The order the lights can shine in side by side: a pair is never both right rooms, and three
+    // are the two left ones, then a right one.
+    assert.ok(ROOMS.indexOf(wanted[1]) < 2 || ROOMS.indexOf(wanted[2]) < 2);
+    assert.deepEqual([wanted[3], wanted[4]].sort(), [L1, L2]);
+    assert.ok([R1, R2].includes(wanted[5]));
+    lastRooms.add(wanted[5]);
+    // The wheels are drawn once for each truth, and hold everything it misses in different rooms.
+    for (const [index, truth] of truths.entries()) {
+      const own = beams.filter((beam) => { return beam.truth === index; });
+      assert.ok(own.every((beam) => { return JSON.stringify(beam.symbols) === JSON.stringify(own[0].symbols); }));
+      assert.equal(own[0].symbols.filter((symbol) => { return truth.includes(symbol); }).length, own.length);
+    }
     beams.forEach((beam, round) => {
       const truth = truths[beam.truth];
       assert.equal(new Set(beam.symbols).size, 4);
@@ -424,6 +447,7 @@ check("three truths miss one, two and three symbols, in order, and lore is alway
       }
     });
   }
+  assert.equal(lastRooms.size, 2);
 });
 
 check("every truth and every symbol turns up, and each truth is made of known symbols", () => {
@@ -602,7 +626,7 @@ check("the same play time earns the same speed on every beam", () => {
     table.lay(table.rightRoom);
     table.go(CENTRE);
     table.wait(table.now.openAt + 60000 - table.box.now);
-    table.must({ k: "light", n: shortestWay(table.rightRoom)[0].node });
+    table.must({ k: "light", n: clearWay(table.now.locks, table.rightRoom)[0].node });
     table.wait(SETTLE_MILLISECONDS);
   }
   const { turns } = table.session.localResult();
@@ -780,7 +804,7 @@ check("when a main lens goes out, the lenses its light went through are gone, an
   }
 });
 
-check("the right wheel fills in the symbol, clears the room and changes the wheels", () => {
+check("a whole truth fills in its symbol, clears the room and changes the wheels", () => {
   const table = started(3);
   const { truths, beams } = table.now.fixed;
   table.light(table.rightRoom);
@@ -801,6 +825,249 @@ check("the right wheel fills in the symbol, clears the room and changes the whee
   table.light(table.rightRoom);
   assert.equal(table.view().lastEvent.kind, "right", "that truth still misses one");
   assert.deepEqual(table.view().filled.symbols, table.view().truth.symbols);
+});
+
+// Everything about a table that a locked light must keep: how its lenses stand and shine.
+function lockedPicture(table, lock) {
+  const view = table.view();
+  return JSON.stringify([
+    view.locks.find((other) => { return other.round === lock.round; }),
+    lock.path.map((node) => { return [table.now.turns[node], view.nodes[node].hasLens, view.nodes[node].isInBeam, view.nodes[node].isLocked]; }),
+  ]);
+}
+
+check("a light that has found its wheel stays on and locked, and no wheel changes, until the truth is whole", () => {
+  for (let number = 0; number < 40; number += 1) {
+    const table = started(number);
+    let kept = [];
+    let symbols = null;
+    while (!table.session.over) {
+      const { truth } = table.now.fixed.beams[table.now.round];
+      const { round } = table.now;
+      if (table.view().isNewTruth) {
+        kept = [];
+        symbols = table.now.fixed.beams[round].symbols;
+        assert.deepEqual(table.view().locks, []);
+        assert.ok(table.view().nodes.every((node) => { return !node.isLocked && (node.kind !== "socket" || !node.hasLens); }));
+      } else {
+        assert.equal(table.view().locks.length, kept.length);
+        assert.deepEqual(table.now.fixed.beams[round].symbols, symbols, "the wheels stay as they are");
+      }
+      // A wrong wheel first, with everything that brings: it breaks the wrong beam's lenses only.
+      if (number % 4 === 0 && kept.length > 0 && table.wrongRoom !== undefined) {
+        table.light(table.wrongRoom);
+        assert.equal(table.view().wrongs, 1);
+        // His scythe comes down once, and then he goes.
+        table.wait(TORMENTOR_STEP_MILLISECONDS + TORMENTOR_WINDUP_MILLISECONDS);
+        assert.equal(table.view().lastEvent.kind, "struck");
+        while (table.view().tormentor !== null) {
+          table.act({ k: "shoot", n: TORMENTOR });
+          table.wait(50);
+        }
+      }
+      const target = table.rightRoom;
+      const way = table.lay(target);
+      // What the others have seen of the wheels stays readable all along.
+      const seenBefore = table.view().rooms.map((room) => { return room.symbol; });
+      table.go(CENTRE);
+      for (const { picture, lock } of kept) {
+        assert.equal(lockedPicture(table, lock), picture);
+      }
+      table.must({ k: "light", n: way[0].node });
+      assert.equal(table.now.results[round].outcome, "won");
+      if (table.session.over || table.view().isNewTruth) {
+        table.wait(SETTLE_MILLISECONDS);
+        continue;
+      }
+      assert.equal(table.now.fixed.beams[table.now.round].truth, truth);
+      table.view().rooms.forEach((room, index) => {
+        assert.ok(seenBefore[index] === null || room.symbol === seenBefore[index], "and you can read them while the light runs");
+      });
+      const lock = lastOf(table.view().locks);
+      assert.equal(lock.round, round);
+      assert.equal(lock.main, way[0].node);
+      assert.equal(lock.room, target);
+      assert.equal(lock.isMoved, false, "the shortest ways never have to move");
+      assert.equal(table.view().beam, null);
+      assert.equal(table.view().nodes[lock.main].isLit, true);
+      assert.equal(table.view().rooms.find((room) => { return room.area === target; }).isLit, true);
+      kept.push({ lock, picture: lockedPicture(table, lock) });
+      table.wait(SETTLE_MILLISECONDS);
+      // Nothing you can do changes it: no turn, no lens, no switch.
+      for (const node of lock.path) {
+        table.go(NODES[node].area);
+        const shown = table.view().nodes[node];
+        assert.ok(!shown.canTurn && !shown.canPlace && !shown.canSwitch);
+        for (const k of ["turn", "place", "light"]) {
+          table.mustNot({ k, n: node });
+        }
+      }
+    }
+    assert.deepEqual(outcomes(table), ALL_WON);
+    assert.equal(table.view().locks.length, 3, "at the end all three lights are on");
+  }
+});
+
+check("whatever way a truth's lights lock, the next wheel can always be reached: every way, one after the other", () => {
+  const pairs = [[L1, L2], [L2, L1], [L1, R1], [R1, L1], [L2, R1], [R1, L2], [L1, R2], [R2, L1], [L2, R2], [R2, L2]];
+  const threes = [[L1, L2, R1], [L2, L1, R1], [L1, L2, R2], [L2, L1, R2]];
+  // Every order of rooms that the draw really gives is among them.
+  const known = new Set([...pairs, ...threes].map(String));
+  for (let number = 0; number < 500; number += 1) {
+    const { truths, beams } = setupState(solveTheRiddle, seedFromNumber("SR", number), {}).fixed;
+    const wanted = beams.map((beam) => { return ROOMS[beam.symbols.indexOf(truths[beam.truth][beam.slot])]; });
+    assert.ok(known.has(String(wanted.slice(1, 3))) && known.has(String(wanted.slice(3))), String(wanted));
+  }
+  let count = 0;
+  let moved = 0;
+  for (const rooms of [...pairs, ...threes]) {
+    const follow = (index, locked) => {
+      if (index === rooms.length) {
+        count += 1;
+        return;
+      }
+      const ways = waysTo(rooms[index]).filter((way) => { return way.path.every((node) => { return !locked.includes(node); }); });
+      assert.ok(ways.length > 0, `${rooms}: no way to the wheel after ${locked}`);
+      assert.ok(Math.min(...ways.map((way) => { return way.path.filter((node) => { return NODES[node].kind === "socket"; }).length; })) <= 3, "and never more than three lenses");
+      for (const way of ways) {
+        const turns = NODES.map(() => { return 0; });
+        way.path.forEach((node, step) => { turns[node] = way.turns[step]; });
+        const kept = wayThatLeavesRoom(rooms[index], way.path, turns, locked, rooms.slice(index + 1));
+        assert.equal(kept.path[0], way.path[0], "it always shines from the same main lens");
+        assert.ok(canReachAll(rooms.slice(index + 1), [...locked, ...kept.path]));
+        if (kept.isMoved) {
+          moved += 1;
+          assert.ok(way.path.filter((node) => { return NODES[node].kind === "socket"; }).length >= 4, "only long ways move");
+          assert.ok(kept.path.length < way.path.length);
+        } else {
+          assert.deepEqual(kept.path, way.path);
+        }
+        follow(index + 1, [...locked, ...kept.path]);
+      }
+    };
+    follow(0, []);
+  }
+  console.log(`     (${count} chains of ways, and ${moved} lights that had to move)`);
+});
+
+// Two different lights through one lens can't be, so every pair of ways is checked in play too:
+// builds `way` in a state for the beam in play and switches its main lens on.
+function sendBy(state, way) {
+  const ready = cloneState(state);
+  way.path.forEach((node, step) => {
+    ready.turns[node] = way.turns[step];
+    if (NODES[node].kind === "socket") {
+      ready.lenses[node] = { liveTurns: 0 };
+    }
+  });
+  ready.areas[0] = CENTRE;
+  ready.walks[0] = null;
+  const time = Math.max(ready.t, ready.openAt, ready.freeAt[0], ready.dazedUntil[0]);
+  return solveTheRiddle.apply(ready, { k: "light", n: way.path[0], t: time, g: 0 });
+}
+
+check("real games end well by any legal way to each wheel, plain or long", () => {
+  let count = 0;
+  let moved = 0;
+  for (let number = 0; number < 60; number += 1) {
+    const first = started(number).now;
+    for (let pick = 0; pick < 40; pick += 1) {
+      let state = first;
+      while (state.phase === "beam") {
+        const { truth, slot, symbols } = state.fixed.beams[state.round];
+        const room = ROOMS[symbols.indexOf(state.fixed.truths[truth][slot])];
+        const locked = state.locks.flatMap((lock) => { return lock.path; });
+        const ways = waysTo(room).filter((way) => { return way.path.every((node) => { return !locked.includes(node); }); });
+        assert.ok(ways.length > 0);
+        // The long ways come last in the list, and half of the picks go for them.
+        let choice = (pick * 7 + state.round * 13) % ways.length;
+        if (pick % 2 === 1) {
+          choice = ways.length - 1 - (choice % Math.min(ways.length, 12));
+        }
+        const before = state;
+        state = sendBy(state, ways[choice]);
+        assert.equal(state.results[before.round].outcome, "won");
+        if (state.locks.length > 0) {
+          const lights = state.locks.flatMap((lock) => { return lock.path; });
+          assert.equal(new Set(lights).size, lights.length, "no lens is in two lights");
+          assert.deepEqual(state.locks.slice(0, before.locks.length), before.locks);
+          for (const lock of state.locks) {
+            const beam = traceBeam(lock.main, state.turns, (node) => { return NODES[node].kind !== "socket" || state.lenses[node] !== null; });
+            assert.deepEqual(beam, { path: lock.path, end: { kind: "wheel", room: lock.room } });
+          }
+          moved += Number(lastOf(state.locks).isMoved);
+        }
+      }
+      count += 1;
+    }
+  }
+  assert.ok(moved > 0);
+  console.log(`     (${count} games, ${moved} lights moved)`);
+});
+
+check("another light stops at a locked lens, does nothing at a lit wheel, and can go out again", () => {
+  // A truth that starts with the lower right room, whose wheel two different lenses look at.
+  let table = null;
+  for (let number = 0; table === null; number += 1) {
+    const candidate = started(number);
+    candidate.light(candidate.rightRoom);
+    candidate.wait(SETTLE_MILLISECONDS);
+    if (candidate.rightRoom === R1) {
+      table = candidate;
+    }
+  }
+  const state = table.now;
+  const byUpper = waysTo(R1).find((way) => { return String(way.path) === "2,8,28,19,20"; });
+  const locked = advanceTo(sendBy(state, byUpper), state.t + 60000);
+  assert.equal(locked.locks.length, 1);
+  // From the front through the other lens to the same wheel.
+  const byLower = waysTo(R1).find((way) => { return String(way.path) === "0,6,27,18,29,30,21"; });
+  const again = sendBy(locked, byLower);
+  assert.equal(again.round, locked.round);
+  assert.equal(again.wrongs, 0);
+  assert.equal(again.tormentor, null);
+  assert.equal(again.lit, 0);
+  assert.deepEqual(viewFor(again, 0, again.t).beam.end, { kind: "wheel", room: R1 });
+  // Turned towards the locked lens, it stops there, and switching it off leaves the lock alone.
+  const turned = cloneState(again);
+  turned.turns[18] = 1;
+  assert.deepEqual(viewFor(turned, 0, turned.t).beam.end, { kind: "locked", node: 19 });
+  const dark = solveTheRiddle.apply(turned, { k: "light", n: 0, t: turned.freeAt[0], g: 0 });
+  assert.equal(dark.lit, null);
+  assert.equal(dark.lenses[18], null);
+  assert.deepEqual(dark.locks, locked.locks);
+  assert.ok([19, 20].every((node) => { return dark.lenses[node] !== null; }));
+});
+
+check("time running out keeps the lights that are locked, and the lenses that are set", () => {
+  const table = started(3);
+  table.light(table.rightRoom);
+  table.wait(SETTLE_MILLISECONDS);
+  table.light(table.rightRoom);
+  table.wait(SETTLE_MILLISECONDS);
+  table.light(table.rightRoom);
+  table.wait(SETTLE_MILLISECONDS);
+  assert.equal(table.now.round, 3);
+  table.light(table.rightRoom);
+  table.wait(SETTLE_MILLISECONDS);
+  const { locks } = table.view();
+  const first = clearWay(locks, table.rightRoom)[1];
+  table.fetch(L1);
+  table.point(first.node, first.turn);
+  table.must({ k: "place", n: first.node });
+  table.wait(table.view().endsAt - table.box.now, 2000);
+  assert.equal(table.now.results[4].outcome, "lost");
+  assert.deepEqual(table.view().locks, locks);
+  assert.equal(table.view().nodes[first.node].hasLens, true);
+  table.wait(SETTLE_MILLISECONDS);
+  table.light(table.rightRoom);
+  assert.equal(table.now.results[5].outcome, "won");
+});
+
+check("a run saved under the old rules is refused politely, never half played", () => {
+  // A log as the first version of the game wrote it (seed SR number 0, played from views).
+  const saved = JSON.parse(readFileSync(new URL("./fixtures/solve-the-riddle-rules-1.json", import.meta.url), "utf8"));
+  assert.throws(() => { evaluate(solveTheRiddle, saved.seed, saved.context, saved.log); }, (error) => { return error.code === "bad_action"; });
 });
 
 check("the lenses on the floor and in your hand stay with you for the next beam", () => {
@@ -990,7 +1257,8 @@ check("in a party you only know the wheels you have seen yourself", () => {
       const view = viewFor(state, seat, time);
       assert.deepEqual(viewFor(withOtherSecrets(state, seat), seat, time), view);
       view.rooms.forEach((room) => {
-        assert.equal(room.symbol !== null, state.t >= state.openAt && state.seen[seat].includes(room.area));
+        // Within a truth the wheels never turn, so they can be read all along.
+        assert.equal(room.symbol !== null, (state.t >= state.openAt || !view.isNewTruth) && state.seen[seat].includes(room.area));
       });
     }
     hasDifference = hasDifference || JSON.stringify(state.seen[0]) !== JSON.stringify(state.seen[1]);
@@ -1013,14 +1281,27 @@ check("no view holds the seeds or the beams to come, and nothing of the riddle s
 
 // The way that is nearest to done, from a view alone.
 function wayFromView(view, target) {
-  return bestWay(target, view.nodes.map((node) => { return node.turn; }), (node) => { return view.nodes[node].hasLens; });
+  return bestWay(target, view.nodes.map((node) => { return node.turn; }), (node) => { return view.nodes[node].hasLens; }, (node) => { return view.nodes[node].isLocked; });
+}
+
+// Whether a way, with its turns by node, keeps clear of every locked light.
+function isWayClear(locks, way) {
+  return locks.every((lock) => {
+    return lock.path.every((node) => { return way.turns[node] === undefined; });
+  });
 }
 
 // Sets the state up as if a player had built `count` lenses of a way (all of them when it
 // is left out) towards a room: the lenses set and turned right, everything else as it is.
 function built(state, way, count = Infinity) {
   const copy = cloneState(state);
-  copy.lenses = NODES.map(() => { return null; });
+  copy.placedAt = state.t;
+  copy.lenses = copy.lenses.map((lens, node) => {
+    if (state.locks.some((lock) => { return lock.path.includes(node); })) {
+      return lens;
+    }
+    return null;
+  });
   let left = count;
   for (const [key, turn] of Object.entries(way.turns)) {
     const node = Number(key);
@@ -1059,9 +1340,14 @@ check("the hint is right whatever way somebody builds: every way of up to four l
     }
     table.go(room);
     table.go(CENTRE);
-    const base = table.now;
-    for (const main of [0, 1, 2]) {
-      for (const way of everyWay(main).filter((entry) => { return entry.room === room && entry.lenses <= 4; })) {
+    // Once with the lights that are locked by now, and once as if those beams had run out of time.
+    const alone = cloneState(table.now);
+    alone.locks = [];
+    for (const base of [table.now, alone]) {
+      const ways = [0, 1, 2].flatMap(everyWay).filter((entry) => {
+        return entry.room === room && entry.lenses <= 4 && isWayClear(base.locks, entry);
+      });
+      for (const way of ways) {
         count += 1;
         const ready = built(base, way);
         assert.equal(viewFor(ready, 0, ready.t).hint, "light", JSON.stringify(way));
@@ -1074,7 +1360,9 @@ check("the hint is right whatever way somebody builds: every way of up to four l
           const crooked = cloneState(ready);
           crooked.turns[node] = (crooked.turns[node] + 1) % NODES[node].exits.length;
           const isReadyAnyway = [0, 1, 2].some((other) => {
-            const { end } = traceBeam(other, crooked.turns, (place) => { return NODES[place].kind !== "socket" || crooked.lenses[place] !== null; });
+            const { end } = traceBeam(other, crooked.turns, (place) => { return NODES[place].kind !== "socket" || crooked.lenses[place] !== null; }, (place) => {
+              return crooked.locks.some((lock) => { return lock.path.includes(place); });
+            });
             return end.kind === "wheel" && end.room === room;
           });
           let expected = "turn";
@@ -1371,7 +1659,7 @@ check("somebody who builds a way of their own isn't undone by the bots", () => {
       let move = viewPlayer(view, false);
       const known = view.rooms.find((room) => { return view.revealed !== null && room.symbol === view.revealed; });
       if (known !== undefined && !view.foes.some((foe) => { return foe.target === TORMENTOR; })) {
-        const ways = [0, 1, 2].flatMap(everyWay).filter((way) => { return way.room === known.area && way.lenses <= 4; });
+        const ways = [0, 1, 2].flatMap(everyWay).filter((way) => { return way.room === known.area && way.lenses <= 4 && isWayClear(view.locks, way); });
         const own = Object.entries(ways[number % ways.length].turns).map(([node, turn]) => { return { node: Number(node), turn }; });
         const turnable = own.filter((step) => { return NODES[step.node].kind !== "fixed"; });
         move = layFromView(view, known.area, turnable.sort((first, second) => { return first.node - second.node; }));

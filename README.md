@@ -91,8 +91,9 @@ plays alone, and as co-op for up to 3 with bots in empty seats. See `main-site/R
 
 **Solve the Riddle** (`/games/solve-the-riddle`) is the first encounter of the dungeon Sundered
 Doctrine as a game: the great wheel shows a truth with symbols missing, and the player finds the side
-room with the right one, sets lenses and sends the light there from the centre. Six beams. It plays
-alone, and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
+room with the right one, sets lenses and sends the light there from the centre. A light that has found
+its wheel stays on, and its lenses stay locked, until the truth is whole. Six beams. It plays alone,
+and as co-op for up to 3 with bots in empty seats. See `main-site/README.md`.
 
 **Hexahedron** (`/games/hexahedron`) is the tumbling cube room of the Prophecy dungeon as a
 game: the player gathers Light or Dark Motes for the wall the orb is on, cleanses it and

@@ -3,7 +3,8 @@
 // them), and the mason, who joins hundreds of blocks into a few big meshes.
 
 const MOST_LIGHTS = { high: 9, medium: 9, low: 6 };
-export const MOST_BEAMS = 4;
+// Three lights can go through one hall side by side, each from lens to lens.
+export const MOST_BEAMS = 8;
 const MOST_FEET = 11;
 
 // The haze between the eye and a point: it glows round every roll of light and every lamp.

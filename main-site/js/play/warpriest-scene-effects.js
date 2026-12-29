@@ -268,6 +268,20 @@ export async function createEffects(kit, scene, hall, clock, rest) {
   claimerHalo.scale.set(2.3, 2.3, 1);
   claimerHalo.visible = false;
   scene.add(claimerHalo);
+  // What leads the Claimer to the Brand: a pillar of light on its holder, and an arrow that bobs
+  // over their head. Both shine through rock, or a holder on another plate would be hard to find.
+  const markUniforms = { moment: clock, amount: { value: 0 } };
+  const markPillar = addGlow(new THREE.CylinderGeometry(1.05, 1.05, 11, 28, 1, true), kit.glowMaterial(markUniforms, "uniform float moment; uniform float amount;", `
+    float rising = pow(0.5 + 0.5 * sin(place.y * 34.0 + moment * 5.0), 4.0) * 0.35;
+    float light = (0.3 + rising) * smoothstep(1.0, 0.1, place.y) * smoothstep(0.0, 0.25, place.y);
+    result = vec4(vec3(0.66, 0.84, 1.0) * light * amount, 1.0);`, { depthTest: false }), 6);
+  const markArrow = new THREE.Mesh(kit.own(new THREE.ConeGeometry(0.42, 0.95, 4)), kit.own(new THREE.MeshBasicMaterial({ color: 0xf4fbff, fog: false, depthTest: false, transparent: true })));
+  markArrow.rotation.x = Math.PI;
+  markArrow.renderOrder = 7;
+  scene.add(markArrow);
+  const markPlace = new THREE.Vector3();
+  let markTarget = 0;
+  let markAmount = 0;
   const blight = makeDarkBall(1);
 
   /* Sparks: small dots that fly, fall and go out. */
@@ -537,6 +551,13 @@ export async function createEffects(kit, scene, hall, clock, rest) {
     dome.scale.setScalar(0.7 + brandAmount * 0.3 + beat * 0.02);
     brandLight.intensity = brandAmount * (24 + beat * 16);
     claimer.rotation.y = seconds * 1.4;
+    markAmount = ease(markAmount, markTarget, 9, delta);
+    markUniforms.amount.value = markAmount;
+    markPillar.visible = markAmount > 0.01;
+    markArrow.visible = markAmount > 0.1;
+    markPillar.position.set(markPlace.x, markPlace.y + 5.5, markPlace.z);
+    markArrow.position.set(markPlace.x, markPlace.y + 3.5 + Math.sin(seconds * 4.4) * 0.22, markPlace.z);
+    markArrow.rotation.y = seconds * 1.6;
     let portalTarget = 0;
     if (isWon) {
       portalTarget = 1;
@@ -658,6 +679,17 @@ export async function createEffects(kit, scene, hall, clock, rest) {
       if (place !== null) {
         claimer.position.set(...place);
         claimerHalo.position.set(...place);
+      }
+    },
+    // Marks whoever the Brand is about to be taken from, or nobody (null), brighter from far off.
+    setClaimMark(place, isFar) {
+      markTarget = 0;
+      if (place !== null) {
+        markTarget = 0.22;
+        if (isFar) {
+          markTarget = 1;
+        }
+        markPlace.set(...place);
       }
     },
     setBlight(place, size, amount) {

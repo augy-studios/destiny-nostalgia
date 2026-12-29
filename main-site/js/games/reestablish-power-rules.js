@@ -5,7 +5,8 @@
 //
 // The stored action format (logs keep it forever). Every action holds:
 //   k  the kind:
-//        "go"     start the game
+//        "go"     start the game at pace v (always 3 now; runs from before rules version 3 have none, and
+//                 go at the old pace: see PACES in reestablish-power-ops.js)
 //        "w"      time moved on (written by autoAction)
 //        "bot"    a person, h, left and a bot has their seat (a party's host)
 //        "walk"   walk to place a (0 to 16), as far as it is. On a walk it changes where you're
@@ -19,12 +20,12 @@
 
 import { runBotStep, settleOnCircuit } from "./reestablish-power-bots.js";
 import {
-  arrive, blowUp, bringMinotaur, cloneState, dryPool, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, performAction, runOut,
+  arrive, blowUp, bringMinotaur, cloneState, dryPool, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, PACE, performAction, runOut,
   shutNode,
 } from "./reestablish-power-ops.js";
 
 // The keys each kind of move has besides k, t and g.
-const ACTION_KEYS = { go: [], w: [], bot: ["h"], walk: ["a"], shoot: ["n"], pool: [], node: ["n"] };
+const ACTION_KEYS = { go: ["v"], w: [], bot: ["h"], walk: ["a"], shoot: ["n"], pool: [], node: ["n"] };
 
 // Everything that is still to come in a live game, as { time, kind, index }. At the same
 // moment the first in the list goes first.
@@ -139,6 +140,9 @@ export function validAction(state, action) {
   if (typeof action.k !== "string" || !Object.hasOwn(ACTION_KEYS, action.k) || !hasRightKeys(action)) {
     return false;
   }
+  if (action.k === "go" && action.v !== PACE) {
+    return false;
+  }
   if (!Number.isInteger(action.t) || action.t < state.t || action.t > MAX_ACTION_TIME_MILLISECONDS) {
     return false;
   }
@@ -151,6 +155,15 @@ export function validAction(state, action) {
     return false;
   }
   return state.phase !== "done" && tryAction(state, action) !== null;
+}
+
+// Whether a move that isn't legal now was legal before: the start of a run without a pace. Only for
+// playing back old runs; the server never takes it for a new one.
+export function legacyValidAction(state, action) {
+  if (action === null || typeof action !== "object" || action.k !== "go" || Object.hasOwn(action, "v")) {
+    return false;
+  }
+  return validAction(state, { ...action, v: PACE });
 }
 
 // The state after a legal move. Never changes the state it is given.

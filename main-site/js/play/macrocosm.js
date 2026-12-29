@@ -22,7 +22,7 @@ import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
 import { autoAction, CENTRE_PLACE, placeName, TRIANGLE_NAMES, viewFor } from "../games/macrocosm.js";
 import {
-  CENTRE_POINTS, CENTRE_STATION, facingTriangle, isPlatePlace, LEVELS, PAIR_POINTS, SLIP_COST, triangleOf,
+  CENTRE_POINTS, CENTRE_STATION, facingTriangle, isPlatePlace, LEVELS, PAIR_POINTS, SLIP_COST, triangleOf, trianglesBeside,
 } from "../games/macrocosm-ops.js";
 import { pictureHtml, spriteHtml, PLANET_NAMES } from "./macrocosm-art.js";
 import { roomDetail } from "./room-detail.js";
@@ -80,7 +80,7 @@ const ARROW_KEYS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], A
 const HINT_LINES = {
   start: "Have a look round, then start when you're ready.",
   centurions: "Shoot both Centurions to bring the Lieutenants in.",
-  lieutenants: "Shoot a Lieutenant twice to see Light and Dark for a moment.",
+  lieutenants: "Shoot a Lieutenant twice to see Light and Dark on his whole side for a moment.",
   swap: "Tap a planet that's on the wrong side to pick it up.",
   send: "Now tap the odd one straight across.",
   shard: "Shoot the Planetary Shard to move them now, or swap some more first.",
@@ -90,7 +90,11 @@ const HINT_LINES = {
   rest: "Catch your breath. The next round starts by itself.",
 };
 
-const LIT_HINT = "Light belongs on the left, Dark on the right. Remember the odd one!";
+const LIT_HINT = "Light belongs on the left, Dark on the right. Remember the odd one on each triangle!";
+// Instead of the lines above: one side has been read, or both have and there's still
+// somebody left to shoot for another look.
+const OTHER_SIDE_HINT = "That's one side. Now shoot a Lieutenant on the other side.";
+const SWAP_OR_LOOK_HINT = "Tap a planet that's on the wrong side to pick it up. Forgot one? Shoot another Lieutenant.";
 
 /* The start page. */
 
@@ -99,8 +103,9 @@ export function rulesHtml() {
     {
       points: [
         "Every triangle has one planet that's on the wrong side. <strong>Light</strong> goes left, <strong>Dark</strong> goes right.",
-        "Drop the Centurions, then a Lieutenant, and its planets show what they are for a moment. Remember the odd one!",
-        "Swap it with the odd one straight across. Near goes with near, far goes with far.",
+        "Drop the Centurions, then a Lieutenant. Every planet on his side, near and far, shows what it is for a moment.",
+        "Do that once on each side and remember the odd ones. Forgot one? Shoot another Lieutenant for one more look.",
+        "Swap each odd one with the odd one straight across. Near goes with near, far goes with far.",
         "There are three rounds, and you get a shorter look in each.",
       ],
     },
@@ -422,6 +427,8 @@ export function play(element, run, { over, done }) {
 
   let view = null;
   let previousView = null;
+  // Calls made up to this time have been read out.
+  let callsHeardUntil = 0;
   let viewArrivedAt = performance.now();
   let message = { text: "", until: 0 };
   let hasHints = readHintsChoice();
@@ -846,6 +853,7 @@ export function play(element, run, { over, done }) {
 
   function announceChanges() {
     if (previousView === null) {
+      callsHeardUntil = view.t;
       return;
     }
     announceMoments();
@@ -856,21 +864,87 @@ export function play(element, run, { over, done }) {
     } else if (view.phase === previousView.phase && hasLetGo()) {
       say("You've let go of that one. It's back in its place.");
     }
-    const newCalls = view.callouts.filter((callout) => {
-      return callout.from !== view.you && callout.at > previousView.t;
-    });
-    if (newCalls.length > 0 && view.insight === null) {
-      say(`${calloutText(newCalls[newCalls.length - 1])}.`);
-    }
     if (view.insight !== null && (previousView.insight === null || previousView.insight.endsAt !== view.insight.endsAt)) {
-      const words = view.insight.lights.map((light) => {
-        return `${shortPlaceName(light.place)} ${KIND_WORDS[light.kind]}`;
-      });
       player.play("reveal");
-      say(`${words.join(", ")}.`, view.insight.endsAt);
+      say(insightText(view.insight.lights), view.insight.endsAt);
     } else if (view.insight === null && previousView.insight !== null) {
       message.until = 0;
     }
+    announceCalls();
+  }
+
+  // Says what the others called out since you last heard them, all in one go. While your own
+  // Insight lasts its lights have the status line, so the calls wait until it's over.
+  // Calls from before a new phase or a round's end are old news by then, so they're left out.
+  function announceCalls() {
+    if (view.insight !== null) {
+      return;
+    }
+    const newCalls = view.callouts.filter((callout) => {
+      return callout.from !== view.you && callout.at > callsHeardUntil;
+    });
+    callsHeardUntil = view.t;
+    if (newCalls.length > 0 && view.phase === previousView.phase) {
+      say(newCallsText(newCalls));
+    }
+  }
+
+  // Several calls as one text, a sentence for each caller: a bot calls everything it saw at
+  // once. "Rex: the odd ones are R1 and R5." or "Wren: Left Light, Front Dark, Right Dark."
+  function newCallsText(newCalls) {
+    const sentences = [];
+    for (let seat = 0; seat < view.seats.length; seat += 1) {
+      const calls = newCalls.filter((callout) => {
+        return callout.from === seat;
+      });
+      const oddPlaces = calls.filter((callout) => {
+        return callout.kind === null;
+      }).map((callout) => {
+        return placeName(callout.place);
+      });
+      const plateCalls = calls.filter((callout) => {
+        return callout.kind !== null;
+      });
+      const name = view.seats[seat].name;
+      if (oddPlaces.length > 1) {
+        const lastPlace = oddPlaces.pop();
+        sentences.push(`${name}: the odd ones are ${oddPlaces.join(", ")} and ${lastPlace}.`);
+      } else if (oddPlaces.length === 1) {
+        sentences.push(`${name}: the odd one is ${oddPlaces[0]}.`);
+      }
+      if (plateCalls.length > 1) {
+        const words = plateCalls.map((callout) => {
+          return `${shortPlaceName(callout.place)} ${KIND_WORDS[callout.kind]}`;
+        });
+        sentences.push(`${name}: ${words.join(", ")}.`);
+      } else if (plateCalls.length === 1) {
+        sentences.push(`${calloutText(plateCalls[0])}.`);
+      }
+    }
+    return sentences.join(" ");
+  }
+
+  // What your kill shows, for the status line and screen readers. The six planets of a side go
+  // by kind, which is quicker to hear than six pairs of words: "Light: L1, L3. Dark: L2."
+  function insightText(lights) {
+    if (isPlatePlace(lights[0].place)) {
+      const words = lights.map((light) => {
+        return `${shortPlaceName(light.place)} ${KIND_WORDS[light.kind]}`;
+      });
+      return `${words.join(", ")}.`;
+    }
+    const parts = [];
+    for (const kind of ["L", "D"]) {
+      const names = lights.filter((light) => {
+        return light.kind === kind;
+      }).map((light) => {
+        return placeName(light.place);
+      });
+      if (names.length > 0) {
+        parts.push(`${KIND_WORDS[kind]}: ${names.join(", ")}.`);
+      }
+    }
+    return parts.join(" ");
   }
 
   // Whether the planet you held is back in its place: you put it back, or held it too long.
@@ -1169,11 +1243,8 @@ export function play(element, run, { over, done }) {
     }
     setText(statusElement, text);
     let hint = "";
-    if (hasHints && Object.hasOwn(HINT_LINES, view.hint)) {
-      hint = HINT_LINES[view.hint];
-      if (view.insight !== null && view.phase === "align" && heldPlace() === null) {
-        hint = LIT_HINT;
-      }
+    if (hasHints) {
+      hint = hintText();
     }
     setText(hintElement, hint);
     hintElement.hidden = !hasHints;
@@ -1183,6 +1254,29 @@ export function play(element, run, { over, done }) {
       stateWord = "On";
     }
     setText(find("[data-hints-state]"), stateWord);
+  }
+
+  // The line for the view's hint, or "".
+  function hintText() {
+    if (!Object.hasOwn(HINT_LINES, view.hint)) {
+      return "";
+    }
+    if (view.insight !== null && view.phase === "align" && heldPlace() === null) {
+      return LIT_HINT;
+    }
+    const isWaveUp = view.triangles.some((triangle) => {
+      return triangle.lieutenant > 0;
+    });
+    const isOneDown = view.triangles.some((triangle) => {
+      return triangle.lieutenant === 0;
+    });
+    if (view.hint === "lieutenants" && isOneDown) {
+      return OTHER_SIDE_HINT;
+    }
+    if (view.hint === "swap" && isWaveUp && isOneDown) {
+      return SWAP_OR_LOOK_HINT;
+    }
+    return HINT_LINES[view.hint];
   }
 
   // What the status line says when nothing has just happened.
@@ -1306,6 +1400,17 @@ export function play(element, run, { over, done }) {
     button.classList.toggle("is-called", bubble !== undefined);
   }
 
+  // Whether the hints point at this Lieutenant: any of them for the middle, but on the sides
+  // only one whose side nobody has read in this wave.
+  function isWorthShooting(triangle) {
+    if (view.hint === "lieutenants") {
+      return trianglesBeside(triangle).every((beside) => {
+        return view.triangles[beside].lieutenant > 0;
+      });
+    }
+    return view.hint === "readCentre";
+  }
+
   function drawLieutenant(triangle, turnsLeft) {
     const button = lieutenantButtons[triangle];
     const isUp = turnsLeft > 0;
@@ -1321,7 +1426,7 @@ export function play(element, run, { over, done }) {
     setText(button.querySelector(".mc-tag"), tag);
     setButton(button, label, isUp);
     button.classList.toggle("is-out", !isUp);
-    button.classList.toggle("is-hinted", hasHints && isUp && (view.hint === "lieutenants" || view.hint === "readCentre"));
+    button.classList.toggle("is-hinted", hasHints && isUp && isWorthShooting(triangle));
   }
 
   // A plate on the board: locked while the triangles are sorted, then waiting for its planet.
@@ -1446,8 +1551,8 @@ export function play(element, run, { over, done }) {
     setText(find("[data-rest-points]"), `${result.base} points`);
     let next = "";
     if (view.phase === "break") {
-      const seconds = LEVELS[view.round].insightMilliseconds / 1000;
-      next = `Next round in ${clockText(view.startsAt - nowTime())}. Planets stay lit for ${seconds} seconds.`;
+      const seconds = LEVELS[view.round].sideInsightMilliseconds / 1000;
+      next = `Next round in ${clockText(view.startsAt - nowTime())}. Each side stays lit for ${seconds} seconds.`;
     }
     setText(find("[data-rest-next]"), next);
   }

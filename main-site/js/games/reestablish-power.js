@@ -16,11 +16,11 @@
 // short game, for practice only: two of the four circuits have power from the start.
 
 import { CIRCUITS, neighboursOf, NODES, SPOTS, travelTime } from "./reestablish-power-map.js";
-import { isLive, SEAT_COUNT, setup } from "./reestablish-power-ops.js";
-import { advanceTo, apply, autoAction, validAction } from "./reestablish-power-rules.js";
+import { isLive, PACE, SEAT_COUNT, setup } from "./reestablish-power-ops.js";
+import { advanceTo, apply, autoAction, legacyValidAction, validAction } from "./reestablish-power-rules.js";
 import { HINT_CODES, viewFor } from "./reestablish-power-view.js";
 
-export { advanceTo, autoAction, CIRCUITS, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor };
+export { advanceTo, autoAction, CIRCUITS, HINT_CODES, neighboursOf, NODES, PACE, SPOTS, travelTime, viewFor };
 
 export const REESTABLISH_POWER_ID = "reestablish-power";
 
@@ -115,7 +115,7 @@ const reestablishPower = {
   title: "Reestablish Power",
   blurb: "Follow the cables through a Mars town and shoot the nodes before your charge runs out.",
   art: "/images/games/reestablish-power.webp",
-  rulesVersion: 2,
+  rulesVersion: 3,
   turnTargetMilliseconds: 0,
   flatScoring: true,
   minTurnMilliseconds: 0,
@@ -128,6 +128,7 @@ const reestablishPower = {
     return state.round;
   },
   validAction,
+  legacyValidAction,
   apply,
   autoAction,
   turnOutcome,

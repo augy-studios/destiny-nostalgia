@@ -20,7 +20,7 @@ import { releasePictures, showPictures } from "../image-blob.js";
 import { getSettings, onSettingsChange } from "../settings.js";
 import { createSoundPlayer } from "../sound.js";
 import { createSoundToggle } from "../sound-toggle.js";
-import { autoAction, CIRCUITS, SPOTS, viewFor } from "../games/reestablish-power.js";
+import { autoAction, CIRCUITS, PACE, SPOTS, viewFor } from "../games/reestablish-power.js";
 import { nextSpot } from "../games/reestablish-power-map.js";
 import { NODE_SHOT_MILLISECONDS, POOL_STEP_MILLISECONDS, SHOT_MILLISECONDS } from "../games/reestablish-power-ops.js";
 import { badgeHtml, MAP_HEIGHT, MAP_PLACES, mapHtml, MAP_WIDTH } from "./reestablish-power-art.js";
@@ -60,7 +60,7 @@ const RANKS = { small: 0, news: 1, danger: 2 };
 const CALM_MILLISECONDS = 700;
 // Quick taps on a foe go on for a moment after it's gone. Taps this soon after the last one, and this
 // near it, still count as meant for the foe.
-const TAP_STREAK_MILLISECONDS = 600;
+const TAP_STREAK_MILLISECONDS = 400;
 const TAP_STREAK_PIXELS = 48;
 // A guest's moves are spaced a little further apart than the rules ask, because they don't
 // all take equally long to reach the host. Every move that gets lost widens the space.
@@ -1760,8 +1760,10 @@ export function play(element, run, { over, done }) {
     }
     if (act === "done") {
       done();
-    } else if (act === "go" || act === "pool") {
-      perform({ k: act });
+    } else if (act === "go") {
+      perform({ k: "go", v: PACE });
+    } else if (act === "pool") {
+      perform({ k: "pool" });
     } else if (act === "hint") {
       followHint();
     } else if (act === "walk") {
@@ -1898,7 +1900,7 @@ export function play(element, run, { over, done }) {
     if (room !== null && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault();
       callRoom((madeRoom) => {
-        madeRoom.lookBy(event.key);
+        madeRoom.lookBy(event.key, event.repeat);
       });
       return;
     }

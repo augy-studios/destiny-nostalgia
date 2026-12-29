@@ -6,7 +6,8 @@
 // FROM THE RAID: two triangles on each side, a planet over each corner, one odd
 // planet on each triangle; Light belongs on the left, Dark on the right. Two
 // Centurions bring a Terrestrial Lieutenant to every triangle, and whoever lands the
-// kill gets Planetary Insight for that triangle. An odd planet goes to the spot of the
+// kill gets Planetary Insight: they see what the planets of both triangles on that side of the
+// room are, the near one and the far one. An odd planet goes to the spot of the
 // odd planet on the matching triangle opposite. Nothing moves until Planetary
 // Shift runs out, and a planet sent to a spot whose own planet isn't leaving goes
 // back. Then a second wave reveals three centre planets (two of one kind, one of the
@@ -26,7 +27,8 @@
 //          A planet's look says nothing about whether it is Light or Dark.
 //
 // THE STATE (a plain object; clone it before changing it)
-//   fixed      never changes: isParty, seatCount, botSeed, names, and per round
+//   fixed      never changes: isParty, seatCount, botSeed, names, isSideInsight (whether a
+//              kill shows both triangles of its side; see readContext), and per round
 //              { kinds: per planet "L"|"D", centreKinds: per plate }
 //   humans     seats played by people; the other seats are bots
 //   t          the last time the state was brought up to
@@ -65,11 +67,22 @@ export const PLATE_COUNT = 3;
 const PLACE_COUNT = CENTRE_PLACE + PLATE_COUNT;
 export const CENTRE_STATION = 4;
 
-// The three rounds: shorter looks and less time.
+// The three rounds: shorter looks and less time. A look at a whole side (six planets, two odd
+// ones to remember) lasts a second longer than one at the three over the plates, because there
+// are two places to find and the second one is further off.
 export const LEVELS = [
-  { insightMilliseconds: 5000, alignMilliseconds: 150000, centreMilliseconds: 90000, shiftMilliseconds: 30000 },
-  { insightMilliseconds: 3500, alignMilliseconds: 130000, centreMilliseconds: 80000, shiftMilliseconds: 27000 },
-  { insightMilliseconds: 2500, alignMilliseconds: 110000, centreMilliseconds: 70000, shiftMilliseconds: 24000 },
+  {
+    sideInsightMilliseconds: 6000, centreInsightMilliseconds: 5000,
+    alignMilliseconds: 150000, centreMilliseconds: 90000, shiftMilliseconds: 30000,
+  },
+  {
+    sideInsightMilliseconds: 4500, centreInsightMilliseconds: 3500,
+    alignMilliseconds: 130000, centreMilliseconds: 80000, shiftMilliseconds: 27000,
+  },
+  {
+    sideInsightMilliseconds: 3500, centreInsightMilliseconds: 2500,
+    alignMilliseconds: 110000, centreMilliseconds: 70000, shiftMilliseconds: 24000,
+  },
 ];
 
 // Crossing the room takes this long; a second move at the same spot is quicker.
@@ -156,6 +169,12 @@ export function sideKind(triangle) {
   return DARK;
 }
 
+// Both triangles on the same side of the room as this one, the near one first.
+export function trianglesBeside(triangle) {
+  const near = triangle % 2;
+  return [near, near + 2];
+}
+
 export function otherKind(kind) {
   if (kind === LIGHT) {
     return DARK;
@@ -212,23 +231,26 @@ function drawRound(random) {
   return { kinds, centreKinds };
 }
 
-// Reads the context a party gives, { h: how many people, n: their names }.
+// Reads the context a party gives, { h: how many people, n: their names, s: 1 when a kill
+// shows both triangles of its side }. A party saved before that rule has no `s`: its bots
+// knew only one triangle from a kill, and its replay has to play out as it did then.
 // Anything else is a game for one, with no bots.
 function readContext(context) {
   const isParty = context !== null && typeof context === "object" && Number.isInteger(context.h);
   if (!isParty) {
-    return { isParty: false, humanCount: 1, givenNames: ["You"] };
+    return { isParty: false, humanCount: 1, givenNames: ["You"], isSideInsight: true };
   }
   let givenNames = [];
   if (Array.isArray(context.n)) {
     givenNames = context.n;
   }
-  return { isParty: true, humanCount: Math.max(1, Math.min(SEAT_COUNT, context.h)), givenNames };
+  const humanCount = Math.max(1, Math.min(SEAT_COUNT, context.h));
+  return { isParty: true, humanCount, givenNames, isSideInsight: context.s === 1 };
 }
 
 // The engine's setup(seed, context, random).
 export function setup(seed, context, random) {
-  const { isParty, humanCount, givenNames } = readContext(context);
+  const { isParty, humanCount, givenNames, isSideInsight } = readContext(context);
   const botSeed = random();
   const botNames = shuffle(BOT_NAMES, random);
   const rounds = LEVELS.map(() => {
@@ -253,7 +275,7 @@ export function setup(seed, context, random) {
     names.push(name.trim().slice(0, 20));
   }
   const state = {
-    fixed: { isParty, seatCount, botSeed, names, rounds },
+    fixed: { isParty, seatCount, botSeed, names, isSideInsight, rounds },
     humans,
     t: 0,
     phase: "intro",
@@ -429,6 +451,7 @@ function swapPlanets(state, moves, time) {
     moved: working.map((move) => { return move.to; }),
     returned: returned.map((move) => { return move.from; }),
   };
+  refreshInsights(state);
   if (returned.length > 0 || isMisplaced) {
     state.slips += 1;
   }
@@ -437,6 +460,23 @@ function swapPlanets(state, moves, time) {
     return;
   }
   forgetWrongNotes(state, moves);
+}
+
+// The kind of the planet over each of these places right now, as [{ place, kind }].
+function lightsOver(state, places) {
+  const kinds = roundData(state).kinds;
+  return places.map((place) => {
+    return { place, kind: kinds[state.planets[place]] };
+  });
+}
+
+// Whoever still has Insight when the planets move sees what hangs over the same places now.
+function refreshInsights(state) {
+  for (const insight of state.insight) {
+    if (insight !== null) {
+      insight.lights = lightsOver(state, insight.lights.map((light) => { return light.place; }));
+    }
+  }
 }
 
 // What was called about a pair the shift touched no longer counts unless it came
@@ -504,7 +544,10 @@ function shootCenturion(state) {
   return true;
 }
 
-// Hits the Lieutenant on a triangle. The killing blow gives Planetary Insight, for that seat only.
+// Hits the Lieutenant on a triangle. The killing blow gives Planetary Insight, for that seat
+// only: both triangles on his side of the room light up, or the three middle planets once the
+// centre is open. A second kill while Insight still runs starts the full time again, and one on
+// the other side shows that side instead.
 function shootLieutenant(state, seat, triangle, time) {
   if (state.wave.lieutenants[triangle] === 0) {
     return false;
@@ -513,22 +556,28 @@ function shootLieutenant(state, seat, triangle, time) {
   if (state.wave.lieutenants[triangle] > 0) {
     return true;
   }
-  const data = roundData(state);
   let lights = [];
   let place = triangle * CORNER_COUNT;
+  let duration = levelOf(state).sideInsightMilliseconds;
   if (state.phase === "align") {
-    lights = placesOfTriangle(triangle).map((corner) => {
-      return { place: corner, kind: data.kinds[state.planets[corner]] };
-    });
-    state.notes[seat].odd[triangle] = oddPlanetsOn(state, triangle);
+    let shownTriangles = [triangle];
+    if (state.fixed.isSideInsight) {
+      shownTriangles = trianglesBeside(triangle);
+    }
+    lights = lightsOver(state, shownTriangles.flatMap(placesOfTriangle));
+    for (const shownTriangle of shownTriangles) {
+      state.notes[seat].odd[shownTriangle] = oddPlanetsOn(state, shownTriangle);
+    }
   } else {
+    const data = roundData(state);
     place = CENTRE_PLACE;
+    duration = levelOf(state).centreInsightMilliseconds;
     lights = data.centreKinds.map((kind, plate) => {
       return { place: CENTRE_PLACE + plate, kind };
     });
     state.notes[seat].centre = data.centreKinds.slice();
   }
-  state.insight[seat] = { place, lights, until: time + levelOf(state).insightMilliseconds };
+  state.insight[seat] = { place, lights, until: time + duration };
   const isWaveOver = state.wave.lieutenants.every((hitsLeft) => {
     return hitsLeft === 0;
   });

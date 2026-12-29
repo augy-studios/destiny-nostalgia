@@ -186,6 +186,7 @@ function mateHtml(index) {
       <path d="M-9 -30 V-40 Q0 -52 9 -40 V-30 Z" fill="#aab6bd" stroke="#0b1c1a" stroke-width="2.5"/><path d="M-6 -39 h12" stroke="#9fe8ff" stroke-width="4"/>
       <text class="wp-mate-letter" y="-8" text-anchor="middle" data-mate-letter></text>
       <circle class="wp-mate-claimer" cx="-25" cy="-22" r="8" fill="#050810" stroke="#e6f0ff" stroke-width="2.4"/>
+      <path class="wp-mate-mark" d="M-16 -118 H16 V-100 H32 L0 -74 L-32 -100 H-16 Z" fill="#e6f4ff" stroke="#0b1c1a" stroke-width="2.5" stroke-linejoin="round"/>
       <g transform="translate(0 -62)"><rect class="wp-mate-plate" x="-26" y="-11" width="52" height="17" rx="8"/><text class="wp-mate-name" y="2" text-anchor="middle" data-mate-name></text></g>
     </g>`;
 }
@@ -376,6 +377,12 @@ export function createPicture(host, { isMotionReduced = false, onPress }) {
     }
   }
 
+  // Whether the Brand's holder gets the arrow: when this player carries the Claimer, or once a bot
+  // has said that it's about to take the Brand.
+  function isClaimMarked(view) {
+    return view.damage !== null && (view.guardians[view.you].hasClaimer || view.damage.isClaimCalled);
+  }
+
   // Everybody on the team: where they stand or run to, and what they carry.
   function updateMates(view, time) {
     for (let index = 0; index < mates.length; index += 1) {
@@ -406,6 +413,7 @@ export function createPicture(host, { isMotionReduced = false, onPress }) {
       mate.classList.toggle("is-down", !member.isAlive);
       mate.classList.toggle("has-brand", member.hasBrand);
       mate.classList.toggle("has-claimer", member.hasClaimer);
+      mate.classList.toggle("is-marked", member.hasBrand && isClaimMarked(view));
       mate.classList.toggle("is-you", member.isYou);
       let name = member.name;
       if (member.isYou) {

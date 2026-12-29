@@ -26,7 +26,8 @@
 // yellow to blue                                |
 // A finished circuit brings Supplicants that    | How many, how fast, where from, and that their
 // chase you and blow up                         | blast only knocks you down for a moment. Whoever
-//                                               | set off half a second before it gets away
+//                                               | set off half a second before it gets away. Walking
+//                                               | is a run: a second or so from place to place
 // With all four done every foe is gone and the  |
 // hatch opens. There is no time limit           |
 // Goblins, Harpies and Cyclopes all over town   | Left out of the rules; the room may show them
@@ -38,6 +39,7 @@
 //              that already have power in a short game)
 //   humans     seats played by people; the other seats of a party are bots
 //   t          the last time the state was brought up to
+//   pace       which of the PACES below the run goes at
 //   phase      "intro" | "town" | "done"
 //   startedAt  when the town woke up, or null before that
 //   round      how many circuits have been finished in this game
@@ -86,7 +88,6 @@ export const TEAM_MINOTAUR_HITS = 10;
 export const SOLO_SWARM_COUNT = 3;
 export const TEAM_SWARM_COUNT = 5;
 export const SWARM_START_MILLISECONDS = 1000;
-export const SWARM_STEP_MILLISECONDS = 2300;
 export const SWARM_FUSE_MILLISECONDS = 2600;
 // Whoever set off at least this long before the blast gets away.
 export const ESCAPE_MILLISECONDS = 500;
@@ -94,6 +95,23 @@ export const DAZED_MILLISECONDS = 1800;
 export const SHOT_MILLISECONDS = 250;
 export const NODE_SHOT_MILLISECONDS = 450;
 export const POOL_STEP_MILLISECONDS = 400;
+
+// How fast a run goes. Walking became much quicker in rules version 3, and with it everything that
+// belongs to it. The move that starts a run holds its pace ({ k: "go", v: 3 }), and runs from
+// before have none, so saved ones still play exactly as they did.
+//   walkTimes, walkParts   a walk takes the time in reestablish-power-map.js times one, divided by the other
+//   swarmStep   how long the Supplicants fly from one place to the next, in milliseconds
+//   quickCircuit, slowCircuit   with all circuits done in the first time each, every one gets
+//               TIME_POINTS, and from the second each on nothing
+//   fullSeconds   what Arctrician you have left counts in full from here on, in seconds
+//   seatCost, ownCost   how bots weigh circuits, see reestablish-power-bots.js
+export const PACE = 3;
+const OLD_PACE = 2;
+const PACES = {
+  [OLD_PACE]: { walkTimes: 20, walkParts: 9, swarmStep: 2300, quickCircuit: 30000, slowCircuit: 110000, fullSeconds: 25, seatCost: 700, ownCost: -12000 },
+  [PACE]: { walkTimes: 1, walkParts: 1, swarmStep: 1100, quickCircuit: 15000, slowCircuit: 90000, fullSeconds: 35, seatCost: 315, ownCost: -5400 },
+};
+
 // Only there to turn away a nonsense stamp: a day. The game itself has no time limit.
 export const MAX_ACTION_TIME_MILLISECONDS = 86400000;
 
@@ -106,18 +124,14 @@ const BOT_STEP_MILLISECONDS = 1100;
 const LONE_PERSON_BOT_STEP_MILLISECONDS = 5500;
 const BOT_STEP_RANGE = 800;
 
-// The points of a circuit, 1000 at most. What Arctrician you have left counts in full from
-// FULL_SECONDS on. Whatever goes wrong, a finished circuit is worth LEAST_POINTS. Time counts for
-// the run as a whole, so it doesn't matter in which order the last nodes are shot: with all
-// circuits done in QUICK_CIRCUIT_MILLISECONDS each every one gets TIME_POINTS, and from
-// SLOW_CIRCUIT_MILLISECONDS each on nothing.
+// The points of a circuit, 1000 at most. What Arctrician you have left counts too, in full from the
+// pace's fullSeconds on. Whatever goes wrong, a finished circuit is worth LEAST_POINTS. Time counts for
+// the run as a whole, so it doesn't matter in which order the last nodes are shot. How quick is
+// quick depends on the pace, see PACES.
 const DONE_POINTS = 350;
 const ONE_CHARGE_POINTS = 150;
 const LEFT_POINTS = 150;
 const TIME_POINTS = 350;
-const FULL_SECONDS = 25;
-const QUICK_CIRCUIT_MILLISECONDS = 30000;
-const SLOW_CIRCUIT_MILLISECONDS = 110000;
 const WRONG_COST = 100;
 const SLIP_COST = 50;
 const LEAST_POINTS = 100;
@@ -146,6 +160,17 @@ export function cloneState(state) {
   const copy = JSON.parse(JSON.stringify(changing));
   copy.fixed = fixed;
   return copy;
+}
+
+// The numbers of the pace a run goes at.
+export function paceOf(state) {
+  return PACES[state.pace];
+}
+
+// How long the quickest way from one place to another takes in this run, in milliseconds.
+export function walkTime(state, from, to) {
+  const { walkTimes, walkParts } = paceOf(state);
+  return (travelTime(from, to) * walkTimes) / walkParts;
 }
 
 // Whether the game is being played right now.
@@ -333,6 +358,7 @@ export function setup(seed, context, random) {
       return seat;
     }).slice(0, humanCount),
     t: 0,
+    pace: PACE,
     phase: "intro",
     startedAt: null,
     round: 0,
@@ -414,9 +440,10 @@ function quietTown(state) {
 // The hatch is open: every circuit gets the points for the time of the whole run.
 function addTimePoints(state, time) {
   const count = state.results.length;
+  const { quickCircuit, slowCircuit } = paceOf(state);
   const taken = time - state.startedAt;
-  const over = Math.max(0, taken - count * QUICK_CIRCUIT_MILLISECONDS);
-  const longest = count * (SLOW_CIRCUIT_MILLISECONDS - QUICK_CIRCUIT_MILLISECONDS);
+  const over = Math.max(0, taken - count * quickCircuit);
+  const longest = count * (slowCircuit - quickCircuit);
   const timePoints = Math.floor((TIME_POINTS * Math.max(0, longest - over)) / longest);
   for (const result of state.results) {
     result.timePoints = timePoints;
@@ -428,7 +455,8 @@ function addTimePoints(state, time) {
 function finishCircuit(state, circuit, seat, time) {
   const { isOneCharge, wrongs } = state.circuits[circuit];
   const secondsLeft = Math.floor((state.chargedUntil[seat] - time) / 1000);
-  let points = DONE_POINTS + Math.floor((LEFT_POINTS * Math.min(FULL_SECONDS, secondsLeft)) / FULL_SECONDS);
+  const { fullSeconds } = paceOf(state);
+  let points = DONE_POINTS + Math.floor((LEFT_POINTS * Math.min(fullSeconds, secondsLeft)) / fullSeconds);
   if (isOneCharge) {
     points += ONE_CHARGE_POINTS;
   }
@@ -629,7 +657,7 @@ export function moveSwarm(state, index, time) {
     }
   }
   swarm.spot = nextSpot(swarm.spot, nearest);
-  swarm.moveAt = time + SWARM_STEP_MILLISECONDS;
+  swarm.moveAt = time + paceOf(state).swarmStep;
   lightFuses(state, time);
 }
 
@@ -691,7 +719,7 @@ function walk(state, seat, to, time) {
 function startStretch(state, seat, to, time) {
   const from = state.spots[seat];
   const next = nextSpot(from, to);
-  state.walks[seat] = { to, next, from: time, at: time + travelTime(from, next) };
+  state.walks[seat] = { to, next, from: time, at: time + walkTime(state, from, next) };
 }
 
 // Somebody who walked to a place where only one unfinished circuit runs is following that one now,
@@ -762,6 +790,9 @@ export function performAction(state, action, time) {
   if (action.k === "go") {
     if (state.phase !== "intro") {
       return false;
+    }
+    if (action.v !== PACE) {
+      state.pace = OLD_PACE;
     }
     wakeTown(state, time);
     return true;

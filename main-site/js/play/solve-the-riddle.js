@@ -24,7 +24,7 @@ import { AREA_NAMES, autoAction, NODES, ROOMS, stepsBetween, SYMBOL_NAMES, viewF
 import { bestWay, CENTRE } from "../games/solve-the-riddle-map.js";
 import { BEAM_MILLISECONDS, HAND_MILLISECONDS, isPossible, ROUND_COUNT, SHOT_MILLISECONDS, STEP_MILLISECONDS } from "../games/solve-the-riddle-ops.js";
 import { dialHtml, mapHtml, spriteHtml, symbolHtml } from "./solve-the-riddle-art.js";
-import { exitName, findWay, nodeName, nodeNameInside } from "./solve-the-riddle-plan.js";
+import { exitName, findRightWay, findWay, nodeName, nodeNameInside } from "./solve-the-riddle-plan.js";
 import { roomDetail } from "./room-detail.js";
 import { rulesSectionsHtml } from "./rules-html.js";
 import { canUseWebGl2 } from "./verity-scene-common.js";
@@ -64,6 +64,7 @@ const RANKS = { small: 0, news: 1, danger: 2 };
 const CALM_MILLISECONDS = 700;
 // A press this long before the wheels stop turning is kept; an earlier one is refused.
 const EARLY_PRESS_MILLISECONDS = 900;
+const LOCKED_TEXT = "That one's locked. Its light stays on until the whole truth is filled in.";
 // The map shows the way of the light this long after it reached a wrong wheel.
 const WRONG_WAY_MILLISECONDS = 2200;
 // A guest's moves are spaced a little further apart than the rules ask, because they don't
@@ -118,14 +119,17 @@ export function rulesHtml() {
         "Find the side room whose wheel has that symbol. That's where the light has to go.",
         "Shoot <strong>Lens Bearers</strong> for spare lenses, and set them in the empty sockets on the way.",
         "Turn each lens so it points to the next one, then switch on a light in the centre.",
+        "A light that finds its wheel stays on. The next one starts from another lens in the centre, right beside it.",
       ],
     },
     {
       title: "Good to know",
       points: [
+        "The wheels in the side rooms only change once the whole truth is filled in, so remember what you've seen.",
+        "Lenses in a light that's stayed on are locked. You'll see a padlock on them, and nothing can move or break them.",
         "Line things up before you switch the light on. A lens in the light breaks on its third turn.",
-        "Switch a light off and the lenses it shone through are gone.",
-        "Wrong wheel? Your lenses break and a Tormentor turns up. Shoot him, or leave before his scythe falls.",
+        "Switch a light off before it's found its wheel and the lenses it shone through are gone.",
+        "Wrong wheel? The lenses in that light break and a Tormentor turns up. Shoot him, or leave before his scythe falls.",
         "Know your lore? Then you don't always need the Truthspeaker.",
         "On the map, the gold Y is you and the purple diamonds are Lens Bearers.",
       ],
@@ -314,7 +318,7 @@ function roomHtml(area) {
   const { name } = AREA_BUTTONS.find((button) => {
     return button.area === area;
   });
-  return `<li class="rd-seen" data-room="${area}"><span class="rd-seen-art"></span><span class="rd-seen-words"><span>${name}</span><b class="rd-seen-name"></b></span></li>`;
+  return `<li class="rd-seen" data-room="${area}"><span class="rd-seen-art"></span><span class="rd-seen-words"><span>${name}<span class="rd-seen-lit" hidden> (lit)</span></span><b class="rd-seen-name"></b></span></li>`;
 }
 
 function screenHtml() {
@@ -416,7 +420,7 @@ export function play(element, run, { over, done }) {
   let heldShot = null;
   // The lens whose possible ways the map shows, or null.
   let pickedNode = null;
-  // The way the light went to a wheel, for the map: { path, room, until }, or null.
+  // The way the light went to a wheel, for the map: { path, room, before, until }, or null.
   let journey = null;
   let shownPart = "start";
   let playEndedAt = -Infinity;
@@ -553,9 +557,19 @@ export function play(element, run, { over, done }) {
     return view.phase === "beam";
   }
 
-  // Whether the wheels are still turning to the next beam.
+  // Whether the next beam hasn't opened yet (the wheels only turn when a new truth begins).
   function isSettling() {
     return isPlaying() && nowTime() < view.openAt;
+  }
+
+  // Whether the side rooms' wheels are turning too: only before the first beam of a truth.
+  function areWheelsTurning() {
+    return isSettling() && view.isNewTruth;
+  }
+
+  // Whether the beam before this one ran out of time, so that no light found its wheel.
+  function isLastBeamLost() {
+    return view.round > 0 && view.results[view.round - 1].outcome === "lost";
   }
 
   function foeHere(target) {
@@ -610,9 +624,15 @@ export function play(element, run, { over, done }) {
     const turns = view.nodes.map((node) => {
       return node.turn;
     });
-    return bestWay(target.area, turns, (node) => {
+    const way = bestWay(target.area, turns, (node) => {
       return view.nodes[node].hasLens;
+    }, (node) => {
+      return view.nodes[node].isLocked;
     });
+    if (way.length === 0) {
+      return null;
+    }
+    return way;
   }
 
   // The next thing to do on that way for a hint: the step { node, turn }, or null.
@@ -665,7 +685,13 @@ export function play(element, run, { over, done }) {
       return "Turn a lens to start first.";
     }
     if (view.openAt - nowTime() > EARLY_PRESS_MILLISECONDS) {
-      return "Hold on, the wheels are still turning.";
+      if (view.isNewTruth) {
+        return "Hold on, the wheels are still turning.";
+      }
+      if (isLastBeamLost()) {
+        return "Hold on, the next symbol's coming up.";
+      }
+      return "Hold on, the light's still on its way.";
     }
     if (action.k === "walk") {
       if (action.a === view.area && me().walk === null) {
@@ -695,6 +721,9 @@ export function play(element, run, { over, done }) {
     const node = view.nodes[action.n];
     if (node.area !== view.area) {
       return `You can't reach that from here. It's ${inArea(node.area)}.`;
+    }
+    if (node.isLocked) {
+      return LOCKED_TEXT;
     }
     if (action.k === "place" && node.hasLens) {
       return "There's a lens in that one already.";
@@ -774,7 +803,11 @@ export function play(element, run, { over, done }) {
     if (action.k === "turn") {
       turnBefore = view.nodes[action.n].turn;
     }
-    unansweredMoves.push({ action, isSecondTry, turnBefore, litBefore: view.nodes[0].isLit || view.nodes[1].isLit || view.nodes[2].isLit, isHeld: heldShot !== null, sentAt: now, firstSentAt });
+    let litBefore = null;
+    if (action.k === "light") {
+      litBefore = view.nodes[action.n].isLit;
+    }
+    unansweredMoves.push({ action, isSecondTry, turnBefore, litBefore, isHeld: heldShot !== null, sentAt: now, firstSentAt });
   }
 
   // Whether the newest view shows what a move was for.
@@ -794,10 +827,7 @@ export function play(element, run, { over, done }) {
     if (action.k === "turn") {
       return view.nodes[action.n].turn !== turnBefore;
     }
-    const isLitNow = view.nodes.some((node) => {
-      return node.isLit;
-    });
-    return action.k === "light" && (isLitNow !== litBefore || view.nodes[action.n].isLit);
+    return action.k === "light" && view.nodes[action.n].isLit !== litBefore;
   }
 
   // Takes the moves off the list that a new view answers. The host's readyAt moves on with
@@ -979,6 +1009,9 @@ export function play(element, run, { over, done }) {
     if (room.symbol !== null) {
       text = `This wheel shows ${SYMBOL_NAMES[room.symbol]}.`;
     }
+    if (room.isLit) {
+      text += " It's lit already.";
+    }
     if (view.revealed !== null && room.symbol === view.revealed) {
       text += " That's the one you want!";
     }
@@ -1043,11 +1076,28 @@ export function play(element, run, { over, done }) {
     if (end.kind === "wall") {
       return "The light ends at a wall.";
     }
+    if (end.kind === "locked") {
+      return `The light stops at ${nodeNameInside(end.node)}. That one's locked to another light.`;
+    }
+    if (end.kind === "wheel") {
+      return "The light reaches a wheel that's lit already.";
+    }
     return `The light runs back into ${nodeNameInside(end.node)}.`;
   }
 
-  // The light's whole way in words, for the map's label.
+  // Every locked light's way in words, for the map's label.
+  function locksText() {
+    return view.locks.map((lock) => {
+      const names = lock.path.map(nodeNameInside);
+      return `A locked light goes from ${names[0]} to ${names.slice(1).join(", then ")}, and on to the wheel in ${AREA_NAMES[lock.room]}. `;
+    }).join("");
+  }
+
+  // The way of the light that isn't locked in words, for the map's label.
   function beamWayText() {
+    if (view.beam === null && view.locks.length > 0) {
+      return "No other light is on.";
+    }
     if (view.beam === null) {
       return "The light's off.";
     }
@@ -1062,6 +1112,12 @@ export function play(element, run, { over, done }) {
     }
     if (end.kind === "wall") {
       return `${text}, and ends at a wall.`;
+    }
+    if (end.kind === "locked") {
+      return `${text}, and stops at ${nodeNameInside(end.node)}, which is locked to another light.`;
+    }
+    if (end.kind === "wheel") {
+      return `${text}, and reaches a wheel that's lit already.`;
     }
     return `${text}, and runs back into ${nodeNameInside(end.node)}.`;
   }
@@ -1099,8 +1155,12 @@ export function play(element, run, { over, done }) {
       say("Out of time! The great wheel fills that symbol in by itself, and this beam scores nothing.");
     } else if (event.kind === "wrong") {
       player.play("wrong");
-      showJourney(null, WRONG_WAY_MILLISECONDS);
-      say("Wrong wheel! The lenses break, and a Tormentor rises in the centre.");
+      showJourney(findWay(previousView, null), WRONG_WAY_MILLISECONDS);
+      let text = "Wrong wheel! The lenses break, and a Tormentor rises in the centre.";
+      if (view.locks.length > 0) {
+        text = "Wrong wheel! That light's lenses break, and a Tormentor rises in the centre.";
+      }
+      say(text);
     } else if (event.kind === "broke") {
       player.play("broke");
       say(`${who} broken a lens. Three turns in the light is one too many.`);
@@ -1133,25 +1193,29 @@ export function play(element, run, { over, done }) {
       return;
     }
     const { symbols, slot } = view.filled;
-    showJourney(symbols[slot], view.openAt - nowTime());
+    const way = findRightWay(previousView, view);
+    showJourney(way, view.openAt - nowTime());
     if (view.phase === "done") {
       player.play("won");
-      showJourney(symbols[slot], CALM_MILLISECONDS);
+      showJourney(way, CALM_MILLISECONDS);
       say(`A wheel hums to life! That's the last truth whole, for ${pointsText(base)}.`);
     } else if (kind === "truth") {
       player.play("truth");
       say(`A wheel hums to life! The truth's whole. ${pointsText(base)}.`);
     } else {
       player.play("right");
-      say(`A wheel hums to life! ${SYMBOL_NAMES[symbols[slot]]} is in place. ${pointsText(base)}.`);
+      let ending = "and its light stays on";
+      if (view.locks.some((lock) => { return lock.round === round && lock.isMoved; })) {
+        ending = "and its light takes a shorter way, clear of the next wheel";
+      }
+      say(`A wheel hums to life! ${SYMBOL_NAMES[symbols[slot]]} is in place, ${ending}. ${pointsText(base)}.`);
     }
   }
 
   // Shows the light's whole way on the map for a moment.
-  function showJourney(symbol, milliseconds) {
-    const way = findWay(previousView, symbol);
+  function showJourney(way, milliseconds) {
     if (way !== null) {
-      journey = { ...way, until: nowTime() + milliseconds };
+      journey = { ...way, before: previousView, until: nowTime() + milliseconds };
     }
   }
 
@@ -1358,8 +1422,14 @@ export function play(element, run, { over, done }) {
     if (view.phase === "done") {
       return "That's the lot!";
     }
-    if (isSettling()) {
+    if (areWheelsTurning()) {
       return "The wheels are turning.";
+    }
+    if (isSettling() && isLastBeamLost()) {
+      return "Here comes the next symbol.";
+    }
+    if (isSettling()) {
+      return "That light stays on. Here comes the next one.";
     }
     if (me().walk !== null) {
       return `On your way ${toArea(me().walk.to)}.`;
@@ -1423,6 +1493,9 @@ export function play(element, run, { over, done }) {
       turn: "Turn the lenses until each points to the next.",
       light: "Switch on a light in the centre.",
     };
+    if (view.hint === "settling" && !view.isNewTruth) {
+      return "The wheels stay as they are until this truth is whole.";
+    }
     if (view.hint === null || !Object.hasOwn(lines, view.hint)) {
       return "";
     }
@@ -1475,8 +1548,9 @@ export function play(element, run, { over, done }) {
       journey = null;
     }
     setHtml(mapElement, mapHtml(view, { picked: pickedNode, journey }));
-    setAttribute(find(".rd-map"), "aria-label", `The floor. ${beamWayText()}`);
+    setAttribute(find(".rd-map"), "aria-label", `The floor. ${locksText()}${beamWayText()}`);
     root.classList.toggle("is-settling", isSettling());
+    root.classList.toggle("is-turning", areWheelsTurning());
     const step = advisedStep();
     for (const button of areaButtons) {
       drawArea(button, step);
@@ -1529,6 +1603,9 @@ export function play(element, run, { over, done }) {
     const room = roomOf(area);
     if (room !== null && room.symbol !== null) {
       label += `. Its wheel shows ${SYMBOL_NAMES[room.symbol]}`;
+      if (room.isLit) {
+        label += " and is lit";
+      }
     } else if (room !== null) {
       label += ". You haven't seen its wheel yet";
     }
@@ -1568,7 +1645,7 @@ export function play(element, run, { over, done }) {
   // What each side room's wheel shows, as far as you've seen.
   function drawStrip() {
     for (const item of findAll(".rd-seen")) {
-      const { symbol } = roomOf(Number(item.dataset.room));
+      const { symbol, isLit } = roomOf(Number(item.dataset.room));
       let name = "Not seen yet";
       if (symbol !== null) {
         name = SYMBOL_NAMES[symbol];
@@ -1577,6 +1654,8 @@ export function play(element, run, { over, done }) {
       setText(item.querySelector(".rd-seen-name"), name);
       setAttribute(item, "data-symbol", String(symbol));
       item.classList.toggle("is-wanted", symbol !== null && symbol === view.revealed);
+      item.classList.toggle("is-lit", isLit);
+      item.querySelector(".rd-seen-lit").hidden = !isLit;
     }
   }
 
@@ -1644,7 +1723,10 @@ export function play(element, run, { over, done }) {
     } else if (node.hasLens) {
       state = "Has a lens";
     }
-    if (node.isInBeam && node.kind === "socket") {
+    if (node.isLocked) {
+      state = "Locked. Its light stays on until the truth is whole";
+      shownState = "Locked";
+    } else if (node.isInBeam && node.kind === "socket") {
       // It breaks at the last of these turns.
       const safeTurns = node.liveTurnsLeft - 1;
       state = `In the light. ${capitalised(countText(safeTurns, "turn"))} left before it breaks`;
@@ -1663,7 +1745,11 @@ export function play(element, run, { over, done }) {
     setAttribute(card, "aria-label", `${name}, ${AREA_NAMES[node.area]}. ${state}. ${aim}. Ways: ${ways}.`);
     const isFree = !isWatching() && me().walk === null;
     const turnButton = card.querySelector('[data-act="turn"]');
-    setButton(turnButton, `Turn ${nodeNameInside(node.index)}. ${aim}`, isFree);
+    let turnLabel = `Turn ${nodeNameInside(node.index)}. ${aim}`;
+    if (node.isLocked) {
+      turnLabel = `${name} is locked and won't turn. ${aim}`;
+    }
+    setButton(turnButton, turnLabel, isFree && node.canTurn);
     const secondButton = card.querySelector(".rd-second");
     let act = "place";
     let word = "Place lens";
@@ -1681,6 +1767,10 @@ export function play(element, run, { over, done }) {
         label = `Switch off ${nodeNameInside(node.index)}'s light. The lenses it goes through will be gone`;
       }
     }
+    if (node.isLocked) {
+      word = "Locked";
+      label = `${name} is locked. Its light stays on until the truth is whole`;
+    }
     secondButton.dataset.act = act;
     setText(secondButton.querySelector(".rd-second-word"), word);
     setButton(secondButton, label, isFree && (node.canPlace || node.canSwitch));
@@ -1693,6 +1783,7 @@ export function play(element, run, { over, done }) {
     turnButton.classList.toggle("is-hinted", isTurnAdvised && hasHints && !isWatching());
     secondButton.classList.toggle("is-hinted", isSecondAdvised && hasHints && !isWatching());
     card.classList.toggle("is-in-beam", node.isInBeam);
+    card.classList.toggle("is-locked", node.isLocked);
   }
 
   // The card at the end.

@@ -14,8 +14,9 @@
 //
 // The room draws only from the view and starts its animations when a view differs from the last.
 // You see the area you're in. When the light reaches a wheel, the camera goes along with it from
-// area to area, and at the start and when a truth is whole all three main lenses shine on the
-// great wheel. With reduced motion everything simply changes. Without WebGL 2 isWebGl() is false.
+// area to area. It stays on after that: a locked light shines on through every room, its lenses wear
+// a glowing ring, and its wheel blazes. At the start and when a truth is whole all three main lenses
+// shine on the great wheel. With reduced motion everything simply changes. Without WebGL 2 isWebGl() is false.
 //
 // Files: -places.js (where everything stands), -halls.js (walls, floors and lamps), -things.js
 // (lenses, light, wheels, dust), -figures.js (foes and friends), -stone.js (the shader and the
@@ -23,7 +24,7 @@
 
 import { AREA_NAMES, CENTRE, MAIN_COUNT, nextArea, NODES } from "../games/solve-the-riddle-map.js";
 import { STEP_MILLISECONDS } from "../games/solve-the-riddle-ops.js";
-import { findWay, nodeMark, nodeName } from "./solve-the-riddle-plan.js";
+import { findRightWay, findWay, nodeMark, nodeName } from "./solve-the-riddle-plan.js";
 import { createFigures } from "./solve-the-riddle-scene-figures.js";
 import { createSharpness } from "./room-detail.js";
 import { createGlow } from "./solve-the-riddle-scene-glow.js";
@@ -61,6 +62,10 @@ const MEETING_CAMERA = { from: [5, 1.3, 13.2], to: [-8.6, 7.4, -13.2] };
 const WHEEL_CAMERA = { from: [-2.4, 2.6, 4], to: [0, 10, -20] };
 const FOE_NAMES = ["Truthspeaker", "Lens Bearer", "Tormentor"];
 const BIG_FLASH = [3.4, 2, 0.7];
+// How a wheel blazes while a locked light rests on it, next to 1 when the light has just come.
+const LIT_WHEEL_BLAZE = 0.5;
+// The ring round the pedestal of a locked lens: its colour, its size in metres and its height.
+const LOCK_RING = { colour: [1.15, 0.56, 0.15], radius: 1.6, thickness: 0.04, height: 1.46 };
 
 // What createRoom gives back when there is no WebGL: the same calls, doing nothing.
 function emptyRoom() {
@@ -195,6 +200,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     }
   }
   const [{ geometry: diamondGeometry }] = diamondMason.finish();
+  const lockGeometry = new THREE.TorusGeometry(LOCK_RING.radius, LOCK_RING.thickness, 8, 40);
+  lockGeometry.rotateX(Math.PI / 2);
+  const lockMaterial = new THREE.MeshBasicMaterial({ toneMapped: false });
 
   /* The areas, each built when it's needed first. */
 
@@ -238,7 +246,14 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         diamond.position.set(x, y + LENS_HEIGHT + 1.85, z);
         group.add(diamond);
       }
-      heads.set(node, { ...head, spark, diamond, heading, light: 0 });
+      let ring = null;
+      if (NODES[node].kind !== "fixed") {
+        ring = new THREE.Mesh(lockGeometry, lockMaterial);
+        ring.position.set(x, y + LOCK_RING.height, z);
+        ring.visible = false;
+        group.add(ring);
+      }
+      heads.set(node, { ...head, spark, diamond, ring, heading, light: 0 });
     }
     let wheel = null;
     if (place.wheel !== null) {
@@ -360,10 +375,15 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
   /* The pictures that play by themselves. */
 
   // The light's way to a wheel, cut into the areas it goes through. Each step holds the area,
-  // the hops of light in it and when each one starts, in metres from its first.
+  // the hops of light in it and when each one starts, in metres from its first. `view` holds how
+  // everything stood before the light ran: the other lights shine on as they did there. A way
+  // that knows its own `turns` goes by them.
   function journeySteps(way, view, milliseconds, symbol) {
     const hops = way.path.map((node, index) => {
       let turn = view.nodes[node].turn;
+      if (way.turns !== undefined) {
+        return { node, turn: way.turns[index] };
+      }
       const next = way.path[index + 1];
       NODES[node].exits.forEach((exit, number) => {
         const isNext = next !== undefined && exit === next;
@@ -379,7 +399,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       const { area } = NODES[hop.node];
       let step = steps[steps.length - 1];
       if (step === undefined || step.area !== area) {
-        step = { kind: "journey", area, hops: [], symbol };
+        step = { kind: "journey", area, hops: [], symbol, before: view };
         if (index > 0) {
           step.hops.push(hops[index - 1]);
         }
@@ -461,7 +481,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       let symbol = null;
       if (view.filled !== null) {
         symbol = view.filled.symbols[view.filled.slot];
-        way = findWay(previous, symbol);
+        way = findRightWay(previous, view);
       } else if (view.phase !== "done") {
         // Somebody who missed some views gets here when the wheels have stopped again.
         return;
@@ -634,7 +654,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       if (segment === null) {
         return null;
       }
-      return { ...segment, node, length: distanceBetween(segment.from, segment.to) };
+      return { ...segment, node, turn, length: distanceBetween(segment.from, segment.to) };
     }).filter((segment) => {
       return segment !== null;
     });
@@ -668,19 +688,47 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
     return place;
   }
 
+  // The rolls of light along a path that can be seen from the area shown.
+  function rollsAlong(path, view) {
+    const { layout } = shown.set;
+    const rolls = [];
+    path.forEach((node, index) => {
+      const { turn } = view.nodes[node];
+      const segment = layout.segment(node, turn);
+      const next = path[index + 1];
+      const isOwn = layout.nodes.has(node) && layout.nodes.get(node).isOwn;
+      const isOwnNext = next !== undefined && layout.nodes.has(next) && layout.nodes.get(next).isOwn;
+      if (segment !== null && (isOwn || isOwnNext)) {
+        rolls.push({ key: `${node} ${turn}`, ...segment, front: null });
+      }
+    });
+    return rolls;
+  }
+
+  // The rolls of every locked light in a view. They shine all the time, so they're simply there
+  // when you come into a room.
+  function lockedRolls(view) {
+    return view.locks.flatMap((lock) => {
+      return rollsAlong(lock.path, view);
+    }).map((roll) => {
+      return { ...roll, isSteady: true };
+    });
+  }
+
   // Every roll of light to be seen now: { key, from, to, front } (front null: it runs by itself).
   function wantedBeams(view, step) {
     const { layout, place } = shown.set;
     if (step !== null) {
       if (step.kind === "journey") {
-        return hopsNow(step).filter(({ front }) => {
+        const running = hopsNow(step).filter(({ front }) => {
           return front > 0;
         }).map((hop) => {
-          return { ...hop, key: `journey ${hop.node}` };
+          return { ...hop, key: `${hop.node} ${hop.turn}` };
         });
+        return [...lockedRolls(step.before), ...running];
       }
       if (step.kind === "right") {
-        return [];
+        return lockedRolls(view);
       }
       return [0, 1, 2].map((node) => {
         const { x, z } = layout.nodes.get(node);
@@ -688,20 +736,10 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         return { key: `meeting ${node}`, from: [x, LENS_HEIGHT, z], to: [hubX, hubY, hubZ + 0.8], front: null };
       });
     }
-    if (view.beam === null) {
-      return [];
+    const wanted = lockedRolls(view);
+    if (view.beam !== null) {
+      wanted.push(...rollsAlong(view.beam.path, view));
     }
-    const wanted = [];
-    view.beam.path.forEach((node, index) => {
-      const { turn } = view.nodes[node];
-      const segment = layout.segment(node, turn);
-      const next = view.beam.path[index + 1];
-      const isOwn = layout.nodes.has(node) && layout.nodes.get(node).isOwn;
-      const isOwnNext = next !== undefined && layout.nodes.has(next) && layout.nodes.get(next).isOwn;
-      if (segment !== null && (isOwn || isOwnNext)) {
-        wanted.push({ key: `${node} ${turn}`, ...segment, front: null });
-      }
-    });
     return wanted;
   }
 
@@ -719,7 +757,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         }
       }
     }
-    for (const { key, from, to, front } of wanted) {
+    for (const { key, from, to, front, isSteady } of wanted) {
       let one = beams.find((candidate) => {
         return candidate.key === key;
       });
@@ -739,6 +777,10 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         one.key = key;
         one.front = 0;
         one.share = 0.4;
+        if (isSteady) {
+          one.front = 999;
+          one.share = 1;
+        }
       }
       one.from = from;
       one.to = to;
@@ -776,8 +818,17 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       }
     }
     const isMeeting = step !== null && ["opening", "truth", "end"].includes(step.kind);
+    // While a light runs to its wheel, everything else is as it was before.
+    let { nodes } = view;
+    if (step !== null && step.kind === "journey") {
+      ({ nodes } = step.before);
+    }
+    const lockShine = uniforms.uDark.value * (1 + Math.sin(uniforms.uSeconds.value * 2.2) * 0.12);
+    lockMaterial.color.setRGB(...LOCK_RING.colour.map((part) => {
+      return part * lockShine;
+    }));
     for (const [node, head] of heads) {
-      const now = view.nodes[node];
+      const now = nodes[node];
       let wantedLight = Number(now.isInBeam);
       let { hasLens } = now;
       let wantedHeading = headingOf(layout, node, now.turn);
@@ -785,7 +836,7 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
         const hop = step.hops.find((candidate) => {
           return candidate.node === node;
         });
-        wantedLight = Number(reached.has(node));
+        wantedLight = Number(reached.has(node) || now.isLocked);
         if (hop !== undefined) {
           hasLens = true;
           wantedHeading = headingOf(layout, node, hop.turn);
@@ -805,6 +856,9 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       }
       head.group.rotation.y = head.heading;
       head.show(hasLens, head.light);
+      if (head.ring !== null) {
+        head.ring.visible = Boolean(now.isLocked) && !isMeeting;
+      }
       // The glare is strongest when the lens looks at you.
       scratch.copy(camera.position).sub(head.group.position).setY(0).normalize();
       const facing = scratch.x * Math.sin(head.heading) + scratch.z * Math.cos(head.heading);
@@ -830,19 +884,27 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       updateGreatWheel(view, step, wheel);
       return;
     }
-    let { symbol } = view.rooms.find((room) => {
+    let { rooms } = view;
+    if (step !== null && step.kind === "journey") {
+      ({ rooms } = step.before);
+    }
+    const { symbol: shownSymbol, isLit } = rooms.find((room) => {
       return room.area === area;
     });
+    let symbol = shownSymbol;
     let blaze = 0;
+    if (isLit) {
+      blaze = LIT_WHEEL_BLAZE;
+    }
     if (step !== null && step.kind === "journey") {
       if (step.symbol !== null) {
         ({ symbol } = step);
       }
-      if (step.isLast) {
+      if (step.isLast && !isReduced) {
         blaze = smoothStep(step.running * 0.94, step.running + 90, step.age);
       }
-      if (isReduced) {
-        blaze = Number(step.isLast);
+      if (step.isLast && isReduced) {
+        blaze = 1;
       }
     }
     wheel.blaze = blaze;
@@ -1021,6 +1083,13 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       if (view.nodes[node].canPlace) {
         text = `Place lens: ${nodeMark(node)}`;
         className = "is-action";
+      }
+      if (view.nodes[node].isLocked) {
+        text = `${text}: locked`;
+        if (isNarrow) {
+          text = nodeMark(node);
+        }
+        className = "is-locked";
       }
       if (view.phase === "intro") {
         text = "Turn";
@@ -1407,6 +1476,8 @@ export async function createRoom(host, { quality = "medium", isMotionReduced = f
       }
     });
     diamondGeometry.dispose();
+    lockGeometry.dispose();
+    lockMaterial.dispose();
     lenses.dispose();
     wheels.dispose();
     figures.dispose();

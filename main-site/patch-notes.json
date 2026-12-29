@@ -1,6 +1,12 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 194, "name": "v194", "changes": [
+      [{"text":"Solve the Riddle:","isBold":true},{"text":" a light that finds its wheel now stays on and locked, and the symbols in the side rooms stay put until you've filled in the whole truth."}],
+      [{"text":"Macrocosm:","isBold":true},{"text":" take down a Lieutenant and you'll see Light and Dark for both triangles on his side, near and far."}],
+      [{"text":"Warpriest:","isBold":true},{"text":" whoever grabs the Brand Claimer takes the Brand themselves, so there's no more passing it. The bots leave that job to you whenever you're free."}],
+      [{"text":"Reestablish Power:","isBold":true},{"text":" you walk more than twice as fast now, and one swipe turns your view much further."}]
+    ] },
     { "number": 193, "name": "v193", "changes": [
       [{"text":"Fishing","isBold":true},{"text":" and "},{"text":"Explore","isBold":true},{"text":" have a full screen button now, at the top right. Press it again or hit Escape to go back."}]
     ] },
