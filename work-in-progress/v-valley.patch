@@ -596,7 +596,7 @@ index a315e9b..6cbc2bb 100644
    addLedgeStones(loose, random, quality, land);
    await addRubble(loose, random, quality, land, breathe);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-look.js b/main-site/js/explore/ponds/valley-eternity-around-look.js
-index 8139452..98b9be7 100644
+index 8139452..93e3147 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-look.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-look.js
 @@ -10,7 +10,7 @@ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise
@@ -784,7 +784,7 @@ index 8139452..98b9be7 100644
 +        vec2 sheets = sheetsAt(bent, 0.035 + 0.003 * away);
 +        vec2 small = sheetsAt(bent * 2.7 + 4.0, 0.05 + 0.006 * away);
 +        float open = sheets.x * smoothstep(0.32, 0.5, near.g + 0.2 * sheets.y) + 0.55 * small.x * smoothstep(0.52, 0.66, broad.g * 0.6 + small.y * 0.4);
-+        colour *= vec3(1.0) - corner * (0.3 + 0.7 * sheets.y) * vec3(0.12, 0.06, 0.025);
++        colour *= vec3(1.0) - corner * (0.12 + 0.88 * sheets.y) * vec3(0.10, 0.05, 0.02);
 +        colour = mix(colour, vec3(0.42, 0.60, 0.76), corner * 0.62 * min(open, 1.0));
 +      }
      } else if (kind < 2.5) {
@@ -2044,7 +2044,7 @@ index 1e0faa1..b30a3de 100644
      },
      // A device that turns out to be slow gets a smaller mirror.
 diff --git a/main-site/js/fishing/ponds/valley-eternity-look.js b/main-site/js/fishing/ponds/valley-eternity-look.js
-index bed7e10..b1600dc 100644
+index bed7e10..95cfaa6 100644
 --- a/main-site/js/fishing/ponds/valley-eternity-look.js
 +++ b/main-site/js/fishing/ponds/valley-eternity-look.js
 @@ -1,5 +1,5 @@
@@ -2059,7 +2059,7 @@ index bed7e10..b1600dc 100644
    },
    water: {
 -    deep: "#1b6093", shallow: "#4fa6d0", bottom: "#a8d8ec", bottomAmount: 0.3, foam: "#e4f2fa",
-+    deep: "#3d93be", shallow: "#80c8e0", bottom: "#bfe3ee", bottomAmount: 0.3, foam: "#e4f2fa",
++    deep: "#388cb8", shallow: "#6ebad6", bottom: "#bfe3ee", bottomAmount: 0.3, foam: "#e4f2fa",
      glint: 0.15, shoreHeight: 24, shoreAmount: 0.7,
      swell: [[0.8, 0.6, 6.0, 0.006], [0.35, 0.95, 3.4, 0.004], [-0.5, 0.85, 1.9, 0.002]],
      chop: 0.008, clarity: 0.5, foamAmount: 0.1, shoreWave: [4.6, 0.014, 0.4, 2.6],

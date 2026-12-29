@@ -278,7 +278,7 @@ index 0000000..485e1e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 new file mode 100644
-index 0000000..c95e6fe
+index 0000000..b6518ed
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
 @@ -0,0 +1,405 @@
@@ -539,12 +539,12 @@ index 0000000..c95e6fe
 +}
 +
 +// Adds all of it, in groups that belong to one part of the caves each, so that
-+// they can be put away: { hall, cavern, passage, thin }. `floorAt(x, z)` is the
++// they can be put away: { hall, ledge, cavern, passage, thin }. `floorAt(x, z)` is the
 +// height of the caves' floor; `thin` are the meshes a slow device may thin out.
 +export async function addCaveThings(THREE, { group, random, quality, materials, shared, floorAt, breathe }) {
 +  const isCoarse = quality === "low";
-+  const parts = { hall: new THREE.Group(), cavern: new THREE.Group(), passage: new THREE.Group(), thin: [] };
-+  for (const name of ["hall", "cavern", "passage"]) {
++  const parts = { hall: new THREE.Group(), ledge: new THREE.Group(), cavern: new THREE.Group(), passage: new THREE.Group(), thin: [] };
++  for (const name of ["hall", "ledge", "cavern", "passage"]) {
 +    parts[name].name = "around-things-" + name;
 +    group.add(parts[name]);
 +  }
@@ -678,7 +678,7 @@ index 0000000..c95e6fe
 +  for (const place of [[111, -109.2, 1, 0.3], [120.6, -108, 0.95, 1.8], [129.6, -110.6, 0.9, 3], [109.4, -117, 0.85, 4.2]]) {
 +    balls.push({ x: place[0], y: floorAt(place[0], place[1]) + place[2] * 0.82, z: place[1], sx: place[2], sy: place[2], sz: place[2], rotation: place[3], tiltX: 0.3 * place[3], colour: new THREE.Color().setRGB(1, 1, 1) });
 +  }
-+  placeMany(THREE, parts.hall, makeNettedBall(THREE, isCoarse), materials.caveLoose, balls).name = "around-netted-balls";
++  placeMany(THREE, parts.ledge, makeNettedBall(THREE, isCoarse), materials.caveLoose, balls).name = "around-netted-balls";
 +
 +  for (const [rows, material, name] of [[CHEST_BODY, materials.caveLoose, "around-chest"], [CHEST_LIGHTS, glowing, "around-chest-lights"]]) {
 +    const joined = joinGeometries(THREE, rows.map((row) => { return makeBox(THREE, row); }));
@@ -968,10 +968,10 @@ index 0000000..9d007e7
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..0270867
+index 0000000..70b0989
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
-@@ -0,0 +1,505 @@
+@@ -0,0 +1,507 @@
 +// Explore: the caves of the Bay of Drowned Wishes as numbers (see
 +// drowned-wishes-around.js). One function says for any point how deep it lies
 +// in the rock; the walls, the floor an orb rests on and the light are all worked
@@ -1337,12 +1337,12 @@ index 0000000..0270867
 +  [125, -62, 8, [0.095, 0.145, 0.27], [0.030, 0.060, 0.150], 0.024],
 +  [130, -52, 8, [0.09, 0.135, 0.25], [0.028, 0.055, 0.140], 0.022],
 +  // The wet passage.
-+  [139, -44, 6, [0.24, 0.30, 0.47], [0.080, 0.110, 0.230], 0.030],
-+  [140, -30, 8, [0.27, 0.34, 0.52], [0.105, 0.142, 0.27], 0.046],
-+  [131, -7, 14, [0.27, 0.34, 0.52], [0.092, 0.126, 0.250], 0.036],
-+  [114, 24, 18, [0.27, 0.34, 0.52], [0.092, 0.126, 0.250], 0.036],
-+  [84, 46, 18, [0.27, 0.34, 0.53], [0.092, 0.130, 0.260], 0.036],
-+  [58, 66, 10, [0.25, 0.33, 0.53], [0.090, 0.140, 0.290], 0.034],
++  [139, -44, 6, [0.36, 0.43, 0.62], [0.092, 0.122, 0.240], 0.036],
++  [140, -30, 8, [0.44, 0.53, 0.75], [0.105, 0.142, 0.27], 0.046],
++  [131, -7, 14, [0.52, 0.62, 0.86], [0.108, 0.142, 0.268], 0.044],
++  [114, 24, 18, [0.52, 0.62, 0.86], [0.108, 0.142, 0.268], 0.044],
++  [84, 46, 18, [0.52, 0.62, 0.87], [0.108, 0.146, 0.275], 0.044],
++  [58, 66, 10, [0.42, 0.52, 0.78], [0.096, 0.146, 0.295], 0.040],
 +  // The blue cavern: thick bright air.
 +  [42, 96, 10, [0.17, 0.25, 0.46], [0.070, 0.135, 0.33], 0.036],
 +  [30, 104, 6, [0.24, 0.38, 0.62], [0.17, 0.32, 0.56], 0.036],
@@ -1469,7 +1469,9 @@ index 0000000..0270867
 +// boxes [least x, y, z] to [most x, y, z], side by side without gaps.
 +export const CAVE_PIECES = [
 +  { name: "around-tunnel", from: [78.6, 0, -132], to: [107, 20, -104] },
-+  { name: "around-hall", from: [107, 0, -132], to: [152, 48, -47] },
++  // The ledge's end of the hall is what shows through the tunnel.
++  { name: "around-ledge", from: [107, 0, -132], to: [152, 48, -104] },
++  { name: "around-hall", from: [107, 0, -104], to: [152, 48, -47] },
 +  { name: "around-passage-far", from: [120, 3, -47], to: [152, 18, 8] },
 +  { name: "around-passage-near", from: [50, -3, 8], to: [140, 17, MOUTH.z + 1.2] },
 +  // The walls between the cave and the face of the cliff.
@@ -3134,7 +3136,7 @@ index 4be8a98..5f489eb 100644
          gone.add(rows[faceRows + row][column]);
        }
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-trees.js b/main-site/js/explore/ponds/drowned-wishes-around-trees.js
-index 6a4841c..ca961b5 100644
+index 6a4841c..469e98d 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-trees.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-trees.js
 @@ -12,9 +12,36 @@ import { DOME, LEFT, MIDDLE, RIGHT } from "./drowned-wishes-around-stone.js";
@@ -3195,6 +3197,15 @@ index 6a4841c..ca961b5 100644
    // The cleft behind the pinnacle, and its ledges.
    [74, null, -51, 7, 0.4, 0, ORANGE], [74, 30, -63, 6, 2.6, 1, ORANGE], [77, 15, -70, 5, 3.4, 0, OLIVE], [72.5, 38, -53, 6, 1.9, 1, ORANGE],
    // The heap at the cliff's foot, and over the player's left at the back.
+@@ -221,7 +250,7 @@ const SMALL_TREES = [
+   // Along the edge of the cliff's top.
+   [84, null, -78, 8, 0.2, 0, ORANGE], [81, null, -100, 7, 0.3, 1, ORANGE], [89, null, -126, 8, 0.5, 0, ORANGE], [83, null, -137, 7, 0, 2, OLIVE], [80, null, -34, 9, 0.1, 1, ORANGE],
+   [70, null, 0, 8, 0.6, 0, ORANGE], [58, null, 26, 8, 0.9, 1, OLIVE], [36, null, 57, 8, 1.4, 0, ORANGE], [16, null, 76, 7, 1.7, 2, ORANGE], [-10, null, 74, 7, 1.2, 1, OLIVE], [-28, null, 86, 6, 1.6, 0, ORANGE],
+-  [112, null, -60, 9, 2, 1, ORANGE], [104, null, 10, 9, 0.7, 2, OLIVE], [138, null, -124, 8, 2.5, 0, ORANGE], [58, null, 72, 8, 4, 2, ORANGE], [132, null, -86, 8, 5, 0, OLIVE],
++  [112, null, -60, 9, 2, 1, ORANGE], [104, null, 10, 9, 0.7, 2, OLIVE], [138, null, -124, 8, 2.5, 0, ORANGE], [58, null, 72, 8, 4, 2, ORANGE], [147, null, -84, 8, 5, 0, OLIVE],
+   // The low shelf at the far end.
+   [84, null, -160, 8, 0.2, 0, ORANGE], [90, null, -172, 9, 0.4, 1, ORANGE], [88, null, -184, 8, 6, 2, OLIVE], [98, null, -200, 9, 0.3, 0, ORANGE], [104, null, -186, 8, 1, 1, OLIVE],
+   // The dark rock on the far left of it, and the hill far out.
 @@ -229,8 +258,9 @@ const SMALL_TREES = [
  ];
  export const FAR_HILL = { x: -74, z: -166 };
@@ -3244,7 +3255,7 @@ index 43d13bd..79fedb8 100644
        own.mirrorShare.value = 0;
        return;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..1108d0d 100644
+index 6152703..f42af1c 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3293,7 +3304,7 @@ index 6152703..1108d0d 100644
    "    gl_FragColor = vec4(colour, alpha);",
  ].join("\n");
  
-@@ -93,6 +97,43 @@ function findOutdoors(scene, outdoors) {
+@@ -93,6 +97,45 @@ function findOutdoors(scene, outdoors) {
    });
  }
  
@@ -3305,8 +3316,10 @@ index 6152703..1108d0d 100644
 +const CAVE_SIGHTS = [
 +  // Through its door also from all over the bay.
 +  { names: ["around-tunnel"], inside: [[78, -136, 156, -54]], outside: [[-400, -400, 136, 64]] },
-+  // Through the slanted door one sees right into it.
-+  { names: ["around-hall", "around-wood-hall", "around-leaves-hall", "around-things-hall"], inside: [[78, -136, 156, 4]], outside: [[16, -146, 90, -92]] },
++  // Through the slanted door one sees right through the tunnel to the ledge, and
++  // through the hole in the roof the whole hall.
++  { names: ["around-ledge", "around-things-ledge"], inside: [[78, -136, 156, -20]], outside: [[16, -146, 90, -92], [90, -146, 170, -40]] },
++  { names: ["around-hall", "around-wood-hall", "around-leaves-hall", "around-things-hall"], inside: [[86, -136, 156, 4]], outside: [[90, -146, 170, -40]] },
 +  { names: ["around-passage-far", "around-things-passage"], inside: [[104, -136, 156, 40]], outside: [] },
 +  { names: ["around-passage-near"], inside: [[31, -48, 156, 114]], outside: [] },
 +  // The same with the mouth, until the mist hides it. They also close the wet
@@ -3337,7 +3350,7 @@ index 6152703..1108d0d 100644
  // Shows things or not. By layers, as whoever made them switches `visible`.
  function showAll(objects, isShown) {
    for (const object of objects) {
-@@ -105,7 +146,7 @@ function showAll(objects, isShown) {
+@@ -105,7 +148,7 @@ function showAll(objects, isShown) {
  }
  
  // Makes groundAt(x, z, nearY).
@@ -3346,7 +3359,7 @@ index 6152703..1108d0d 100644
    const answer = { height: 0, kind: "none", still: undefined, ceiling: undefined };
    return function groundAt(pointX, pointZ, nearY) {
      let eyeHeight = 400;
-@@ -153,9 +194,10 @@ export async function buildAround(THREE, options) {
+@@ -153,9 +196,10 @@ export async function buildAround(THREE, options) {
    const lights = findLights(pond);
  
    const pictures = await paintPictures(THREE, quality, breathe);
@@ -3359,7 +3372,7 @@ index 6152703..1108d0d 100644
      materials[kind] = makeBayMaterial(THREE, kind, shared);
    }
    onProgress(0.15);
-@@ -170,7 +212,7 @@ export async function buildAround(THREE, options) {
+@@ -170,7 +214,7 @@ export async function buildAround(THREE, options) {
    function keep(heap, isSolid, name, isMirrored) {
      stones.push({ geometry: heap.finish(THREE, isSolid), isSolid, name, isMirrored });
    }
@@ -3368,7 +3381,7 @@ index 6152703..1108d0d 100644
    const great = makeHeap(bodies);
    addGreatBoulders(great, detail);
    addPinnacle(great, detail);
-@@ -186,21 +228,28 @@ export async function buildAround(THREE, options) {
+@@ -186,21 +230,28 @@ export async function buildAround(THREE, options) {
    await breathe();
    for (let index = 1; index < CLIFF_STRETCHES.length; index += 1) {
      const cliff = makeHeap(bodies);
@@ -3403,7 +3416,7 @@ index 6152703..1108d0d 100644
    /* The trees, and the light on everything. */
  
    const shade = await makeShade(bodies, breathe);
-@@ -210,17 +259,24 @@ export async function buildAround(THREE, options) {
+@@ -210,17 +261,24 @@ export async function buildAround(THREE, options) {
      return Math.max(ground.heightAt(pointX, pointZ), shade.topAt(pointX, pointZ));
    }
    const grove = makeGrove(THREE);
@@ -3433,7 +3446,7 @@ index 6152703..1108d0d 100644
        if (kind === "great") {
          mesh.layers.enable(MIRROR_LAYER);
        }
-@@ -236,15 +292,6 @@ export async function buildAround(THREE, options) {
+@@ -236,15 +294,6 @@ export async function buildAround(THREE, options) {
        away = 2.4;
      }
      await lightUp(THREE, stone.geometry, shade, breathe, away);
@@ -3449,7 +3462,7 @@ index 6152703..1108d0d 100644
      if (stone.name === "around-far") {
        stone.geometry.getAttribute("lit").array.fill(255);
      }
-@@ -269,29 +316,51 @@ export async function buildAround(THREE, options) {
+@@ -269,29 +318,51 @@ export async function buildAround(THREE, options) {
    const water = makeBayWater(THREE, { heightAt: ground.heightAt, cell: countFor(quality, 3, 4.4, 9), mirrorSize, shared });
    group.add(water.mesh);
    water.follow(pond.group.parent);
@@ -3518,7 +3531,7 @@ index 6152703..1108d0d 100644
    onProgress(1);
  
    // Hands the pond's light on to the shaders. The numbers bring the stone and
-@@ -306,7 +375,7 @@ export async function buildAround(THREE, options) {
+@@ -306,7 +377,7 @@ export async function buildAround(THREE, options) {
    return {
      group,
      sheets: [],
@@ -3527,7 +3540,7 @@ index 6152703..1108d0d 100644
      groundReach: 200,
      // Moves the leaves and the mist and follows the weather's light. `weather`
      // is weather.js's snapshot, or null for a clear day.
-@@ -339,10 +408,14 @@ export async function buildAround(THREE, options) {
+@@ -339,10 +410,14 @@ export async function buildAround(THREE, options) {
        for (const plants of [grass, ferns]) {
          plants.count = Math.ceil(plants.count * 0.25);
        }
@@ -3543,7 +3556,7 @@ index 6152703..1108d0d 100644
            object.geometry.userData.isThin = true;
            const kept = Array.from(object.geometry.getIndex().array).filter((corner, place) => {
              return Math.floor(place / 6) % 2 === 0;
-@@ -356,7 +429,7 @@ export async function buildAround(THREE, options) {
+@@ -356,7 +431,7 @@ export async function buildAround(THREE, options) {
      },
      dispose() {
        water.dispose();

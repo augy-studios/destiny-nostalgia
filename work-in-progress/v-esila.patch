@@ -254,7 +254,7 @@ index 0000000..460ca16
 +}
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-crags.js b/main-site/js/explore/ponds/gardens-of-esila-around-crags.js
 new file mode 100644
-index 0000000..2063c1d
+index 0000000..ac5c69b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-crags.js
 @@ -0,0 +1,105 @@
@@ -298,7 +298,7 @@ index 0000000..2063c1d
 +    // How high a row of mountains stands at a way round.
 +    "float crestAt(float turn, float seed) {",
 +    "  float broad = noise(vec2(turn * 2.3 + seed, seed * 1.7));",
-+    "  return 0.05 + 0.50 * broad * broad + 0.10 * noise(vec2(turn * 8.0 + seed, 3.0)) + 0.045 * noise(vec2(turn * 23.0 + seed, 9.0)) + 0.018 * noise(vec2(turn * 61.0 + seed, 17.0));",
++    "  return 0.10 + 0.56 * broad * broad + 0.10 * noise(vec2(turn * 8.0 + seed, 3.0)) + 0.045 * noise(vec2(turn * 23.0 + seed, 9.0)) + 0.018 * noise(vec2(turn * 61.0 + seed, 17.0));",
 +    "}",
 +    "void main() {",
 +    "  float turn = cragPlace.x;",
@@ -309,12 +309,12 @@ index 0000000..2063c1d
 +    "    float number = float(row);",
 +    "    float crest = crestAt(turn, 11.0 + number * 23.0) * (1.0 - 0.34 * number);",
 +    "    float below = crest - up;",
-+    "    float inside = smoothstep(0.0, 0.022, below);",
++    "    float inside = smoothstep(0.0, 0.045, below);",
 +    // The faces lean to the left and to the light, long and steep.
 +    "    vec2 spot = vec2(turn * 9.0 + up * 5.0, up * 7.0 - turn * 1.5) + number * 40.0;",
 +    "    float here = ridges(spot);",
 +    "    float beside = ridges(spot + vec2(-0.16, 0.10));",
-+    "    float light = smoothstep(0.02, 0.24, here - beside + 0.10 * (noise(spot * 7.0) - 0.5));",
++    "    float light = smoothstep(-0.02, 0.17, here - beside + 0.10 * (noise(spot * 7.0) - 0.5));",
 +    // Most of a mountain lies in the dark; the light picks out a few crags.
 +    "    float chosen = smoothstep(0.38, 0.62, noise(vec2(turn * 5.3 + up * 3.0 + number * 9.0, up * 5.0 + 4.0)));",
 +    "    float rim = smoothstep(0.050, 0.0, below) * smoothstep(0.42, 0.62, noise(vec2(turn * 13.0 + 7.0, 5.0 + number * 3.0)));",
@@ -322,7 +322,7 @@ index 0000000..2063c1d
 +    "    vec3 lit = mix(" + shown(THREE, "#5f97b8") + ", " + shown(THREE, "#4e9a98") + ", smoothstep(0.14, 0.34, up));",
 +    "    colour = mix(colour, lit, seen);",
 +    // The body itself takes a breath of the sky's light away, softest at its foot.
-+    "    float body = inside * 0.13 * smoothstep(0.05, 0.18, up);",
++    "    float body = inside * 0.30 * smoothstep(0.05, 0.18, up);",
 +    "    colour = mix(colour, " + shown(THREE, "#16304f") + ", body * (1.0 - seen));",
 +    "    cover = max(cover, max(body, (0.44 - 0.12 * number) * seen));",
 +    "  }",
@@ -2898,7 +2898,7 @@ index 94f4375..63a219e 100644
 +});
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js b/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js
 new file mode 100644
-index 0000000..de9748e
+index 0000000..b16bfe9
 --- /dev/null
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-plaza.js
 @@ -0,0 +1,246 @@
@@ -2959,7 +2959,7 @@ index 0000000..de9748e
 +  const foot = height + FLOOR;
 +  const base = { x, y: foot, z, around: Math.round(52 * fine) };
 +  addTurned(heap, [[radius + 0.5, -0.2], [radius + 0.5, 0.1, true], [radius + 0.34, 0.14, true], [radius + 0.3, 0.62, true], [radius + 0.38, 0.68, true], [radius + 0.36, 0.78, true], [radius + 0.02, 0.8, true]], { ...base, ...LILAC, tone: 0.9 });
-+  addTurned(heap, [[radius + 0.02, 0.8], [radius + 0.03, tall * 0.6], [radius, tall - 0.1], [radius - 0.08, tall, true], [radius - 0.5, tall, true], [radius - 0.56, tall - 0.3]], { ...base, ...LILAC, tone: 1.08, moss: 0.6 });
++  addTurned(heap, [[radius + 0.02, 0.8], [radius + 0.03, tall * 0.6], [radius, tall - 0.1], [radius - 0.08, tall, true], [radius - 0.5, tall, true], [radius - 0.56, tall - 0.3]], { ...base, ...LILAC, tone: 1, moss: 0.96 });
 +  addTurned(heap, [[radius - 0.5, tall - 0.16], [radius * 0.5, tall + 0.14], [0, tall + 0.3]], { ...base, ...SOIL, around: Math.round(24 * fine) });
 +  for (const middle of [3.3, 0.9]) {
 +    for (let slat = 0; slat < 9; slat += 1) {

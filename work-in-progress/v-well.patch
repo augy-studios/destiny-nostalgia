@@ -31,8 +31,177 @@ index 6c1a2f5..9c57297 100644
      ],
      isOpen: true,
    },
+diff --git a/main-site/js/explore/pond-snow.js b/main-site/js/explore/pond-snow.js
+new file mode 100644
+index 0000000..1ef2f16
+--- /dev/null
++++ b/main-site/js/explore/pond-snow.js
+@@ -0,0 +1,116 @@
++// Explore: snow at a pond that has an outside where it snows while something else falls
++// at the water, as at the Well of Infinitude: milk drips in its cavern, and out on the
++// ice of Europa it snows.
++//
++// It is the snow of Restricted (snow-flakes.js), and it follows the pond's own live
++// weather: a light calm fall when that is clear, steady snow for rain and a snowstorm
++// for a storm, at the same moment for everybody. The scenery asks for it in its
++// -around.js and passes the numbers in `uniforms` on to its own shaders, which draw the
++// thick air and the snow that blows over the ground.
++import { seededRandom } from "../fishing/fish-models.js";
++import { createStrands } from "./rooms/crypt-security-grain.js";
++import { createStormDrive } from "./room-weather.js";
++import { FLAKES, GUSTS_FROM, GUST_RINGS, STORM_FLAKES, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts, snowShaders } from "./snow-flakes.js";
++
++// Moving on this far from one picture to the next is a jump to another spot.
++const JUMP_METRES = 8;
++// No picture moves the snow on by more than this, in seconds.
++const LONGEST_STEP = 0.25;
++// The side of the picture that the veils of driven snow are read from.
++const STRANDS_SIZE = 256;
++
++// The colours go out as the renderer or its finishing pass wants them.
++const FINISH = `
++  vec3 finishOf(vec3 colour) {
++    #ifdef TONE_MAPPING
++      colour = toneMapping(colour);
++    #endif
++    return linearToOutputTexel(vec4(colour, 1.0)).rgb;
++  }
++`;
++
++// Makes the snow. `isIndoors` is shader code for a yes or no about `vec3 spot`: whether
++// that place is under a roof. `flakeColour` and `gustColour` are [red, green, blue].
++// Returns
++//   things     what is to be put into the scene
++//   uniforms   { uSnowfall, uSnowBlow, uSnowDrift }: how thick the snow is in the air (0
++//              to 1), how much of it streams along, and how far it has blown (metres)
++//   update({ weather, seconds, eye, middle, share })   `weather` is the pond's snapshot
++//              or null, `middle` what the flakes fall round: the eye, or a place in the
++//              open that is seen from indoors; share is 0 where no snow is seen, and 1
++//              when the eye is out in it
++//   setMotionReduced(flag)
++//   dispose()  only the picture; whoever owns the scene clears away the things
++export function createPondSnow(THREE, { quality, isIndoors, flakeColour, gustColour, isMotionReduced }) {
++  const strands = createStrands(THREE, STRANDS_SIZE);
++  const uniforms = {
++    uSeconds: { value: 0 },
++    uPixels: { value: 600 },
++    uIsUnder: { value: 0 },
++    uSnowfall: { value: 0 },
++    uSnowBlow: { value: 0 },
++    uSnowDrift: { value: new THREE.Vector2() },
++    uFlakeShare: { value: 0 },
++    uFlakeDrift: { value: new THREE.Vector3() },
++    uFlakeWay: { value: new THREE.Vector3() },
++    uVeilShare: { value: VEIL_SHARES[quality] },
++    uEye: { value: new THREE.Vector3() },
++    uStrands: { value: strands },
++  };
++  const shaders = snowShaders({
++    declares: "bool isIndoors(vec3 spot) { return " + isIndoors + "; }",
++    finish: FINISH,
++    // Seen from indoors the flakes fall round a place out in the open.
++    flakeAway: "distance(place, uEye)",
++    hidesFlake: "if (isIndoors(place)) { vShare = 0.0; }",
++    hidesGust: "if (isIndoors(vPlace)) { discard; }",
++    coloursFlake: "vColour = vec3(" + flakeColour.join(", ") + ") * (1.0 - 0.15 * uSnowBlow);",
++    coloursGust: "vec3 colour = vec3(" + gustColour.join(", ") + ");",
++  });
++
++  // One of the two materials.
++  function makeMaterial({ vertexShader, fragmentShader }) {
++    return new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide });
++  }
++
++  const flakes = makeFlakes(THREE, makeMaterial(shaders.flakes), FLAKES[quality], STORM_FLAKES[quality], seededRandom(12));
++  const gusts = makeGusts(THREE, makeMaterial(shaders.gusts), GUST_RINGS[quality]);
++  flakes.name = "around-snow-flakes";
++  gusts.name = "around-snow-gusts";
++  // A flake is as many pixels wide as it should be, however sharp the picture is.
++  flakes.onBeforeRender = function measurePicture(renderer) {
++    uniforms.uPixels.value = renderer.domElement.height;
++  };
++  const storm = createStormDrive();
++  const lastEye = new THREE.Vector3(Infinity, 0, 0);
++  let lastSeconds = 0;
++  let isStill = isMotionReduced;
++
++  return {
++    things: [gusts, flakes],
++    uniforms,
++    update({ weather, seconds, eye, middle, share }) {
++      const delta = Math.min(LONGEST_STEP, Math.max(0, seconds - lastSeconds));
++      lastSeconds = seconds;
++      const drive = storm.update(weather, delta, { isStill, isElsewhere: lastEye.distanceTo(eye) > JUMP_METRES });
++      lastEye.copy(eye);
++      if (!isStill) {
++        uniforms.uSeconds.value = seconds;
++      }
++      const stormShare = flyFlakes(uniforms, drive, delta, isStill);
++      flakes.geometry.setDrawRange(0, FLAKES[quality] + Math.ceil((STORM_FLAKES[quality] - FLAKES[quality]) * stormShare));
++      uniforms.uSnowfall.value = Math.min(1, drive.thick * (1 + 0.12 * drive.gust));
++      uniforms.uSnowBlow.value = drive.blow;
++      uniforms.uSnowDrift.value.set(drive.driftX, drive.driftZ);
++      uniforms.uEye.value.copy(middle);
++      flakes.visible = share > 0;
++      gusts.visible = share > 0.6 && drive.blow > GUSTS_FROM;
++    },
++    setMotionReduced(flag) {
++      isStill = flag;
++    },
++    dispose() {
++      strands.dispose();
++    },
++  };
++}
+diff --git a/main-site/js/explore/pond-world.js b/main-site/js/explore/pond-world.js
+index 84ad963..56dbf55 100644
+--- a/main-site/js/explore/pond-world.js
++++ b/main-site/js/explore/pond-world.js
+@@ -325,6 +325,19 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp,
+   if (isStopped()) {
+     return null;
+   }
++  // Where a pond's -around.js says that it snows out in the open (pond-snow.js):
++  // { shareAt(eye): 1 out in the snow, openAirAt(eye): how much of its wind is heard,
++  // dripsAt(eye): how much of what falls at the water falls there }, or null.
++  let snow = null;
++  if (around !== null && typeof around.snowShareAt === "function") {
++    snow = {
++      shareAt: around.snowShareAt,
++      openAirAt: around.openAirAt,
++      dripsAt(eye) {
++        return 1 - around.drynessAt(eye);
++      },
++    };
++  }
+   const sheets = findSheets();
+   const solidTopAt = await readTops();
+   if (isStopped()) {
+@@ -662,7 +675,13 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp,
+     if (share === 1) {
+       return snapshot;
+     }
+-    return Object.assign({}, snapshot, { wetness: snapshot.wetness * share });
++    const drawn = Object.assign({}, snapshot, { wetness: snapshot.wetness * share });
++    // A snowstorm has no lightning.
++    if (snow !== null && snow.shareAt(camera.position) > 0.5) {
++      drawn.strike = null;
++      drawn.flash = 0;
++    }
++    return drawn;
+   }
+ 
+   // Turns a strike round the map, the same way for everybody, or it would
+@@ -1041,6 +1060,7 @@ async function buildEngine({ host, map, options, onProgress, cleanups, cleanUp,
+     },
+     makeReady,
+     groundAt,
++    snow,
+     applyFar,
+     moveOrbs,
+     animate,
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..1806c38 100644
+index 4dbdb3f..3577bc0 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -47,7 +216,7 @@ index 4dbdb3f..1806c38 100644
  import { seededRandom } from "../../fishing/fish-models.js";
  import { KIND } from "./well-of-infinitude-around-look.js";
 -import { CANYON, MIDDLE, PASSAGE, creased, hillAt, inPassageBy, insideBy, mix, noise, passageAt, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
-+import { CANYON, CLEFT, ICE_BACK, ICE_UP, MIDDLE, PASSAGE, cleftAt, creased, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, mix, noise, passageAt, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
++import { CANYON, CLEFT, ICE_BACK, ICE_UP, MIDDLE, PASSAGE, betweenCleftBy, creased, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, mix, noise, passageAt, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
  import { like } from "./sunken-lair-around-shapes.js";
  import { PLATES, battlement, finest, shadeOf, vexBlock } from "./well-of-infinitude-around-vex.js";
  
@@ -93,7 +262,7 @@ index 4dbdb3f..1806c38 100644
      rounds.push({ wall: wallAt(turn), sine: Math.sin(turn), cosine: Math.cos(turn) });
    }
    const placeAt = (column, row) => {
-@@ -63,16 +83,18 @@ export function buildCavern(works) {
+@@ -63,11 +83,10 @@ export function buildCavern(works) {
      let x = MIDDLE.x + round.sine * reach;
      let z = MIDDLE.z + round.cosine * reach;
      let bulge = bulgeAt(x, height, z);
@@ -102,22 +271,14 @@ index 4dbdb3f..1806c38 100644
 -      const own = passageAt(z);
 -      const calm = smooth(own.radius * 0.8, own.radius * 1.9, Math.hypot(x - own.x, height - 4));
 -      bulge *= mix(1, calm, smooth(62, 72, z));
-+    // Calm round the cleft, so that its rocks fit it.
++    // Calm round the path, so that its walls of ice stand out in front of the rock.
 +    if (z > 84) {
-+      const calm = smooth(3.4, 9, Math.hypot(x - CLEFT.x, Math.max(0, height - CLEFT.top + 4)));
++      const calm = smooth(6, 14, -betweenCleftBy(x, height, 99));
 +      bulge = mix(bulge, bulge * calm, smooth(84, 92, z));
      }
      x -= round.sine * bulge * out;
      z -= round.cosine * bulge * out;
-     return [x, height - Math.abs(bulge) * up * 0.9, z];
-   };
-+  // The hole for the cleft is a little wider where the skin is coarse, so that none of
-+  // its corners stand out between the rocks.
-+  const spare = [2, 0.3, 0][works.detail];
-   const quarters = 4;
-   const wide = columns / quarters;
-   for (let quarter = 0; quarter < quarters; quarter += 1) {
-@@ -85,8 +107,8 @@ export function buildCavern(works) {
+@@ -85,8 +104,8 @@ export function buildCavern(works) {
        const patch = noise(place[0] * 0.05, place[1] * 0.04, place[2] * 0.05);
        let icy = 0.9 * smooth(13, 1, place[1] - 9 * (patch - 0.4)) * smooth(0.30, 0.52, patch + 0.12);
        icy = Math.max(icy, 0.8 * smooth(0.62, 0.8, patch));
@@ -128,12 +289,14 @@ index 4dbdb3f..1806c38 100644
        const fold = smooth(0.0, 0.5, creased(place[0] * 0.085 + 5, place[1] * 0.03, place[2] * 0.085));
        return like(ROCK, { b: icy, ao: (0.5 + 0.5 * (1 - fold * 0.6)) * (0.8 + 0.2 * Math.max(0, normal[1])) });
      }, {
-@@ -102,14 +124,14 @@ export function buildCavern(works) {
+@@ -102,14 +121,16 @@ export function buildCavern(works) {
          const one = placeAt(start + column, row);
          const two = placeAt(start + column + 1, row + 1);
          const middle = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
 -        return middle[2] > 66 && Math.hypot(middle[0] - 3, middle[1] - 4) < 12;
-+        return middle[2] > 84 && Math.abs(middle[0] - CLEFT.x + 0.05 * Math.max(0, middle[1])) < cleftAt(middle[1] - 2.5) + 0.7 + spare * smooth(20, 15, middle[1]) && middle[1] < CLEFT.top + 1;
++        // The way to the chasm is open right up to the roof; the walls of ice hide the
++        // edges of the gap.
++        return middle[2] > 90 && betweenCleftBy(middle[0], middle[1], 99) > -4;
        },
      });
    }
@@ -145,7 +308,7 @@ index 4dbdb3f..1806c38 100644
    const random = seededRandom(Math.floor(seed * 389) + 17);
    const cuts = [];
    for (let cut = 0; cut < 11; cut += 1) {
-@@ -140,7 +162,7 @@ function crag(works, place, size, look, seed) {
+@@ -140,7 +161,7 @@ function crag(works, place, size, look, seed) {
  }
  
  // One icicle, or a pointed lump of ice: a thin cone with a ragged way down.
@@ -154,7 +317,7 @@ index 4dbdb3f..1806c38 100644
    const sides = [3, 4, 5][works.detail];
    const lean = [(noise(seed * 3.1, 1, 2) - 0.5) * long * 0.06, (noise(seed * 5.3, 4, 1) - 0.5) * long * 0.06];
    const rings = [[0, 1.25], [0.3, 0.72 + 0.3 * noise(seed, 7, 7)], [0.68, 0.36]].map(([share, wide]) => {
-@@ -194,14 +216,14 @@ export function buildIcicles(works) {
+@@ -194,14 +215,14 @@ export function buildIcicles(works) {
  // Boulders of ice and rock along the foot of the walls, and the low banks there.
  export function buildBanks(works) {
    const random = seededRandom(913);
@@ -171,7 +334,7 @@ index 4dbdb3f..1806c38 100644
        continue;
      }
      works.into("banks");
-@@ -212,25 +234,16 @@ export function buildBanks(works) {
+@@ -212,25 +233,16 @@ export function buildBanks(works) {
      }
      crag(works, [x, wide * 0.12 + 0.2, z], [wide * 1.3, wide * (0.5 + 0.6 * random()), wide], look, index + 2.5);
    }
@@ -207,7 +370,7 @@ index 4dbdb3f..1806c38 100644
  }
  
  /* ------------------------------------------------------------------ */
-@@ -242,7 +255,7 @@ export function buildBanks(works) {
+@@ -242,7 +254,7 @@ export function buildBanks(works) {
  const FACES = [];
  for (let index = 0; index < 74; index += 1) {
    const turn = index * 2.399963 + noise(index * 1.7, 3, 1);
@@ -216,7 +379,7 @@ index 4dbdb3f..1806c38 100644
  }
  
  // How far out the ice is in a direction across the cave, in shares of its radius.
-@@ -267,12 +280,17 @@ export function buildPassage(works) {
+@@ -267,12 +279,17 @@ export function buildPassage(works) {
    const along = [20, 34, 58][works.detail];
    const [first, last] = [PASSAGE[0][2], PASSAGE[PASSAGE.length - 1][2]];
    works.skin(around, along, (column, row) => {
@@ -236,7 +399,7 @@ index 4dbdb3f..1806c38 100644
      const x = own.x + side * own.radius * ragged * 1.06;
      let y = middle + (up * own.radius * ragged) / 1.08;
      // Its floor is trodden flat, with drifts at the sides.
-@@ -289,32 +307,42 @@ export function buildPassage(works) {
+@@ -289,32 +306,42 @@ export function buildPassage(works) {
    const random = seededRandom(661);
    // Vex plates in the floor, and blocks that lean out of the ice.
    for (let index = 0; index < [6, 9, 14][works.detail]; index += 1) {
@@ -288,7 +451,7 @@ index 4dbdb3f..1806c38 100644
      }, (column, row, place, normal) => {
        let look = like(ICE, { b: 0.55, c: 0.3 * smooth(0.5, 0.9, normal[1]), ao: 0.7 + 0.3 * smooth(-0.5, 0.6, normal[1]) });
        if (rim === 1) {
-@@ -324,25 +352,110 @@ export function buildPassage(works) {
+@@ -324,25 +351,110 @@ export function buildPassage(works) {
      }, { isTurned: faces < 0, spotAt: () => {
        return [0, 0];
      } });
@@ -406,7 +569,7 @@ index 4dbdb3f..1806c38 100644
  }
  
  /* ------------------------------------------------------------------ */
-@@ -363,7 +476,7 @@ export function buildHill(works) {
+@@ -363,7 +475,7 @@ export function buildHill(works) {
    const reachAt = (row) => {
      const share = row / rows;
      // Finer over the edge of the hill than far down in the mist.
@@ -415,7 +578,7 @@ index 4dbdb3f..1806c38 100644
    };
    const placeAt = (column, row) => {
      const turn = (column / columns) * FULL_TURN;
-@@ -407,12 +520,12 @@ export function buildHill(works) {
+@@ -407,12 +519,12 @@ export function buildHill(works) {
      const x = CANYON.x - 31 + (62 * (column + 0.5)) / across;
      const z = CANYON.to + 16 - (84 * (row + 0.5)) / back;
      const height = hillAt(x, z);
@@ -430,7 +593,7 @@ index 4dbdb3f..1806c38 100644
    const look = like(ICE, { a: 1, b: 0.85, c: 0.12, tint: [0.98, 0.98, 1.03] });
    works.at(place, yaw, () => {
      const sides = 7;
-@@ -452,7 +565,7 @@ export function buildOutside(works) {
+@@ -452,7 +564,7 @@ export function buildOutside(works) {
          more = 7;
        }
        const tall = (17 + 11 * random() + more) * mix(1, 0.5, smooth(CANYON.from + 24, CANYON.to + 4, z));
@@ -439,7 +602,7 @@ index 4dbdb3f..1806c38 100644
      }
    }
    // The Vex floor that runs out between them, and its broken end.
-@@ -483,14 +596,14 @@ export function buildOutside(works) {
+@@ -483,14 +595,14 @@ export function buildOutside(works) {
    }
    // A great beam that leans over the canyon, and blocks on its left.
    const cold = like(PLATES, { kind: KIND.frozen, a: 0.24, tint: [0.56, 0.63, 0.74] });
@@ -457,7 +620,7 @@ index 4dbdb3f..1806c38 100644
    stuck.forEach(([x, z, wide, tall, roll, yaw], index) => {
      works.at([x, hillAt(x, z) - tall * 0.42, z], yaw, () => {
        vexBlock(works, [wide, tall, wide * 0.8], index + 161, cold, { smallest: finest(works, 2.1), deepest: 0.8, bare: 0.2 });
-@@ -505,7 +618,7 @@ export function buildOutside(works) {
+@@ -505,7 +617,7 @@ export function buildOutside(works) {
      const reach = wallAt(turn).radius + 4 + random() * 70;
      const x = MIDDLE.x + Math.sin(turn) * reach;
      const z = MIDDLE.z + Math.cos(turn) * reach;
@@ -466,7 +629,7 @@ index 4dbdb3f..1806c38 100644
        continue;
      }
      if (random() < 0.35) {
-@@ -517,7 +630,7 @@ export function buildOutside(works) {
+@@ -517,7 +629,7 @@ export function buildOutside(works) {
      for (let piece = 0; piece < count; piece += 1) {
        const [px, pz] = [x + (random() - 0.5) * 13, z + (random() - 0.5) * 13];
        const tall = 9 + 17 * random() * random();
@@ -475,7 +638,7 @@ index 4dbdb3f..1806c38 100644
      }
    }
  }
-@@ -548,11 +661,11 @@ export function buildFarHills(works) {
+@@ -548,11 +660,11 @@ export function buildFarHills(works) {
  /* In the rock                                                          */
  /* ------------------------------------------------------------------ */
  
@@ -492,20 +655,20 @@ index 4dbdb3f..1806c38 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..5b335b0
+index 0000000..6386c20
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
-@@ -0,0 +1,282 @@
+@@ -0,0 +1,304 @@
 +// Explore: the way from the hall of the Well of Infinitude to the ice (see
-+// well-of-infinitude-around.js): a narrow cleft between two black rocks, and behind it
-+// a deep chasm with a torn floor of plates over the milk. High up in the chasm's far
++// well-of-infinitude-around.js): a path between two huge walls of ice, and behind it a
++// deep chasm with a torn floor of plates over the milk. High up in the chasm's far
 +// wall is the round mouth of the tunnel through the ice.
 +
 +import { seededRandom } from "../../fishing/fish-models.js";
 +import { KIND } from "./well-of-infinitude-around-look.js";
-+import { CHASM, CLEFT, FLOORS, chasmReach, cleftAt, creased, mix, noise, passageAt, smooth } from "./well-of-infinitude-around-plan.js";
++import { CHASM, CLEFT, FLOORS, betweenCleftBy, chasmReach, cleftHalfAt, cleftMiddleAt, creased, mix, noise, passageAt, smooth } from "./well-of-infinitude-around-plan.js";
 +import { like } from "./sunken-lair-around-shapes.js";
-+import { ICE, ROCK, crag, icicle } from "./well-of-infinitude-around-cavern.js";
++import { ICE, crag, icicle } from "./well-of-infinitude-around-cavern.js";
 +import { buildDeck } from "./well-of-infinitude-around-floor.js";
 +import { tornEdge } from "./well-of-infinitude-around-hall.js";
 +import { CYAN_LIGHT, MILK_LIGHT, WHITE_LIGHT, faceTo, lightDashes, lightLine } from "./well-of-infinitude-around-lines.js";
@@ -514,6 +677,9 @@ index 0000000..5b335b0
 +
 +const FULL_TURN = Math.PI * 2;
 +const BED = -4;
++// The old dark ice of the chasm's walls. `a` says how much brown rock shows in it, `b`
++// how pale it is.
++const CLIFF = { kind: KIND.cliff, a: 0, b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
 +// The middle of the tunnel's mouth, and how wide it is.
 +const MOUTH = { x: 3, y: 16.9, z: 134.6, radius: 5.2 };
 +
@@ -531,22 +697,18 @@ index 0000000..5b335b0
 +  return (1 - part) / 0.16;
 +}
 +
-+// Half the width of the gap over the cleft's end in the chasm: narrow at its foot,
-+// wide between the shoulders of the rocks, and round at its top.
-+function gapAt(y) {
-+  const wide = CLEFT.half + 0.6 + 3.2 * smooth(7, 17, y);
-+  return wide * Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (y - 16) / 9.5), 2)));
++// Whether the chasm's own skin leaves a place to the two walls of ice at its north end.
++function isOfCliffs(x, y, z) {
++  return z < CHASM.z - 9.5 && betweenCleftBy(x, y, 109) > -8;
 +}
 +
-+// The chasm's walls and its roof, in one skin with a hole for the cleft and one for
-+// the mouth.
++// The chasm's walls and its roof, in one skin with a hole for the mouth, and open to
++// the north, where the two walls of ice stand.
 +function buildWalls(works) {
 +  works.into("chasm");
 +  const columns = [48, 76, 120][works.detail];
-+  const wallRows = [12, 18, 30][works.detail];
-+  const roofRows = [4, 6, 9][works.detail];
-+  // The hole for the cleft is a little wider where the skin is coarse.
-+  const spare = [0.7, 0.2, 0][works.detail];
++  const wallRows = [14, 22, 36][works.detail];
++  const roofRows = [3, 4, 6][works.detail];
 +  const placeAt = (column, row) => {
 +    const turn = (column / columns) * FULL_TURN;
 +    const [sine, cosine] = [Math.sin(turn), Math.cos(turn)];
@@ -563,24 +725,21 @@ index 0000000..5b335b0
 +    const x = CHASM.x + sine * reach;
 +    const z = CHASM.z + cosine * reach;
 +    let bulge = 3.4 * (slabsAt(x + 40, y, z) - 0.5) + 2.6 * (noise(x * 0.12, y * 0.1, z * 0.12) - 0.5) + 1.2 * (0.5 - creased(x * 0.3, y * 0.26, z * 0.3));
-+    // Calm round both ways out.
-+    if (z < CHASM.z - 6) {
-+      bulge *= smooth(3, 8, Math.abs(x - CLEFT.x));
-+    }
++    // Calm round the way into the ice, and up in the mist.
 +    if (z > CHASM.z + 6) {
 +      bulge *= smooth(MOUTH.radius, MOUTH.radius + 5, Math.hypot(x - MOUTH.x, y - MOUTH.y));
 +    }
++    bulge *= smooth(CHASM.top, CHASM.wall - 4, y);
 +    return [x - sine * bulge, y, z - cosine * bulge];
 +  };
 +  works.skin(columns, wallRows + roofRows, placeAt, (column, row, place, normal) => {
-+    // Bare rock, with pale ice here and there at its foot.
++    // Paler at its foot, where the milk has washed it.
 +    const patch = noise(place[0] * 0.09, place[1] * 0.07, place[2] * 0.09);
-+    const icy = 0.6 * smooth(4, 0, place[1]) * smooth(0.4, 0.6, patch);
-+    return like(ROCK, { b: Math.min(0.9, icy), ao: 0.62 + 0.38 * smooth(-0.6, 0.6, normal[1] + patch) });
++    return like(CLIFF, { b: 0.8 * smooth(5, 0, place[1]) * smooth(0.3, 0.6, patch), ao: 0.66 + 0.34 * smooth(-0.6, 0.6, normal[1] + patch) });
 +  }, { isRound: true, isTurned: true, spotAt: noSpot, skips: (column, row) => {
 +    const [one, two] = [placeAt(column, row), placeAt(column + 1, row + 1)];
 +    const [x, y, z] = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
-+    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < gapAt(y) + spare) {
++    if (row < wallRows && isOfCliffs(x, y, z)) {
 +      return true;
 +    }
 +    // Under the tunnel's floor the wall is whole; the lip hides its edge.
@@ -588,47 +747,73 @@ index 0000000..5b335b0
 +  } });
 +}
 +
-+// The cleft: two black rocks that lean away from each other and meet high up. At both
-+// ends they bend away into the walls.
-+function buildCleft(works) {
++// The outline of the two walls of ice as seen from above, from where each comes out of
++// the hall's rock, along the path, to where it goes into the chasm's side:
++// [metres back from the path's edge, z].
++const CLIFFS = {
++  west: [[14, 106], [9, 101], [4, 98.7], [1.1, 99], [0, 101], [0, 104], [0.4, 106], [2, 107.4], [6, 108], [10.5, 110], [16, 115]],
++  east: [[14, 106], [9, 100.6], [4, 98.2], [1.1, 98.8], [0, 101], [0, 104.8], [0.4, 107.2], [2.2, 109], [6, 110.2], [10.5, 112], [16, 116.5]],
++};
++
++// A place on one of these outlines, 0 to 1 along it, on a smooth line.
++function alongCliff(outline, share) {
++  const place = Math.min(0.9999, Math.max(0, share)) * (outline.length - 1);
++  const first = Math.floor(place);
++  const step = place - first;
++  const rows = [-1, 0, 1, 2].map((offset) => {
++    return outline[Math.min(outline.length - 1, Math.max(0, first + offset))];
++  });
++  return [0, 1].map((field) => {
++    const [before, one, two, after] = rows.map((row) => {
++      return row[field];
++    });
++    return one + 0.5 * step * (two - before + step * (2 * before - 5 * one + 4 * two - after + step * (3 * (one - two) + after - before)));
++  });
++}
++
++// The path from the chasm to the hall: it lies between two huge walls of old ice,
++// which stand apart all the way up and end in the mist. Nothing lies over them.
++function buildPath(works) {
 +  works.into("cleft");
-+  const [columns, rows] = [[16, 18], [20, 18], [34, 30]][works.detail];
++  const [columns, rows] = [[26, 22], [40, 32], [70, 54]][works.detail];
 +  for (const side of [-1, 1]) {
-+    works.skin(columns, rows, (column, row) => {
++    let outline = CLIFFS.east;
++    if (side < 0) {
++      outline = CLIFFS.west;
++    }
++    const placeAt = (column, row) => {
 +      const share = column / columns;
-+      let z = mix(CLEFT.from, CLEFT.to + 1, share);
-+      const y = mix(-3, CLEFT.top + 4.5, row / rows);
-+      // The lips at both ends run round as arches, a little higher than the crack within.
-+      const arch = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (y - 14) / (CLEFT.top - 11.5)), 2)));
-+      const flareSouth = smooth(0.76, 1, share);
-+      const flareNorth = smooth(0.3, 0, share);
-+      const lean = 0.05 * Math.max(0, y);
-+      const opens = 4 * smooth(8, 18, y) * smooth(0.66, 0.9, share);
-+      const rough = 2 * (slabsAt(side * 30 + z * 0.5, y, z) - 0.4) + 0.9 * (noise(side * 9, y * 0.4, z * 0.4) - 0.5);
-+      const flare = 7.5 * flareNorth * flareNorth + 5.6 * flareSouth * flareSouth;
-+      const atLips = Math.max(smooth(0.34, 0.12, share), smooth(0.7, 0.88, share));
-+      const lips = (CLEFT.half + 1.7 * smooth(4, 14, y) * smooth(0.5, 0, share) + opens + flare) * arch - 2.8 * smooth(CLEFT.top, CLEFT.top + 2.2, y);
-+      const out = mix(cleftAt(y), lips, atLips) + 0.5 * arch - rough * 0.62 * (1 - 0.7 * Math.max(flareNorth, flareSouth));
-+      // They stand out in front of the walls on both sides, so that these end behind
-+      // them, and then turn back into the rock.
-+      z += 7 * Math.pow(flareNorth, 3) - 2.6 * Math.sin(Math.PI * flareNorth) + 2.4 * Math.sin(Math.PI * flareSouth) - 5.4 * Math.pow(flareSouth, 3);
-+      return [CLEFT.x - lean + side * out, y, z];
-+    }, (column, row, place, normal) => {
-+      // Black inside, and like the rock round it where it bends away.
-+      const share = column / columns;
-+      const dark = mix(1, 0.6, Math.min(smooth(0, 0.34, share), smooth(1, 0.74, share)));
-+      return like(ROCK, { b: 0.12 + 0.3 * smooth(3, 0, place[1]), tint: [dark, dark * 1.02, dark * 1.06], ao: 0.6 + 0.4 * smooth(-0.5, 0.6, normal[1]) });
++      const y = mix(-3, CLEFT.top + 1.5, row / rows);
++      const [back, z] = alongCliff(outline, share);
++      const [backBefore, zBefore] = alongCliff(outline, share - 0.02);
++      const [backAfter, zAfter] = alongCliff(outline, share + 0.02);
++      // Which way it faces there: out of the ice, into the air.
++      const long = Math.max(0.001, Math.hypot(backAfter - backBefore, zAfter - zBefore));
++      const [outAcross, outAlong] = [-(zAfter - zBefore) / long, (backAfter - backBefore) / long];
++      const x = cleftMiddleAt(y, z) + side * (cleftHalfAt(y, z, side) + back);
++      // Great smooth faces that jut out in steps, calmer where the path is narrow.
++      const inPath = smooth(3.4, 0.4, back);
++      const steps = slabsAt(x * 0.8 + side * 31, y * 1.25, z * 0.9) - 0.5;
++      const rough = steps * mix(3, 0.8, inPath) + (noise(x * 0.16 + side * 7, y * 0.13, z * 0.16) - 0.5) * mix(3.4, 1.1, inPath) + (noise(x * 0.5, y * 0.42, z * 0.5 + side) - 0.5) * 0.7;
++      // They stand on broad feet, on which the milk has worked.
++      const foot = 0.5 * smooth(3.5, 0, y) * smooth(0.5, 3, back);
++      const out = rough + foot;
++      return [x + side * outAcross * out, y, z + outAlong * out];
++    };
++    works.skin(columns, rows, placeAt, (column, row, place, normal) => {
++      const patch = noise(place[0] * 0.11, place[1] * 0.09, place[2] * 0.11);
++      // On the hall's side the ice goes over into the brown rock.
++      const rocky = smooth(0.17, 0.04, column / columns + 0.08 * (patch - 0.5));
++      return like(CLIFF, { a: rocky, b: 0.7 * smooth(4, 0, place[1]) * smooth(0.35, 0.6, patch), ao: 0.7 + 0.3 * smooth(-0.6, 0.5, normal[1] + patch) });
 +    }, { isTurned: side < 0, spotAt: noSpot });
 +  }
-+  // Great smooth rocks lean on it on both sides of both its ends, and over it.
-+  // [x, y, z, wide, high, deep, how dark].
-+  const boulders = [
-+    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [10.4, 6.4, 109.6, 6.4, 22, 5.6, 0.7], [-7.3, 17.4, 108, 5, 15, 4.6, 0.74], [2.4, 32, 108.8, 15, 8, 5.4, 0.8],
-+    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [9.8, 8, 101.4, 6, 24, 5, 0.76], [-4.7, 19, 102, 4.8, 15, 5, 0.8], [2, 32.4, 101, 14, 9, 5, 0.86],
-+  ];
-+  boulders.forEach(([x, y, z, wide, high, deep, dark], index) => {
-+    crag(works, [x, y, z], [wide * 1.12, high * 1.1, deep * 1.2], like(ROCK, { b: 0.1, tint: [dark, dark * 1.02, dark * 1.05], ao: 0.85 }), index * 1.7 + 901);
-+  });
++  // The mist high up over the path, from the hall's roof to the chasm's.
++  works.skin(10, 6, (column, row) => {
++    const share = row / 6;
++    return [CLEFT.x - 17 + 3.4 * column, mix(34.6, CHASM.top - 0.6, Math.sin(share * Math.PI * 0.5)), mix(97, 114, share)];
++  }, () => {
++    return CLIFF;
++  }, { spotAt: noSpot });
 +  buildDeck(works, FLOORS.cleft, 0, 9, { smallest: 1.6, deepest: 0.09, foot: -1.6 });
 +}
 +
@@ -655,13 +840,13 @@ index 0000000..5b335b0
 +    const turn = 0.5 + random() * (FULL_TURN - 1);
 +    const reach = chasmReach(turn) - 1.2 - 1.8 * random();
 +    const [x, z] = [CHASM.x + Math.sin(turn) * reach, CHASM.z + Math.cos(turn) * reach];
-+    if (Math.abs(x - CLEFT.x) < 4 && z < CHASM.z) {
++    if (Math.abs(x - CLEFT.x) < 5.5 && z < CHASM.z) {
 +      continue;
 +    }
 +    const wide = 1.6 + 3.2 * random() * random();
 +    let look = like(ICE, { b: 0.5, c: 0.1 });
 +    if (index % 3 === 0) {
-+      look = like(ROCK, { b: 0.3 });
++      look = like(CLIFF, { b: 0.35 });
 +    }
 +    crag(works, [x, wide * 0.1, z], [wide * 1.3, wide * (0.8 + 0.8 * random()), wide], look, index + 701);
 +  }
@@ -772,7 +957,7 @@ index 0000000..5b335b0
 +
 +export function buildChasm(works) {
 +  buildWalls(works);
-+  buildCleft(works);
++  buildPath(works);
 +  buildBottom(works);
 +  buildVexThings(works);
 +  buildMouthLip(works);
@@ -1325,10 +1510,10 @@ index 0000000..ff0dbd4
 +  flatOn(works, faceTo("south", [-HALF, 0, 38]), 0, 0.012, GATE.wide, 0.05, 0.02, MILK_LIGHT);
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-ground.js b/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
-index ec81e4d..d1d5b3e 100644
+index ec81e4d..2898231 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
-@@ -4,15 +4,15 @@
+@@ -4,20 +4,20 @@
  // hill outside, with several heights to a square, as there are blocks over the
  // floor and a roof over it all.
  
@@ -1347,6 +1532,12 @@ index ec81e4d..d1d5b3e 100644
  // Rock is solid: whoever comes at it from the side rises over it, from this far
  // below its top. Everything else is thin.
  const SOLID_ROOM = 6.8;
+ const ROOM = 1.3;
+-const STANDING = [KIND.rock, KIND.ice, KIND.panel, KIND.frozen, KIND.floor, KIND.bronze, KIND.pipe, KIND.seam, KIND.bank];
++const STANDING = [KIND.rock, KIND.ice, KIND.panel, KIND.frozen, KIND.floor, KIND.bronze, KIND.pipe, KIND.seam, KIND.bank, KIND.cliff];
+ 
+ // An empty map of squares.
+ function makeSheet(shape) {
 @@ -159,7 +159,7 @@ export function makeGroundAt(works) {
      answer.height = height;
      if (height < LAKE_LEVEL + 0.08) {
@@ -1920,7 +2111,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..076a9a2 100644
+index dcdeb2c..ada4569 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -1939,7 +2130,17 @@ index dcdeb2c..076a9a2 100644
  
  // What a, b and c mean for each:
  //   rock    a how far outside, b how icy, c 1 where its back is seen from outside
-@@ -344,16 +345,57 @@ export async function makeSurfaces(THREE, quality, breathe) {
+@@ -28,7 +29,8 @@ import { smooth } from "./well-of-infinitude-around-plan.js";
+ //   bank    earth and rubble: a how far outside, b how icy
+ //   frozen  Vex plates out on the hill, as panel but without gold or lines
+ //   thread  a hanging line of light: a how brightly, b its own number
+-export const KIND = { rock: 0, ice: 1, panel: 2, floor: 3, bronze: 4, glow: 5, pipe: 6, seam: 7, sail: 8, bank: 9, thread: 10, frozen: 11 };
++//   cliff   the huge old ice of the chasm: a how much brown rock, b how pale
++export const KIND = { rock: 0, ice: 1, panel: 2, floor: 3, bronze: 4, glow: 5, pipe: 6, seam: 7, sail: 8, bank: 9, thread: 10, frozen: 11, cliff: 12 };
+ 
+ /* ------------------------------------------------------------------ */
+ /* Pictures                                                             */
+@@ -344,16 +346,87 @@ export async function makeSurfaces(THREE, quality, breathe) {
  /* ------------------------------------------------------------------ */
  
  // What everything here is seen through: a pale green haze over the milk that turns
@@ -1956,6 +2157,12 @@ index dcdeb2c..076a9a2 100644
  uniform float uFlash;
 -float hallAt(vec3 world) { return smoothstep(30.0, 42.0, world.z) * (1.0 - smoothstep(82.0, 96.0, world.z)); }
 -float iceAt(vec3 world) { return smoothstep(84.0, 100.0, world.z); }
++uniform float uMistTime;
++// The snow outside (pond-snow.js): how thick it is in the air, how much of it streams
++// along, and how far it has blown.
++uniform float uSnowfall;
++uniform float uSnowBlow;
++uniform vec2 uSnowDrift;
 +float hallAt(vec3 world) { return smoothstep(30.0, 42.0, world.z) * (1.0 - smoothstep(102.0, 113.0, world.z)); }
 +float iceAt(vec3 world) { return smoothstep(131.0, 144.0, world.z); }
 +float chasmAt(vec3 world) { return smoothstep(102.0, 113.0, world.z) * (1.0 - smoothstep(131.0, 144.0, world.z)); }
@@ -1986,22 +2193,46 @@ index dcdeb2c..076a9a2 100644
 +// The chasm's: green and bright low over the milk, warm by the cleft, blue above. From
 +// the tunnel its rocks stand clear and dark, before the bright mist in the cleft.
 +// What lies in the cleft or beyond it.
-+float throughCleft(vec3 world) { return 1.0 - smoothstep(102.0, 106.5, world.z); }
++float throughCleft(vec3 world) { return 1.0 - smoothstep(93.0, 99.5, world.z); }
 +vec3 chasmHaze(vec3 world) {
 +  vec3 haze = mix(vec3(0.26, 0.40, 0.33), vec3(0.030, 0.044, 0.080), smoothstep(-1.0, 13.0, world.y));
 +  haze += vec3(0.16, 0.115, 0.055) * smoothstep(122.0, 107.0, world.z) * smoothstep(20.0, 4.0, world.y);
-+  vec3 pale = mix(vec3(0.46, 0.40, 0.24), vec3(0.42, 0.62, 0.54), smoothstep(4.0, 15.0, world.y));
 +  vec3 near = mix(vec3(0.110, 0.150, 0.150), vec3(0.085, 0.125, 0.165), smoothstep(6.0, 24.0, world.y));
-+  near += vec3(0.62, 0.40, 0.17) * exp(-length((world - vec3(6.0, 5.0, 110.0)) * vec3(0.16, 0.13, 0.10)));
-+  pale = mix(near, pale, throughCleft(world));
-+  // From the hall it is only a dark gap.
-+  haze *= mix(0.25, 1.0, smoothstep(94.0, 112.0, cameraPosition.z));
-+  return mix(haze, pale, smoothstep(130.0, 140.0, cameraPosition.z));
++  near += vec3(1.05, 0.72, 0.33) * exp(-length((world - vec3(7.0, 5.0, 110.0)) * vec3(0.16, 0.13, 0.10)));
++  haze += vec3(0.60, 0.40, 0.17) * exp(-length((world - vec3(7.0, 5.0, 110.0)) * vec3(0.18, 0.15, 0.10)));
++  // From the hall it is dimmer.
++  haze *= mix(0.55, 1.0, smoothstep(84.0, 108.0, cameraPosition.z));
++  return mix(haze, near, smoothstep(130.0, 140.0, cameraPosition.z));
 +}
++// The bright mist that fills the top of the chasm and of the path to the hall, so that
++// nobody sees where their walls end: how much of it lies at a place.
++float mistAt(vec3 world) {
++  float aside = abs(world.x - 2.5);
++  float inChasm = smoothstep(100.0, 106.0, world.z) * (1.0 - smoothstep(131.0, 138.0, world.z)) * smoothstep(25.0, 38.0, world.y);
++  float inHall = smoothstep(86.0, 98.0, world.z) * (1.0 - smoothstep(100.0, 106.0, world.z)) * (1.0 - smoothstep(9.0, 19.0, aside)) * smoothstep(21.0, 33.5, world.y);
++  return max(inChasm, inHall);
++}
++// What colour it has for whoever looks that way: brightest towards the hall, and calm
++// clouds in it that drift very slowly.
++vec3 mistColour(vec3 way) {
++  vec3 pale = mix(vec3(0.34, 0.39, 0.33), vec3(0.50, 0.64, 0.54), smoothstep(0.55, -0.75, way.z));
++  float cloud = sin(way.x * 5.1 + way.y * 3.3 + uMistTime) + sin(way.z * 6.7 - way.x * 3.1 - uMistTime * 0.7) + sin(way.y * 8.3 + way.z * 4.1);
++  // From the hall it is a dim glow behind the walls.
++  return pale * (1.0 + 0.07 * cloud) * mix(0.42, 1.0, smoothstep(72.0, 104.0, cameraPosition.z));
++}
++// What one looks into through the path, from between its walls or from the chasm: gold
++// and green low over the floor, pale higher up.
++vec3 pathGlow(vec3 world) {
++  float close = 1.0 - smoothstep(104.0, 126.0, cameraPosition.z);
++  vec3 low = mix(vec3(0.52, 0.47, 0.29), vec3(0.66, 0.60, 0.30), close);
++  vec3 high = mix(vec3(0.46, 0.60, 0.50), vec3(0.50, 0.57, 0.35), close);
++  return mix(low, high, smoothstep(2.0, 22.0, world.y));
++}
++float fromPath(vec3 world) { return smoothstep(94.0, 103.0, cameraPosition.z) * throughCleft(world); }
  vec3 hazeAt(vec3 world) {
    float up = world.y;
    vec3 low = mix(vec3(0.50, 0.60, 0.39), vec3(0.36, 0.345, 0.19), smoothstep(-1.0, 13.0, up));
-@@ -363,20 +405,23 @@ vec3 hazeAt(vec3 world) {
+@@ -363,20 +436,24 @@ vec3 hazeAt(vec3 world) {
    haze *= mix(vec3(1.02, 1.06, 1.08), vec3(0.76, 0.66, 0.56), smoothstep(-24.0, 50.0, world.x));
    haze *= 1.0 - 0.60 * smoothstep(34.0, 88.0, length(vec2(world.x, max(0.0, world.z + 40.0) * 1.1)));
    haze = mix(haze, vec3(dot(haze, vec3(0.34))) * vec3(0.92, 1.0, 0.80), 0.45 * uCloudy);
@@ -2024,6 +2255,7 @@ index dcdeb2c..076a9a2 100644
 +  haze = mix(haze, chasmHaze(world), max(chasmAt(world), isOut));
 +  vec3 cold = mix(vec3(0.050, 0.074, 0.145), vec3(0.265, 0.270, 0.520), smoothstep(1.0, 14.0, up - 13.0));
    haze = mix(haze, cold, iceAt(world));
++  haze = mix(haze, pathGlow(world), fromPath(world));
    return haze * (1.0 + 1.6 * uFlash * (1.0 - 0.75 * hallAt(world)));
  }
  float thickAt(vec3 world) {
@@ -2035,7 +2267,7 @@ index dcdeb2c..076a9a2 100644
  }
  vec3 throughAir(vec3 colour, vec3 world) {
    vec3 way = world - cameraPosition;
-@@ -384,10 +429,17 @@ vec3 throughAir(vec3 colour, vec3 world) {
+@@ -384,13 +461,32 @@ vec3 throughAir(vec3 colour, vec3 world) {
    vec3 middle = cameraPosition + way * 0.6;
    float thick = 0.5 * (thickAt(world) + thickAt(cameraPosition)) * uAir;
    // The milk's own breath lies thick just over it.
@@ -2044,18 +2276,36 @@ index dcdeb2c..076a9a2 100644
 +  float back = max(max(hallAt(world), isOut), max(chasmAt(world), iceAt(world)));
 +  // Thicker for whoever looks north in the hall, and out of the tunnel's mouth.
 +  thick *= 1.0 + 0.8 * smoothstep(0.3, 0.95, -way.z / max(away, 0.01)) * smoothstep(38.0, 52.0, cameraPosition.z) * (1.0 - smoothstep(110.0, 120.0, cameraPosition.z));
-+  thick *= 1.0 + 2.6 * isOut * throughCleft(world);
++  thick *= 1.0 + 2.6 * isOut * throughCleft(world) + 0.9 * (1.0 - isOut) * fromPath(world);
 +  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - back) * (1.0 - smoothstep(34.0, 44.0, cameraPosition.z));
    float deep = away * thick + nearMilk * 0.42 * smoothstep(30.0, 90.0, away);
    // Over the lake the air is clear for a good way and then closes quickly.
 -  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, max(hallAt(world), iceAt(world)))));
+-  vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45), share);
+-  // Outside the air is thin, and as cold as the sky.
+-  float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3));
 +  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, back)));
 +  // The prow and its arms stay to be seen over the wall and through the gateway.
 +  share *= mix(1.0, 0.60, smoothstep(34.0, 44.0, cameraPosition.z) * (1.0 - back));
-   vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45), share);
-   // Outside the air is thin, and as cold as the sky.
-   float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3));
-@@ -445,6 +497,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
++  vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45 * (1.0 - fromPath(world))), share);
++  // The mist over the chasm hides whatever lies in it, also from whoever is up there,
++  // and high up through the path nothing else is seen.
++  float mist = max(mistAt(world), mistAt(cameraPosition) * (1.0 - exp(-away * 0.09)));
++  mist = max(mist, fromPath(world) * smoothstep(16.0, 40.0, world.y) * smoothstep(8.0, 40.0, away));
++  inside = mix(inside, mistColour(way / max(away, 0.01)), mist * (1.0 - iceAt(world) * 0.6));
++  // Outside the air is thin, and as cold as the sky, until it snows: then it is white,
++  // with thicker and thinner curtains of snow that the wind carries past. From within
++  // the ice it is seen beyond the opening.
++  float beyond = mix(max(0.0, world.z - 207.0), away, uCameraOut);
++  vec2 blown = (world.xz - uSnowDrift) * 0.0026179939;
++  float curtains = 1.0 + 0.16 * sin(blown.x * 14.0 + sin(blown.y * 9.0)) + 0.16 * sin(blown.y * 21.0 + blown.x * 5.0 + world.y * 0.05);
++  float snowy = exp(-beyond * (0.0012 + 0.026 * uSnowfall * uSnowfall) * curtains);
++  float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3)) * snowy;
++  inside = mix(inside, uOutsideAir, 1.0 - snowy);
+   return mix(inside, mix(colour, uOutsideAir, thin), uCameraOut);
+ }
+ `;
+@@ -445,6 +541,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
    return side.b * share.x + top.b * share.y + front.b * share.z;
  }
  
@@ -2092,7 +2342,7 @@ index dcdeb2c..076a9a2 100644
  // Bends "way" by a relief that lies along the picture's own two ways on the face.
  void bendBy(vec2 lean, vec2 spot, float strength, inout vec3 way) {
    vec3 worldX = dFdx(vWorld);
-@@ -469,12 +551,12 @@ float pulse(float number, float along) {
+@@ -469,12 +595,12 @@ float pulse(float number, float along) {
  
  // Whether something of the Vex stands out in the canyon.
  float outsideOf(vec3 world) {
@@ -2107,7 +2357,7 @@ index dcdeb2c..076a9a2 100644
  const vec3 SHAFT_WAY = vec3(0.675, -0.600, -0.429);
  float shaftAt(vec3 world) {
    vec3 from = world - SHAFT_FROM;
-@@ -485,7 +567,7 @@ float shaftAt(vec3 world) {
+@@ -485,7 +611,7 @@ float shaftAt(vec3 world) {
  
  // The wet way through the cave: how far a place is from its middle.
  float pathBy(vec3 world) {
@@ -2116,7 +2366,7 @@ index dcdeb2c..076a9a2 100644
    float middle = mix(3.0, 0.6, smoothstep(88.0, 104.0, z));
    middle = mix(middle, -5.4, smoothstep(102.0, 118.0, z));
    middle = mix(middle, 2.0, smoothstep(120.0, 140.0, z));
-@@ -497,7 +579,7 @@ float pathBy(vec3 world) {
+@@ -497,7 +623,7 @@ float pathBy(vec3 world) {
  vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    float hall = hallAt(vWorld);
    float ice = iceAt(vWorld);
@@ -2125,7 +2375,7 @@ index dcdeb2c..076a9a2 100644
    float height = max(0.0, vWorld.y + 0.2);
    // Over the milk, and so much the less further onto the floor.
    float overMilk = mix(1.0, 0.30, smoothstep(-13.0, 18.0, vWorld.z) * (1.0 - smoothstep(24.0, 42.0, abs(vWorld.x + 6.0))));
-@@ -522,14 +604,38 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+@@ -522,16 +648,51 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    vec3 toWarm = vec3(-4.0, 15.0, 13.0) - vWorld;
    float warmAway = length(toWarm);
    float patchy = 0.45 + 0.55 * smoothstep(0.30, 0.72, noise(vWorld.xz * 0.055 + 7.0));
@@ -2154,25 +2404,103 @@ index dcdeb2c..076a9a2 100644
 +  light += hall * vec3(0.92, 1.24, 0.92) * hallMilk(vWorld) * exp(-height / 4.2) * (0.25 + 0.75 * smoothstep(0.75, -0.35, way.y)) * (0.4 + 0.6 * open);
 +  // The chasm: milk below, a warm glow from the cleft, blue from the ice above.
 +  float chasm = chasmAt(vWorld);
++  float isCliff = step(11.5, vMark.x);
++  float isStone = max(1.0 - step(1.5, vMark.x), isCliff);
 +  light += chasm * vec3(0.80, 1.24, 1.00) * exp(-height / 5.6) * (0.22 + 0.78 * smoothstep(0.8, -0.3, way.y)) * (0.4 + 0.6 * open);
 +  light += chasm * mix(vec3(0.105, 0.110, 0.130), vec3(0.170, 0.190, 0.250), up) * open;
 +  light += chasm * vec3(0.30, 0.44, 0.78) * max(0.0, dot(way, vec3(0.0, 0.35, 0.93))) * smoothstep(2.0, 18.0, vWorld.y) * open;
 +  float byIce = smoothstep(116.0, 128.0, vWorld.z);
-+  light += chasm * vec3(1.25, 0.86, 0.44) * (1.0 - 0.80 * byIce * (1.0 - step(1.5, vMark.x))) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
++  light += chasm * vec3(1.25, 0.86, 0.44) * (1.0 - 0.80 * byIce * isStone) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
 +  // The rock on the tunnel's side lies in the blue that falls out of its mouth.
-+  light += chasm * byIce * vec3(0.42, 0.62, 0.94) * (1.0 - 0.5 * step(0.5, vMark.x)) * (0.25 + 0.75 * max(0.0, dot(way, normalize(vec3(-0.30, 0.62, -0.72))))) * open * (1.0 - step(1.5, vMark.x));
-+  // Low on the right of the cleft a warm light stands on the rock.
++  light += chasm * byIce * vec3(0.42, 0.62, 0.94) * (1.0 - 0.5 * step(0.5, vMark.x)) * (0.25 + 0.75 * max(0.0, dot(way, normalize(vec3(-0.30, 0.62, -0.72))))) * open * isStone;
++  // The milk at their feet is blinding.
++  light += chasm * isCliff * vec3(1.15, 1.75, 1.50) * exp(-height / 3.0) * (0.35 + 0.65 * open);
++  // The tops of the walls catch the pale mist, and a dusky rose lies on the east side.
++  light += (chasm + hall) * isCliff * vec3(0.52, 0.66, 0.66) * smoothstep(10.0, 34.0, vWorld.y) * (0.25 + 0.75 * smoothstep(-0.4, 0.8, way.y)) * open;
++  light += (chasm + hall) * isCliff * vec3(0.66, 0.31, 0.27) * smoothstep(3.0, 15.0, vWorld.x + 0.25 * vWorld.y) * smoothstep(3.0, 14.0, vWorld.y) * (0.4 + 0.6 * max(0.0, dot(way, normalize(vec3(-0.75, 0.2, 0.6))))) * open;
++  // Between the walls the glow of the hall falls in from the north.
++  light += isCliff * vec3(0.78, 0.70, 0.40) * smoothstep(110.0, 98.0, vWorld.z) * max(0.0, dot(way, vec3(0.0, 0.25, -0.97))) * open;
++  // Low on the right of the path a warm light stands on the ice.
 +  light += chasm * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
 +  light += chasm * vec3(1.0, 0.70, 0.36) * exp(-length((vWorld - vec3(2.5, 1.0, 111.0)) * vec3(0.24, 0.3, 0.13))) * (0.3 + 0.7 * open);
 +  // Blue daylight through the ice, and a violet shimmer higher up.
 +  light += ice * (mix(vec3(0.034, 0.062, 0.135), vec3(0.085, 0.150, 0.290), up) * open + vec3(0.36, 0.49, 0.68) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
 +  light += ice * (1.0 - outside) * vec3(0.20, 0.16, 0.42) * smoothstep(5.0, 15.0, height - 13.0) * open;
 +  light += ice * (1.0 - outside) * vec3(1.05, 1.45, 1.80) * shaftAt(vWorld) * (0.30 + 0.70 * max(0.0, dot(way, -SHAFT_WAY)));
-+  light *= 1.0 - 0.8 * max(ice, 0.7 * chasm) * smoothstep(112.0, 94.0, cameraPosition.z);
++  light *= 1.0 - 0.8 * max(ice, 0.45 * chasm) * smoothstep(112.0, 94.0, cameraPosition.z);
    // Under the open sky.
    vec3 day = mix(vec3(0.050, 0.062, 0.110), vec3(0.105, 0.130, 0.205), up) * open + vec3(0.40, 0.41, 0.56) * max(0.0, dot(way, normalize(vec3(0.42, 0.45, 0.62)))) * open;
++  // Thick snow scatters what light there is.
++  day = mix(day, vec3(0.21, 0.23, 0.30) * (0.55 + 0.45 * up) * open, 0.75 * smoothstep(0.15, 0.9, uSnowfall));
    light = mix(light, day, outside);
-@@ -588,20 +694,42 @@ void main() {
+   // Whoever floats close to something lights it a little, so that no side is black.
+   light += vec3(0.27, 0.26, 0.22) * exp(-length(cameraPosition - vWorld) * 0.2) * (0.5 + 0.5 * open);
+@@ -555,7 +716,7 @@ void main() {
+   vec3 toEye = (cameraPosition - vWorld) / max(away, 0.001);
+   float broad = noise(vWorld.xz * 0.11 + vWorld.y * 0.07) * 0.6 + noise(vWorld.xy * 0.23 + vWorld.z * 0.13) * 0.4;
+ 
+-  float isFrozen = step(10.5, kind);
++  float isFrozen = step(10.5, kind) * step(kind, 11.5);
+   if (isFrozen > 0.5) { kind = 2.0; }
+   if (isBack > 0.5 && kind != 5.0 && kind != 8.0 && kind != 10.0) {
+     // From within: close stone or dark metal, and nothing further off.
+@@ -570,13 +731,53 @@ void main() {
+     vec3 inner = own * (0.35 + light) * (0.72 + 0.3 * dot(normalize(bent), vec3(0.3, 0.8, 0.2)));
+     inner = mix(inner, deepIn, 1.0 - exp(-away * 0.07));
+     // Further off it is only the hidden side of an edge, and in the haze like the rest.
+-    gl_FragColor = vec4(mix(inner, throughAir(deepIn * 0.5, vWorld), smoothstep(10.0, 24.0, away)), 1.0);
++    inner = mix(inner, throughAir(deepIn * 0.5, vWorld), max(smoothstep(10.0, 24.0, away), max(mistAt(vWorld), mistAt(cameraPosition))));
++    gl_FragColor = vec4(inner, 1.0);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+     return;
+   }
+ 
+-  if (kind < 1.5 || (kind > 8.5 && kind < 9.5)) {
++  if (kind > 11.5) {
++    // Old ice in huge smooth faces: nearly black blue, worn pale on its edges and
++    // crossed by thin white cracks, with a wet gloss.
++    vec3 plain = cross(dFdx(vWorld), dFdy(vWorld));
++    float plainLong = length(plain);
++    vec3 sides = facing;
++    if (plainLong > 0.0000001) {
++      plain *= sign(dot(plain, facing) + 0.0001) / plainLong;
++      sides = normalize(mix(facing, plain, 0.45));
++    }
++    way = sides;
++    float light = readSides(vWorld, sides, 11.0, 0.30, way);
++    // It broke along great flat planes: each leans its own way and is a little lighter
++    // or darker than the next, and white cracks run along some of their edges.
++    vec3 folded = vWorld + 1.6 * vec3(noise(vWorld.yz * 0.23) - 0.5, noise(vWorld.zx * 0.23 + 4.0) - 0.5, noise(vWorld.xy * 0.23 + 8.0) - 0.5);
++    vec4 plane = slabAt(folded * 0.55, facing);
++    way = normalize(way + (plane.yzw - 0.5) * vec3(0.95, 0.80, 0.95));
++    float line = 0.010 + 1.3 * fwidth(plane.x);
++    float crack = smoothstep(line, 0.0, plane.x + (light - 0.5) * 0.02) * smoothstep(0.50, 0.60, noise(vWorld.xy * 0.15 + vWorld.z * 0.13));
++    float bloom = smoothstep(0.22, 0.0, plane.x) * smoothstep(0.42, 0.66, noise(vWorld.xy * 0.15 + vWorld.z * 0.13));
++    #ifndef LOW
++    vec4 splinter = slabAt(folded.yxz * vec3(1.15, 1.35, 1.15) + 17.0, facing);
++    way = normalize(way + (splinter.yzw - 0.5) * vec3(0.30, 0.26, 0.30));
++    float hair = 0.012 + 1.2 * fwidth(splinter.x);
++    crack = max(crack, 0.7 * smoothstep(hair, 0.0, splinter.x) * smoothstep(0.54, 0.66, noise(vWorld.zy * 0.21 + vWorld.x * 0.12 + 11.0)));
++    #endif
++    // Scratches and dull streaks, aslant, keep the faces from looking like glass.
++    float streak = noise(vec2((vWorld.x + vWorld.z) * 0.55 + vWorld.y * 0.30, vWorld.y * 0.10 + plane.w * 9.0));
++    float worn = smoothstep(0.35, 0.80, streak * 0.55 + light * 0.45);
++    vec3 clear = mix(ink(30.0, 38.0, 56.0), ink(72.0, 86.0, 112.0), worn) * (0.62 + 0.70 * plane.y);
++    clear = mix(clear, ink(112.0, 126.0, 142.0), 0.55 * smoothstep(0.62, 0.95, facing.y + (light - 0.5) * 0.8));
++    // A soft pale bloom lies in the ice beside a crack.
++    clear = mix(clear, ink(98.0, 118.0, 140.0), 0.34 * bloom);
++    clear = mix(clear, ink(188.0, 206.0, 216.0), 0.85 * crack);
++    // Pale and green where the milk has worked on its foot.
++    clear = mix(clear, ink(128.0, 156.0, 152.0) * (0.45 + 0.9 * light), clamp(vMark.z * 1.1 + (light - 0.5) * 0.5 * step(0.05, vMark.z), 0.0, 1.0));
++    vec3 brown = mix(ink(46.0, 38.0, 32.0), ink(96.0, 80.0, 65.0), smoothstep(0.30, 0.72, broad)) * (0.40 + 1.15 * light);
++    colour = mix(clear, brown, vMark.y);
++    shine = 0.85 * (1.0 - vMark.y) * (0.45 + 0.9 * worn);
++  } else if (kind < 1.5 || (kind > 8.5 && kind < 9.5)) {
+     outside = vMark.y;
+     // The pictures are laid on from the sides the face itself has, or they would be
+     // drawn out into streaks on undercut rock.
+@@ -588,20 +789,42 @@ void main() {
        sides = normalize(mix(facing, plain, 0.6));
      }
      // Ice breaks into smooth faces with clear edges; rock is rough all over.
@@ -2220,7 +2548,7 @@ index dcdeb2c..076a9a2 100644
      // Ice: blue where it is clear, white where it is frosted, with dark dirt in it.
      float frost = smoothstep(0.34, 0.74, light + 0.35 * facing.y + (broad - 0.5) * 0.5);
      vec3 frozen = mix(ink(66.0, 96.0, 126.0), ink(158.0, 176.0, 192.0), frost);
-@@ -622,7 +750,7 @@ void main() {
+@@ -622,7 +845,7 @@ void main() {
      float band = noise(vec2(vWorld.y * 0.9 + broad * 4.0, dot(vWorld.xz, vec2(0.05, 0.07))));
      frozen *= mix(0.82 + 0.34 * band, 1.0, isSmooth);
      // Inside, the haze and the milk have made it pale and a little green.
@@ -2229,9 +2557,15 @@ index dcdeb2c..076a9a2 100644
      frozen = mix(frozen, vec3(dot(frozen, vec3(0.33))) * vec3(1.02, 1.05, 0.92), 0.55 * within);
      frozen *= 1.0 - 0.58 * within;
      float cover = smoothstep(0.38 - 0.16 * within, 0.62 + 0.2 * within, icy * 1.1 - 0.06 + (noise(vWorld.xz * 0.33 + vWorld.y * 0.24) - 0.5) * 0.7 + (light - 0.5) * 0.5);
-@@ -636,9 +764,11 @@ void main() {
-     float snow = smoothstep(0.55, 0.86, facing.y + (light - 0.5) * 0.5 + (broad - 0.5) * 0.3) * max(outside, vMark.w * step(0.5, kind));
-     colour = mix(colour, mix(ink(186.0, 200.0, 212.0), ink(140.0, 172.0, 182.0), isSmooth * (1.0 - outside)) * (0.70 + 0.4 * light), snow * 0.8);
+@@ -633,12 +856,15 @@ void main() {
+       float grit = noise(vWorld.xz * 3.1) * 0.5 + noise(vWorld.xz * 9.0) * 0.5;
+       colour = mix(colour, ink(92.0, 82.0, 70.0) * (0.5 + grit), (1.0 - icy) * 0.6);
+     }
+-    float snow = smoothstep(0.55, 0.86, facing.y + (light - 0.5) * 0.5 + (broad - 0.5) * 0.3) * max(outside, vMark.w * step(0.5, kind));
+-    colour = mix(colour, mix(ink(186.0, 200.0, 212.0), ink(140.0, 172.0, 182.0), isSmooth * (1.0 - outside)) * (0.70 + 0.4 * light), snow * 0.8);
++    // Out in the open snow lies on all that isn't steep.
++    float snow = smoothstep(mix(0.55, 0.36, outside), mix(0.86, 0.62, outside), facing.y + (light - 0.5) * 0.5 + (broad - 0.5) * 0.3) * max(outside, vMark.w * step(0.5, kind));
++    colour = mix(colour, mix(ink(186.0, 200.0, 212.0), ink(140.0, 172.0, 182.0), isSmooth * (1.0 - outside)) * (0.70 + 0.4 * light), snow * mix(0.8, 0.95, outside));
      // Where the snow is blown off the floor of the cave the ice is dark and wet.
 -    float bare = iceAt(vWorld) * step(0.5, kind) * step(kind, 1.5) * (1.0 - outside) * smoothstep(0.72, 0.9, facing.y) * smoothstep(4.4, 3.2, pathBy(vWorld) + (light - 0.5) * 2.0);
 -    float crackle = abs(noise(vWorld.xz * 0.34 + 2.0) - 0.5);
@@ -2244,7 +2578,7 @@ index dcdeb2c..076a9a2 100644
      colour = mix(colour, wetIce, bare * 0.95);
      // Water stands on it in small ripples that catch the light.
      vec3 rippled = normalize(vec3((noise(vWorld.xz * 8.3) - 0.5) + 0.7 * (noise(vWorld.xz * 2.1) - 0.5), 4.2, (noise(vWorld.zx * 9.1 + 5.0) - 0.5) + 0.7 * (noise(vWorld.zx * 2.3) - 0.5)));
-@@ -647,7 +777,7 @@ void main() {
+@@ -647,7 +873,7 @@ void main() {
      // Light goes a little way into it.
      glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
      glow *= 1.0 - 0.85 * bare;
@@ -2253,7 +2587,7 @@ index dcdeb2c..076a9a2 100644
      shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
      float wet = smoothstep(1.6, 0.0, vWorld.y + (light - 0.5) * 1.6) * (1.0 - outside) * (1.0 - iceAt(vWorld));
      colour = mix(colour, vec3(0.50, 0.54, 0.44), wet * 0.45);
-@@ -667,6 +797,13 @@ void main() {
+@@ -667,6 +893,13 @@ void main() {
      vec3 metal = mix(ink(100.0, 77.0, 62.0), ink(134.0, 107.0, 87.0), smoothstep(0.26, 0.76, stain));
      metal = mix(metal, ink(196.0, 166.0, 130.0), smoothstep(0.55, 0.92, skin.b) * (0.3 + 0.5 * vMark.z));
      metal = mix(metal, ink(172.0, 132.0, 88.0), 0.5 * vMark.z);
@@ -2267,7 +2601,7 @@ index dcdeb2c..076a9a2 100644
      colour = metal * (0.40 + 0.86 * skin.b);
      // Streaks of dirt that have run down.
      float run = noise(vec2(vPlace.x * 1.3, vPlace.y * 0.33) + 13.0);
-@@ -674,7 +811,7 @@ void main() {
+@@ -674,7 +907,7 @@ void main() {
      // The milk leaves a pale crust on what stands in it.
      float crust = smoothstep(1.7, 0.1, vWorld.y + (noise(vPlace * vec2(1.5, 0.7) + 3.0) - 0.5) * 2.6 + (skin.b - 0.5)) * smoothstep(-7.0, -11.0, vWorld.z);
      colour = mix(colour, vec3(0.50, 0.56, 0.42) * (0.6 + 0.6 * skin.b), crust * 0.75);
@@ -2276,7 +2610,7 @@ index dcdeb2c..076a9a2 100644
      vec3 lines = texture2D(circuitMap, vPlace / 6.0 + vTint.br * 5.0).rgb;
      float number = floor(vTint.g * 40.0) * 0.13;
      float lit = lines.r * step(1.0 - vMark.w, noise(vPlace * 0.42 + vTint.rg * 17.0) * 0.9 + 0.1) * step(0.02, vMark.w);
-@@ -709,6 +846,8 @@ void main() {
+@@ -709,6 +942,8 @@ void main() {
      float joint = smoothstep(0.492, 0.498, abs(fract(vPlace.x / 4.6 + 0.5) - 0.5));
      colour *= 1.0 - 0.7 * joint;
      way = normalize(way + 0.16 * vec3(noise(vWorld.xz * 2.3) - 0.5, 0.0, noise(vWorld.zx * 2.1 + 9.0) - 0.5));
@@ -2285,7 +2619,31 @@ index dcdeb2c..076a9a2 100644
      shine = 0.95;
    } else if (kind < 5.5) {
      colour = vec3(0.0);
-@@ -763,7 +902,7 @@ void main() {
+@@ -754,7 +989,22 @@ void main() {
+   colour *= vTint.rgb;
+   way = normalize(way);
+   float open = vTint.a;
+-  if (kind > 1.5 && kind < 7.5) { outside = max(isFrozen, outsideOf(vWorld)); }
++  if (kind > 1.5 && kind < 7.5) {
++    outside = max(isFrozen, outsideOf(vWorld));
++    // Snow has drifted over the Vex plates out there too, with bare patches between.
++    float drifted = outside * smoothstep(0.55, 0.80, facing.y) * smoothstep(0.30, 0.52, noise(vWorld.xz * 0.31 + 3.0) * 0.6 + noise(vWorld.xz * 1.1) * 0.4 + 0.12 * uSnowfall);
++    colour = mix(colour, ink(186.0, 200.0, 212.0) * (0.80 + 0.25 * noise(vWorld.xz * 2.3)), 0.92 * drifted);
++    way = normalize(mix(way, facing, drifted));
++    shine *= 1.0 - drifted;
++  }
++  if (uSnowBlow * outside > 0.01) {
++    // The wind drives snow over the ground in long thin tongues.
++    vec2 swept = vWorld.xz - uSnowDrift;
++    float tongues = noise(vec2(swept.x * 0.106666667, swept.y * 0.426666667)) * 0.62 + noise(vec2(swept.x * 0.213333333, swept.y * 0.853333333) + 40.0) * 0.38;
++    float flying = smoothstep(0.62 - 0.16 * uSnowBlow, 0.76 - 0.14 * uSnowBlow, tongues) * min(1.0, uSnowBlow * 1.8);
++    flying *= outside * smoothstep(0.35, 0.75, facing.y) * (1.0 - smoothstep(50.0, 170.0, away));
++    colour = mix(colour, ink(214.0, 222.0, 232.0), 0.75 * flying);
++  }
+   vec3 light = lightAt(way, facing, open, outside);
+   vec3 shown = colour * light + glow;
+   if (shine > 0.0) {
+@@ -763,7 +1013,7 @@ void main() {
      vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
      float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
      shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
@@ -2294,6 +2652,14 @@ index dcdeb2c..076a9a2 100644
      float gleam = pow(max(0.0, dot(way, normalize(toEye + lampWay))), 24.0);
      shown += colour * gleam * shine * 1.9 * open * (1.0 - outside) * (1.0 - 0.7 * iceAt(vWorld));
    }
+@@ -780,6 +1030,7 @@ export function makeAir(THREE) {
+     uTime: { value: 0 },
+     uCharge: { value: 0 },
+     uFlash: { value: 0 },
++    uMistTime: { value: 0 },
+     uCloudy: { value: 0 },
+     uAir: { value: 1 },
+     uCameraOut: { value: 0 },
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-machine.js b/main-site/js/explore/ponds/well-of-infinitude-around-machine.js
 new file mode 100644
 index 0000000..bf05648
@@ -2532,7 +2898,7 @@ index 0000000..bf05648
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-plan.js b/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
-index b90868f..05445aa 100644
+index b90868f..f334648 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
 @@ -15,9 +15,9 @@ export const MIDDLE = { x: 0, z: -28 };
@@ -2547,7 +2913,7 @@ index b90868f..05445aa 100644
  ];
  // The top of the roof over the lake.
  export const ROOF_TOP = 88;
-@@ -77,12 +77,55 @@ export function roofAt(bend, share) {
+@@ -77,12 +77,74 @@ export function roofAt(bend, share) {
  /* The way out                                                          */
  /* ------------------------------------------------------------------ */
  
@@ -2569,19 +2935,39 @@ index b90868f..05445aa 100644
 +export const CANYON = { x: 5, from: 204, to: 260, half: 9, floor: 19.05 };
 +
 +// The chasm between the hall and the ice: a deep pit in the rock with milk at its
-+// bottom. Its middle, half its width and depth, and where its roof lies.
-+export const CHASM = { x: 2, z: 121.5, wide: 14, deep: 13.4, wall: 27, top: 37 };
-+// The cleft that leads from it into the hall: a crack between two leaning rocks.
-+export const CLEFT = { x: 2.5, half: 2.6, from: 98.8, to: 110, top: 25 };
++// bottom. Its middle, half its width and depth, and where its roof lies: high up in
++// the bright mist, where nobody sees it.
++export const CHASM = { x: 2, z: 121.5, wide: 14, deep: 13.4, wall: 35, top: 42.5 };
++// The path that leads from it into the hall, between two huge walls of ice that never
++// meet. `half` is half its width at the floor; `top` is as high as one can rise in it.
++export const CLEFT = { x: 2.5, half: 2.3, from: 97.5, to: 111, top: 41 };
 +
-+// Half the width of the cleft itself: it widens on the way up, so that a broad bright
-+// gap stands between the shoulders of its rocks, and is round at its top.
-+export function cleftAt(y) {
-+  const wide = CLEFT.half + 1.7 * smooth(4, 14, y);
-+  const crown = CLEFT.top - 1;
-+  const round = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (y - 14) / (crown - 14)), 2)));
-+  // The two rocks lie in one another above it.
-+  return wide * round - 2.8 * smooth(CLEFT.top - 2.5, CLEFT.top, y);
++// The middle of the path at a height and a z. It bends a little to and fro both ways,
++// so that the light between the walls is a crooked line.
++export function cleftMiddleAt(y, z) {
++  return CLEFT.x + 0.95 * Math.sin((z - 97) * 0.46) + 1.7 * smooth(3, 11, y) * smooth(38, 26, y) * Math.sin(y * 0.4 + 0.2);
++}
++
++// How far the wall on one side (-1 west, 1 east) stands from that middle. It is narrow
++// for a long way up and then opens to a wide V, wider towards the chasm. The west wall
++// ends in one round shoulder, the east one goes back in steps.
++export function cleftHalfAt(y, z, side) {
++  const wide = CLEFT.half - 0.3 * smooth(3, 10, y) + 1.1 * smooth(13, 21, y);
++  let opens = 6.4 * smooth(20.5, 28, y) + 1.6 * smooth(28, 38, y);
++  if (side > 0) {
++    opens = 2 * smooth(13.5, 18, y) + 3.2 * smooth(18.5, 24, y) + 5.4 * smooth(24, 34, y);
++  }
++  return wide + opens * mix(0.6, 1, smooth(99, 109, z));
++}
++
++// How far a place is from the path's two walls: above 0 between them, below 0 in one.
++export function betweenCleftBy(x, y, z) {
++  const aside = x - cleftMiddleAt(y, z);
++  let side = 1;
++  if (aside < 0) {
++    side = -1;
++  }
++  return cleftHalfAt(y, z, side) - Math.abs(aside);
 +}
 +
 +// How far the chasm's wall is from its middle, on the way `turn`.
@@ -2598,15 +2984,14 @@ index b90868f..05445aa 100644
 +  return Math.min(side, CHASM.top - y);
 +}
 +
-+// The same for the cleft, which leans a little to the left on its way up.
++// The same for the path between the hall and the chasm.
 +export function inCleftBy(x, y, z) {
-+  const lean = CLEFT.x - 0.05 * Math.max(0, y);
-+  return Math.min(CLEFT.half - Math.abs(x - lean), CLEFT.top - y, z - CLEFT.from, CLEFT.to - z);
++  return Math.min(betweenCleftBy(x, y, z), CLEFT.top - y, z - CLEFT.from, CLEFT.to - z);
 +}
  
  // The passage at a z: { x, floor, radius }.
  export function passageAt(z) {
-@@ -124,12 +167,12 @@ export function hillAt(x, z) {
+@@ -124,12 +186,12 @@ export function hillAt(x, z) {
    height += (0.5 - ridge) * 24 + (0.5 - small) * 9 + (noise(x * 0.13, 2, z * 0.13) - 0.5) * 4;
    // Behind the hall it stands high over the passage, and ends in a cliff there.
    const aside = Math.abs(x - CANYON.x);
@@ -2622,7 +3007,7 @@ index b90868f..05445aa 100644
      const beside = smooth(40, 20, aside) * smooth(CANYON.to + 26, CANYON.to - 6, z);
      height = mix(height, Math.max(height, wallHigh), beside * along);
      const floor = mix(CANYON.floor - 0.3 + (noise(x * 0.4, 6, z * 0.4) - 0.5) * 0.7, -40, smooth(CANYON.to - 3, CANYON.to + 34, z));
-@@ -144,15 +187,36 @@ export function hillAt(x, z) {
+@@ -144,15 +206,36 @@ export function hillAt(x, z) {
  
  // Where the floor ends at the milk, as in Fishing: it steps back in the middle.
  export const EDGE = { left: -9.6, middle: -5.2, right: -10.2, from: -5, to: 5.7 };
@@ -2645,7 +3030,7 @@ index b90868f..05445aa 100644
 +  hall: [-12, 40, 38, 82],
 +  back: [18.5, 40, 82, 95],
 +  causeway: [-4, 3.2, 82, 100],
-+  cleft: [-0.6, 5.8, 100, 110],
++  cleft: [-1.4, 6.6, 100, 110],
 +  chasm: [-2, 7, 110, 131.5],
  };
  // The gateway in the tall wall.
@@ -2706,7 +3091,7 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..31f4b44 100644
+index 6c65430..1f9b78d 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
 @@ -3,9 +3,11 @@
@@ -2724,7 +3109,7 @@ index 6c65430..31f4b44 100644
  //
  // The pond (js/fishing/ponds/well-of-infinitude.js) paints most of that flat for one
  // who stands still. Here only its water, its sky and its light stay; everything else
-@@ -18,16 +20,19 @@ import { addSparks } from "../../fishing/scene-sparks.js";
+@@ -18,16 +20,20 @@ import { addSparks } from "../../fishing/scene-sparks.js";
  import { seededRandom } from "../../fishing/fish-models.js";
  import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
  import { ROCK, buildBanks, buildCavern, buildFarHills, buildHill, buildIcicles, buildOutside, buildPassage, rockDepthAt } from "./well-of-infinitude-around-cavern.js";
@@ -2736,10 +3121,11 @@ index 6c65430..31f4b44 100644
 +import { buildHall } from "./well-of-infinitude-around-hall.js";
  import { AIR_GLSL, makeAir, makeSolidMaterial, makeSurfaces } from "./well-of-infinitude-around-look.js";
 -import { LAKE_LEVEL, hillAt, inPassageBy, insideBy, mix, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
-+import { ICE_BACK, ICE_UP, LAKE_LEVEL, PASSAGE, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, isMilkAt, mix, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
++import { CANYON, ICE_BACK, ICE_UP, LAKE_LEVEL, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, isMilkAt, mix, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
  import { buildArms, buildLakeThings, buildProw } from "./well-of-infinitude-around-prow.js";
  import { makeTilingNoise } from "./sunken-lair-around-look.js";
  import { makeWorks } from "./sunken-lair-around-shapes.js";
++import { createPondSnow } from "../pond-snow.js";
  
  // The hill stands in the mist, which lies this far below the lake.
 -export const MIST_SEA = { level: 38, halfWidth: 215, halfDepth: 235, middleZ: -10, white: "#8fa0b2", gap: "#5d7086", paintClouds };
@@ -2747,7 +3133,7 @@ index 6c65430..31f4b44 100644
  // How far there is anything to stand on.
  const LAND_REACH = 330;
  
-@@ -109,7 +114,7 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -109,7 +115,7 @@ function makeLake(THREE, quality, air, milkMap) {
    const cell = countFor(quality, 3, 4.2, 7);
    const [left, far] = [-96, -148];
    const across = Math.ceil(192 / cell);
@@ -2756,7 +3142,7 @@ index 6c65430..31f4b44 100644
    const positions = [];
    const indices = [];
    for (let row = 0; row <= back; row += 1) {
-@@ -120,9 +125,12 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -120,9 +126,12 @@ function makeLake(THREE, quality, air, milkMap) {
    for (let row = 0; row < back; row += 1) {
      for (let column = 0; column < across; column += 1) {
        const [x, z] = [left + (column + 0.5) * cell, far + (row + 0.5) * cell];
@@ -2772,7 +3158,20 @@ index 6c65430..31f4b44 100644
          continue;
        }
        const here = row * (across + 1) + column;
-@@ -187,7 +195,10 @@ function makeLake(THREE, quality, air, milkMap) {
+@@ -145,8 +154,11 @@ function makeLake(THREE, quality, air, milkMap) {
+         .replace(/float waterShoreDistance\(vec2 point\) \{/, "float waterShoreDistance(vec2 point) {\n  return 40.0;")
+         .replace(/float waterNearShore\(vec2 point\) \{/, "float waterNearShore(vec2 point) {\n  return 0.0;");
+     };
++    // Nothing drips into the milk of the chasm, so no rings show on it there.
+     const fragment = openWater(material.fragmentShader)
+-      .replace("void main() {", AIR_GLSL + "uniform sampler2D milkMap;\nvoid main() {")
++      .replace(/\buRain\b/g, "dripsHere")
++      .replace("uniform float dripsHere;", "uniform float uRain;\nfloat dripsHere = 0.0;")
++      .replace("void main() {", AIR_GLSL + "uniform sampler2D milkMap;\nvoid main() {\n  dripsHere = uRain * (1.0 - smoothstep(" + (DRY_FROM - 7).toFixed(1) + ", " + DRY_FROM.toFixed(1) + ", vWorld.z));")
+       .replace("vec3 mirroredSky(vec3 direction, vec3 origin) {", MIRRORED)
+       .replace("float fogAmount =", MILK);
+     mesh.material = new THREE.ShaderMaterial({ uniforms: Object.assign({}, material.uniforms, air, { milkMap: { value: milkMap } }), vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
+@@ -187,7 +199,10 @@ function makeLake(THREE, quality, air, milkMap) {
  const LAMPS = [
    [-14.5, 18.5, -56.2, 4, 0.22, 0.56, 0.47], [-17, 12, -57, 19, 0.035, 0.10, 0.075], [-19, 6.5, -57.5, 17, 0.035, 0.09, 0.07], [-14.5, 18.5, -56.2, 1.0, 0.8, 1.6, 1.5],
    [-42.5, 27.9, -78, 1.9, 0.4, 0.9, 1.0], [-12.6, 44, -78, 1.9, 0.4, 0.9, 1.0], [6.4, 33.1, -72, 1.7, 0.4, 0.9, 1.0], [26.2, 33.8, -76, 1.9, 0.4, 0.9, 1.0], [34.1, 38, -76, 2, 0.4, 0.9, 1.0], [14.8, 23.2, -62, 1.9, 0.4, 0.9, 1.0], [34.4, 34.5, -76, 1.2, 0.4, 0.9, 1.0], [-27.1, 27.3, -74, 1.3, 0.4, 0.9, 1.0], [44.7, 54.8, -82, 1.4, 0.4, 0.9, 1.0],
@@ -2784,7 +3183,7 @@ index 6c65430..31f4b44 100644
  ];
  
  const LAMP_VERTEX = `
-@@ -250,10 +261,10 @@ function makeLamps(THREE, air) {
+@@ -250,10 +265,10 @@ function makeLamps(THREE, air) {
  
  // Light that comes down through the dust: [from, to, how wide at both, colour]. The
  // first falls into the ice cave from its right (as SHAFT_FROM in -look.js has it),
@@ -2798,7 +3197,7 @@ index 6c65430..31f4b44 100644
  ];
  
  const SHAFT_VERTEX = `
-@@ -339,13 +350,24 @@ function outsideAt(place) {
+@@ -339,13 +354,46 @@ function outsideAt(place) {
      return 0;
    }
    // The end of the passage is half in the open.
@@ -2813,18 +3212,40 @@ index 6c65430..31f4b44 100644
    return over;
  }
  
-+// How dry a place is, 0 to 1: the milk drips from the cavern's and the chasm's roof
-+// only, so it is dry outside, and in the cleft and the ice too.
++// How much of the outside a place is in, for the snow: 1 out in it, 0 where there is
++// none. The hill's own inside counts as indoors.
++function snowShareAt(eye) {
++  return outsideAt(eye);
++}
++
++// How much of the wind outside is heard at a place: all of it out there, and less and
++// less on the way in through the ice.
++function openAirAt(eye) {
++  const throughIce = 0.45 * smooth(136, 206, eye.z) * smooth(-7, -2, inPassageBy(eye.x, eye.y, Math.min(eye.z, 207)));
++  return Math.max(outsideAt(eye), throughIce);
++}
++
++// Where the snow falls for whoever stands in the ice cave and looks out of it: round
++// the middle of the canyon.
++const SNOW_IN_CANYON = { x: CANYON.x, y: CANYON.floor + 6, z: 226 };
++// What is indoors, for the snow's shaders: the cave and the tunnel, up to the ragged
++// edge of the ice.
++const SNOW_INDOORS = "spot.z < 208.5 && spot.z > 90.0 && abs(spot.x) < 24.0 && spot.y < 38.0";
++
++// From this z on nothing drips: the path between the walls of ice begins here.
++const DRY_FROM = 98;
++
++// How dry a place is, 0 to 1: the milk drips from the roof of the big cavern with the
++// lake and the hall only, so it is dry on the path to the chasm and all the way on
++// through the ice, and outside.
 +function drynessAt(place) {
-+  const inRock = smooth(-1.5, 0.5, inCleftBy(place.x, place.y, place.z));
-+  const inIce = smooth(PASSAGE[0][2] + 0.5, PASSAGE[0][2] + 4, place.z);
-+  return Math.max(outsideAt(place), inRock, inIce);
++  return Math.max(outsideAt(place), smooth(DRY_FROM - 7, DRY_FROM, place.z));
 +}
 +
  // The stone close round someone who flies through the rock itself, so that there is
  // never a hollow shell to look into. The deeper one is, the closer it comes. It is
  // always drawn, tiny where it is not needed, and so it also tells where the eye is.
-@@ -369,6 +391,24 @@ function makeStoneAround(THREE, solid) {
+@@ -369,6 +417,24 @@ function makeStoneAround(THREE, solid) {
    return { mesh, eye };
  }
  
@@ -2849,8 +3270,15 @@ index 6c65430..31f4b44 100644
  // A number from the weather, or `other` where it says nothing.
  function numberOr(value, other) {
    if (Number.isFinite(value)) {
-@@ -392,7 +432,7 @@ export async function buildAround(THREE, options) {
+@@ -390,9 +456,14 @@ export async function buildAround(THREE, options) {
+   const surfaces = await makeSurfaces(THREE, quality, breathe);
+   onProgress(0.3);
    const air = makeAir(THREE);
++  const snow = createPondSnow(THREE, { quality, isIndoors: SNOW_INDOORS, flakeColour: [0.72, 0.75, 0.84], gustColour: [0.52, 0.55, 0.65], isMotionReduced: isStill });
++  group.add(...snow.things);
++  for (const name of ["uSnowfall", "uSnowBlow", "uSnowDrift"]) {
++    air[name] = snow.uniforms[name];
++  }
    const solid = makeSolidMaterial(THREE, surfaces, air, quality);
    const works = makeWorks(THREE, countFor(quality, 2, 1, 0));
 -  const steps = [buildCavern, buildIcicles, buildBanks, buildPassage, buildHill, buildOutside, buildFarHills, buildProw, buildArms, buildLakeThings, buildFloor, buildTallWall, buildHall];
@@ -2858,18 +3286,47 @@ index 6c65430..31f4b44 100644
    for (let index = 0; index < steps.length; index += 1) {
      steps[index](works);
      await breathe();
-@@ -440,8 +480,7 @@ export async function buildAround(THREE, options) {
+@@ -430,6 +501,8 @@ export async function buildAround(THREE, options) {
+   const sky = pond.sky.uniforms;
+   const cavernAir = new THREE.Color("#8f8c66");
+   const outsideAir = air.uOutsideAir.value;
++  const calmAir = outsideAir.clone();
++  const stormAir = new THREE.Color("#a3abbf");
+   const nightTop = new THREE.Color("#454668");
+   const nightLow = new THREE.Color("#bdb2cc");
+   const nightCloud = new THREE.Color("#a79fbe");
+@@ -440,8 +513,9 @@ export async function buildAround(THREE, options) {
      sheets: [],
      groundAt,
      groundReach: LAND_REACH,
 -    // Milk drips from the cavern's roof only: how far a place is out of that, 0 to 1.
 -    drynessAt: outsideAt,
 +    drynessAt,
++    snowShareAt,
++    openAirAt,
      // Moves the milk and the lights, lets a storm charge them, and changes the air
      // between the cavern and the open ice.
      update(seconds, weather) {
-@@ -469,15 +508,28 @@ export async function buildAround(THREE, options) {
+@@ -450,6 +524,8 @@ export async function buildAround(THREE, options) {
+         clock = seconds;
+       }
+       air.uTime.value = clock;
++      // Starts again after whole turns of the clouds in the mist.
++      air.uMistTime.value = (clock * 0.05) % (Math.PI * 20);
+       let flash = 0;
+       let storminess = 0;
+       let wetness = 0;
+@@ -467,23 +543,47 @@ export async function buildAround(THREE, options) {
+       sparks.setWeather({ storminess, lightningGlow: flash });
+       sparks.animate(clock);
        air.uCameraOut.value = outside;
++      // From inside the snow is only seen through the opening of the ice cave.
++      const isBySnow = outside > 0 || eye.z > 168;
++      let snowMiddle = eye;
++      if (outside < 0.5) {
++        snowMiddle = SNOW_IN_CANYON;
++      }
++      snow.update({ weather, seconds, eye, middle: snowMiddle, share: Math.max(outside, 0.5 * Number(isBySnow)) });
        air.uAir.value = Math.min(1.35, Math.max(0.5, pond.fog.density / Math.max(0.0001, plainDensity)));
        // Nobody in the cavern sees the hill, and nobody outside sees the cavern.
 -      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
@@ -2899,6 +3356,908 @@ index 6c65430..31f4b44 100644
 +      lake.mesh.visible = outside < 0.98 && !isInIce;
 +      // From the hall a bit of it shows through the cleft and the tunnel.
 +      pond.sky.mesh.visible = !isFarIn || eye.z > 30;
++      // The more it snows, the whiter the air and the sky are, and the nearer the mist.
++      const whiteness = smooth(0.1, 0.9, snow.uniforms.uSnowfall.value);
++      outsideAir.copy(calmAir).lerp(stormAir, whiteness);
        pond.fog.color.copy(cavernAir).lerp(outsideAir, outside);
-       sky.zenithColour.value.copy(nightTop);
-       sky.horizonColour.value.copy(nightLow);
+-      sky.zenithColour.value.copy(nightTop);
+-      sky.horizonColour.value.copy(nightLow);
+-      sky.hazeColour.value.copy(nightLow);
+-      sky.cumulusAmount.value = 0.45;
+-      sky.cirrusAmount.value = 0.7;
++      pond.fog.density += 0.012 * outside * whiteness * whiteness;
++      sky.zenithColour.value.copy(nightTop).lerp(stormAir, whiteness * 0.9);
++      sky.horizonColour.value.copy(nightLow).lerp(stormAir, whiteness);
++      sky.hazeColour.value.copy(nightLow).lerp(stormAir, whiteness);
++      sky.cumulusAmount.value = 0.45 * (1 - whiteness);
++      sky.cirrusAmount.value = 0.7 * (1 - whiteness);
+       sky.cloudLit.value.copy(nightCloud);
+       sky.glowStrength.value = 0;
+     },
+@@ -492,8 +592,10 @@ export async function buildAround(THREE, options) {
+     setQuality() {},
+     setMotionReduced(flag) {
+       isStill = flag;
++      snow.setMotionReduced(flag);
+     },
+     dispose() {
++      snow.dispose();
+       // The lake's uniforms are the pond's own, so only its material goes.
+       disposeAround(group);
+     },
+diff --git a/main-site/js/explore/room-weather.js b/main-site/js/explore/room-weather.js
+index f90a5aa..066a407 100644
+--- a/main-site/js/explore/room-weather.js
++++ b/main-site/js/explore/room-weather.js
+@@ -1,6 +1,7 @@
+ // Explore: the weather outside a room, which is the snow at Restricted: a calm
+ // fall, steady snow, and now and then a snowstorm like those on Europa. No other
+-// room has changing weather.
++// room has changing weather. The snow outside the Well of Infinitude is told of here
++// too: that is a pond, whose weather is Fishing's own (pond-snow.js draws its snow).
+ //
+ // It is the weather of Fishing (js/fishing/weather.js): worked out from an id
+ // and the shared clock alone, so everybody at a map sees the same storm at the
+@@ -10,6 +11,7 @@
+ //
+ // The file has no DOM and no Three.js in it:
+ //   hasRoomWeather(map), createRoomWeather(map, { clock, debug, onNews })
++//   hasSnowOutside(map), tellSnowNews(weather, sceneId, onNews) for ponds
+ //   roomAnnouncement(sceneId, from, to), roomArrival(sceneId, phase)
+ //   createStormDrive(), which turns a moment's weather into the few smooth
+ //   numbers it is drawn with (rooms/crypt-security-storm.js)
+@@ -46,6 +48,19 @@ const ROOMS = {
+   },
+ };
+ 
++// The ponds where it snows out in the open while something else falls at the water. The
++// words speak of both, as nobody knows where the orb is when they're read out.
++const PONDS = {
++  "well-of-infinitude": {
++    storm: "Sparks are starting to fly in the cavern, and a snowstorm's picking up outside.",
++    calmer: "The sparks are dying down, and the snowstorm's easing off. Just dripping milk in here and steady snow out there.",
++    fall: "Vex milk's starting to drip in the cavern, and it's snowing harder outside.",
++    over: "The dripping has stopped, and there's only a little snow falling outside now.",
++    stormNow: "Sparks are flying in the cavern right now, and there's a snowstorm outside.",
++    fallNow: "Vex milk's dripping in the cavern right now, and it's snowing pretty hard outside.",
++  },
++};
++
+ // How fast the wind carries snow, metres a second at full strength.
+ const FASTEST_WIND = 24;
+ // How long the numbers take to follow: the wind, and going indoors.
+@@ -60,9 +75,22 @@ export function hasRoomWeather(map) {
+   return map.kind === "room" && Object.hasOwn(ROOMS, map.sceneId);
+ }
+ 
++// Whether a map is a pond with snow outside.
++export function hasSnowOutside(map) {
++  return map.kind === "pond" && Object.hasOwn(PONDS, map.sceneId);
++}
++
++// The words of a room or a pond with snow outside.
++function wordsOf(sceneId) {
++  if (Object.hasOwn(PONDS, sceneId)) {
++    return PONDS[sceneId];
++  }
++  return ROOMS[sceneId];
++}
++
+ // What to say when the weather goes from one phase to another, or null.
+ export function roomAnnouncement(sceneId, fromPhase, toPhase) {
+-  const words = ROOMS[sceneId];
++  const words = wordsOf(sceneId);
+   if (toPhase === "storm") {
+     return words.storm;
+   }
+@@ -81,14 +109,32 @@ export function roomAnnouncement(sceneId, fromPhase, toPhase) {
+ // What to say about the weather somebody walks into, or null when it's calm.
+ export function roomArrival(sceneId, phase) {
+   if (phase === "storm") {
+-    return ROOMS[sceneId].stormNow;
++    return wordsOf(sceneId).stormNow;
+   }
+   if (phase === "rain") {
+-    return ROOMS[sceneId].fallNow;
++    return wordsOf(sceneId).fallNow;
+   }
+   return null;
+ }
+ 
++// Hands onNews(text) the words for screen readers whenever the live `weather` changes,
++// and for the weather somebody walks into.
++export function tellSnowNews(weather, sceneId, onNews) {
++  let isArriving = true;
++  weather.on("phase", ({ from, to }) => {
++    let news = roomAnnouncement(sceneId, from, to);
++    if (isArriving) {
++      news = roomArrival(sceneId, to);
++    }
++    if (news !== null) {
++      onNews(news);
++    }
++  });
++  weather.on("change", () => {
++    isArriving = false;
++  });
++}
++
+ // The live weather of a room map. `clock` is { now } with the time since 1970,
+ // `debug` as in js/fishing/weather.js, onNews(text) gets the words for screen
+ // readers. It is that file's weather, but the phase
+@@ -101,19 +147,7 @@ export function createRoomWeather(map, { clock, debug = null, onNews = () => {}
+     timing = null;
+   }
+   const weather = createWeather({ pondId: ROOMS[map.sceneId].seedId, clock, debug, timing });
+-  let isArriving = true;
+-  weather.on("phase", ({ from, to }) => {
+-    let news = roomAnnouncement(map.sceneId, from, to);
+-    if (isArriving) {
+-      news = roomArrival(map.sceneId, to);
+-    }
+-    if (news !== null) {
+-      onNews(news);
+-    }
+-  });
+-  weather.on("change", () => {
+-    isArriving = false;
+-  });
++  tellSnowNews(weather, map.sceneId, onNews);
+   return {
+     ...weather,
+     currentState() {
+diff --git a/main-site/js/explore/rooms/crypt-security-grain.js b/main-site/js/explore/rooms/crypt-security-grain.js
+index ba98de1..5d61e7b 100644
+--- a/main-site/js/explore/rooms/crypt-security-grain.js
++++ b/main-site/js/explore/rooms/crypt-security-grain.js
+@@ -187,12 +187,18 @@ function makeTexture(THREE, size, readAt, steepness, most) {
+   return texture;
+ }
+ 
++// Only the combed snow, for driven snow somewhere else (../pond-snow.js). `size` is a
++// power of two.
++export function createStrands(THREE, size) {
++  return makeTexture(THREE, size, strandsAt, 1.1, 0.9);
++}
++
+ // The three textures; `rest` lets the page breathe between them.
+ export async function createGrain(THREE, quality, rest) {
+   const size = SIZES[quality];
+   const ice = makeTexture(THREE, size, iceAt, 1.6, 0.42);
+   await rest();
+-  const strands = makeTexture(THREE, size, strandsAt, 1.1, 0.9);
++  const strands = createStrands(THREE, size);
+   await rest();
+   const drifts = makeTexture(THREE, size, driftsAt, 1.6, 0.8);
+   await rest();
+diff --git a/main-site/js/explore/rooms/crypt-security-shades.js b/main-site/js/explore/rooms/crypt-security-shades.js
+index 0c9fe4c..9aa3bd2 100644
+--- a/main-site/js/explore/rooms/crypt-security-shades.js
++++ b/main-site/js/explore/rooms/crypt-security-shades.js
+@@ -2,6 +2,7 @@
+ // for the land, the ice and the building, one for the sky with Jupiter, one for
+ // the falling snow and one for the gleam of the lamps. The colours were measured
+ // in the pictures of the raid's own place on Europa (refs 01 to 08).
++import { SNOW_NOISE, snowShaders } from "../snow-flakes.js";
+ import { HALL_AT } from "./crypt-security-plan.js";
+ 
+ // What the first number of `trait` means, so that one material does it all.
+@@ -24,24 +25,6 @@ const JUPITER_WIDE = 0.31;
+ // The pale blue air of a snowstorm, after Bungie's pictures of the storms on Europa.
+ export const STORM_AIR = [0.078, 0.087, 0.150];
+ 
+-const NOISE = `
+-  float hashOf(vec3 place) {
+-    place = fract(place * vec3(0.1031, 0.1030, 0.0973));
+-    place += dot(place, place.yxz + 33.33);
+-    return fract((place.x + place.y) * place.z);
+-  }
+-  float noiseOf(vec3 place) {
+-    vec3 cell = floor(place);
+-    vec3 part = fract(place);
+-    part = part * part * (3.0 - 2.0 * part);
+-    vec4 low = vec4(hashOf(cell), hashOf(cell + vec3(1.0, 0.0, 0.0)), hashOf(cell + vec3(0.0, 1.0, 0.0)), hashOf(cell + vec3(1.0, 1.0, 0.0)));
+-    vec4 high = vec4(hashOf(cell + vec3(0.0, 0.0, 1.0)), hashOf(cell + vec3(1.0, 0.0, 1.0)), hashOf(cell + vec3(0.0, 1.0, 1.0)), hashOf(cell + vec3(1.0, 1.0, 1.0)));
+-    vec4 both = mix(low, high, part.z);
+-    vec2 across = mix(both.xz, both.yw, part.x);
+-    return mix(across.x, across.y, part.y);
+-  }
+-`;
+-
+ // The colour of the air a way off, without stars or Jupiter: far land melts
+ // into it. Then the haze that the lamps light up along a line of sight.
+ const AIR = `
+@@ -127,7 +110,7 @@ const SURFACE_FRAGMENT = `
+   varying vec3 vTint;
+   varying vec4 vTrait;
+   varying vec3 vLight;
+-  ${NOISE}
++  ${SNOW_NOISE}
+   ${AIR}
+   ${FINISH}
+   const vec3 SUN = vec3(${SUN.join(", ")});
+@@ -555,7 +538,7 @@ const SKY_FRAGMENT = `
+   uniform float uIsUnder;
+   uniform sampler2D uStrands;
+   varying vec3 vWay;
+-  ${NOISE}
++  ${SNOW_NOISE}
+   ${AIR}
+   ${FINISH}
+   const vec3 JUPITER = vec3(${JUPITER.join(", ")});
+@@ -609,151 +592,19 @@ const SKY_FRAGMENT = `
+   }
+ `;
+ 
+-// Flakes in a box that goes along with the eye, blown by the wind. Only the
+-// first of them fall on a calm night; the storm brings out the others, and
+-// stretches them into streaks along the way they fly.
+-const FLAKE_VERTEX = `
+-  uniform float uSeconds;
+-  uniform float uPixels;
+-  uniform float uIsUnder;
+-  uniform float uSnowBlow;
+-  uniform float uFlakeShare;
+-  uniform vec3 uEye;
+-  uniform vec3 uFlakeDrift;
+-  uniform vec3 uFlakeWay;
+-  attribute float speed;
+-  attribute float turn;
+-  varying float vShare;
+-  varying vec3 vColour;
+-  varying vec2 vStreak;
+-  varying float vStretch;
+-  const vec3 LAMP = vec3(${LAMP.join(", ")});
+-  void main() {
+-    // The storm's own flakes keep closer to the eye, where they count.
+-    float isStorm = step(0.0001, turn);
+-    vec3 box = mix(vec3(48.0, 28.0, 48.0), vec3(24.0, 14.0, 24.0), isStorm);
+-    // They don't all fly as fast, so no two gusts look the same. In steps, so that
+-    // each still flies whole boxes before the drift starts again.
+-    float pace = 1.0 + isStorm * 0.1 * (floor(fract(speed * 7.3) * 5.0) - 2.0);
+-    vec3 drift = uFlakeDrift * pace - vec3(0.0, speed * 0.7 * uSeconds, 0.0) + vec3(sin(uSeconds * speed + position.x * 9.0), 0.0, cos(uSeconds * speed + position.z * 9.0)) * 0.5;
+-    vec3 place = mod(position * box + drift - uEye, box) - box * 0.5 + uEye;
+-    vec4 seen = modelViewMatrix * vec4(place, 1.0);
+-    float far = length(seen.xyz);
+-    vShare = smoothstep(0.8, 3.0, far) * smoothstep(24.0 - 12.0 * isStorm, 14.0 - 7.0 * isStorm, far) * (1.0 - uIsUnder) * smoothstep(turn - 0.02, turn, uFlakeShare);
+-    // None fall inside the building, which is open while you look into it.
+-    if (place.x < 42.0 && place.x > -184.0 && place.z > -24.0 - 14.0 * step(place.x, -98.0) && place.z < 27.0 + 8.0 * step(place.x, -98.0) && place.y < 21.0) { vShare = 0.0; }
+-    float lampAway = length(place - LAMP);
+-    vColour = vec3(0.30, 0.36, 0.48) * (1.0 - 0.25 * uSnowBlow) + vec3(1.0, 0.55, 0.2) * 1.2 / (1.0 + lampAway * lampAway / 40.0);
+-    // The way it flies as the eye sees it, y down as in the point's own picture.
+-    vec3 flight = mat3(modelViewMatrix) * uFlakeWay;
+-    vec2 across = flight.xy - seen.xy * (flight.z / min(seen.z, -0.5));
+-    vec2 driven = vec2(across.x, -across.y) / max(length(across), 0.05);
+-    // A streak looks the same the other way round, so the two never cancel out.
+-    const vec2 CALM = vec2(0.958, 0.287);
+-    if (dot(driven, CALM) < 0.0) { driven = -driven; }
+-    vStreak = normalize(mix(CALM, driven, uSnowBlow));
+-    // What comes straight at the eye stays short.
+-    vStretch = 3.6 * uSnowBlow * clamp(length(across) / max(length(flight), 0.1), 0.0, 1.0);
+-    gl_Position = projectionMatrix * seen;
+-    gl_PointSize = clamp(uPixels * (0.030 + 0.030 * speed) * (1.0 + 1.6 * uSnowBlow) / max(far, 0.5), 1.6, 12.0 + 24.0 * uSnowBlow);
+-  }
+-`;
+-// Each flake is a short streak along the wind.
+-const FLAKE_FRAGMENT = `
+-  uniform float uSnowBlow;
+-  varying float vShare;
+-  varying vec3 vColour;
+-  varying vec2 vStreak;
+-  varying float vStretch;
+-  ${FINISH}
+-  void main() {
+-    if (vShare <= 0.0) { discard; }
+-    vec2 spot = gl_PointCoord - 0.5;
+-    vec2 along = vec2(dot(spot, vStreak), dot(spot, vec2(-vStreak.y, vStreak.x)));
+-    float streak = smoothstep(0.5, 0.1, length(along * vec2(1.04 + 0.9 * uSnowBlow - 0.25 * vStretch, 3.55 + 0.6 * vStretch)));
+-    gl_FragColor = vec4(finishOf(vColour), streak * vShare * 0.75);
+-  }
+-`;
+-
+-// The thick of a storm: rings round the eye, one inside the other, on which snow
+-// is driven past in flecks and in torn veils. They are only there in a storm.
+-const GUST_VERTEX = `
+-  uniform vec3 uEye;
+-  attribute float wide;
+-  varying vec3 vPlace;
+-  varying vec3 vRing;
+-  void main() {
+-    vRing = vec3(position.xz, wide);
+-    vPlace = uEye + position * wide;
+-    gl_Position = projectionMatrix * modelViewMatrix * vec4(vPlace, 1.0);
+-  }
+-`;
+-const GUST_FRAGMENT = `
+-  uniform float uSnowfall;
+-  uniform float uSnowBlow;
+-  uniform vec2 uSnowDrift;
+-  uniform vec3 uFlakeWay;
+-  uniform vec3 uEye;
+-  uniform float uVeilShare;
+-  uniform sampler2D uStrands;
+-  varying vec3 vPlace;
+-  varying vec3 vRing;
+-  const vec3 LAMP = vec3(${LAMP.join(", ")});
+-  ${NOISE}
+-  ${FINISH}
+-  // The snow on an upright sheet at [metres along, metres up], which is this many
+-  // metres away: flecks, one to a cell, drawn out along the wind.
+-  float flecksAt(vec2 sheet, float away) {
+-    vec2 cell = sheet / (vec2(0.150, 0.032) * away);
+-    // Every row flies a little apart from the one below it.
+-    cell.x += 37.0 * hashOf(vec3(floor(cell.y), away, 2.0));
+-    vec3 corner = vec3(floor(cell), away);
+-    float chance = hashOf(corner);
+-    float least = 1.0 - 0.75 * uSnowBlow;
+-    if (chance < least) { return 0.0; }
+-    // How far past the least it is makes its size: that is chance enough.
+-    float size = 0.35 + 0.65 * (chance - least) / max(1.0 - least, 0.01);
+-    vec2 spot = fract(cell) - vec2(0.5, 0.3 + 0.4 * fract(chance * 57.0));
+-    return smoothstep(1.0, 0.25, length(spot * vec2(2.1, 5.5) / size)) * size;
+-  }
+-  // Torn veils of finer snow, thick here and thin there.
+-  float veilAt(vec2 sheet, float away) {
+-    float broad = texture2D(uStrands, vec2(sheet.y * 1.5, sheet.x * 0.5) / 40.0 + away * 0.13).a;
+-    float torn = texture2D(uStrands, vec2(sheet.y * 2.0, sheet.x * 0.5) / 20.0 + away * 0.07).b;
+-    return smoothstep(0.42, 0.95, broad * 0.65 + torn * 0.5);
+-  }
+-  void main() {
+-    // None gets inside the building, not even while it stands open.
+-    if (vPlace.x < 42.0 && vPlace.x > -184.0 && vPlace.z > -24.0 - 14.0 * step(vPlace.x, -98.0) && vPlace.z < 27.0 + 8.0 * step(vPlace.x, -98.0) && vPlace.y < 23.0) { discard; }
+-    float away = vRing.z;
+-    // Looking across the wind the snow flies past. Looking along it there is
+-    // nothing to see on the rings: the flakes come straight at you there.
+-    vec2 wind = abs(uFlakeWay.xz) / max(length(uFlakeWay.xz), 0.1);
+-    vec2 facing = abs(normalize(vRing.xy));
+-    float past = smoothstep(0.30, 0.80, facing.y) * wind.x;
+-    float past2 = smoothstep(0.30, 0.80, facing.x) * wind.y;
+-    float down = vPlace.y + dot(vPlace.xz, vec2(0.05, 0.03));
+-    float flecks = 0.0;
+-    float veil = 0.0;
+-    if (past > 0.02) {
+-      vec2 sheet = vec2(vPlace.x - uSnowDrift.x, down + 0.10 * vPlace.x * sign(uFlakeWay.x));
+-      flecks += flecksAt(sheet, away) * past;
+-      veil += veilAt(sheet, away) * past;
+-    }
+-    if (past2 > 0.02) {
+-      vec2 sheet = vec2(vPlace.z - uSnowDrift.y, down + 0.10 * vPlace.z * sign(uFlakeWay.z));
+-      flecks += flecksAt(sheet, away) * past2;
+-      veil += veilAt(sheet, away) * past2;
+-    }
+-    // The rings end softly above and below.
+-    float height = abs(vPlace.y - uEye.y) / away;
+-    float share = (flecks * 0.62 + veil * uVeilShare) * smoothstep(1.15, 0.55, height) * smoothstep(0.35, 0.9, uSnowBlow);
+-    if (share < 0.004) { discard; }
+-    vec3 toLamp = LAMP - vPlace;
+-    vec3 colour = vec3(0.175, 0.200, 0.300) + vec3(1.0, 0.50, 0.18) * 0.9 / (1.0 + dot(toLamp, toLamp) / 30.0);
+-    gl_FragColor = vec4(finishOf(colour), min(share, 0.85));
+-  }
+-`;
++// What is Restricted's own about its falling snow (../snow-flakes.js): the orange lamp
++// shines on it, and none falls inside the building, which is open while you look into it.
++const FALLING_SNOW = snowShaders({
++  declares: "const vec3 LAMP = vec3(" + LAMP.join(", ") + ");",
++  finish: FINISH,
++  flakeAway: "far",
++  hidesFlake: "if (place.x < 42.0 && place.x > -184.0 && place.z > -24.0 - 14.0 * step(place.x, -98.0) && place.z < 27.0 + 8.0 * step(place.x, -98.0) && place.y < 21.0) { vShare = 0.0; }",
++  hidesGust: "if (vPlace.x < 42.0 && vPlace.x > -184.0 && vPlace.z > -24.0 - 14.0 * step(vPlace.x, -98.0) && vPlace.z < 27.0 + 8.0 * step(vPlace.x, -98.0) && vPlace.y < 23.0) { discard; }",
++  coloursFlake: `float lampAway = length(place - LAMP);
++    vColour = vec3(0.30, 0.36, 0.48) * (1.0 - 0.25 * uSnowBlow) + vec3(1.0, 0.55, 0.2) * 1.2 / (1.0 + lampAway * lampAway / 40.0);`,
++  coloursGust: `vec3 toLamp = LAMP - vPlace;
++    vec3 colour = vec3(0.175, 0.200, 0.300) + vec3(1.0, 0.50, 0.18) * 0.9 / (1.0 + dot(toLamp, toLamp) / 30.0);`,
++});
+ 
+ // A lamp seen straight on: a small white heart, a soft disc and thin rays.
+ const GLEAM_VERTEX = `
+@@ -825,8 +676,8 @@ export function createShades(THREE, hasFinish, grain) {
+     land: new THREE.ShaderMaterial({ ...surface, defines: { ...defines } }),
+     building: new THREE.ShaderMaterial({ ...surface, defines: { ...defines, CAN_OPEN: "" } }),
+     sky: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.DoubleSide, depthWrite: false }),
+-    flakes: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: FLAKE_VERTEX, fragmentShader: FLAKE_FRAGMENT, transparent: true, depthWrite: false }),
+-    gusts: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: GUST_VERTEX, fragmentShader: GUST_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
++    flakes: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: FALLING_SNOW.flakes.vertexShader, fragmentShader: FALLING_SNOW.flakes.fragmentShader, transparent: true, depthWrite: false }),
++    gusts: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: FALLING_SNOW.gusts.vertexShader, fragmentShader: FALLING_SNOW.gusts.fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+     gleams: new THREE.ShaderMaterial({ uniforms, defines: { ...defines }, vertexShader: GLEAM_VERTEX, fragmentShader: GLEAM_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+   };
+ }
+diff --git a/main-site/js/explore/rooms/crypt-security-storm.js b/main-site/js/explore/rooms/crypt-security-storm.js
+index 052c985..8720e47 100644
+--- a/main-site/js/explore/rooms/crypt-security-storm.js
++++ b/main-site/js/explore/rooms/crypt-security-storm.js
+@@ -3,83 +3,22 @@
+ // everything a way off, and snow that the wind tears along. When it storms comes
+ // from ../room-weather.js. Here its numbers go to the shaders of
+ // crypt-security-shades.js, which draw the thick air and the snow that streams
+-// over the ground and the roof. The flakes are made here, and the storm seen
++// over the ground and the roof. The flakes come from ../snow-flakes.js, and the storm seen
+ // through the glass of the lab's dome in crypt-security-glass.js. No snow gets into
+ // the building.
+-import { DRIFT_REPEAT, createStormDrive } from "../room-weather.js";
++import { createStormDrive } from "../room-weather.js";
++import { FLAKES, GUSTS_FROM, GUST_RINGS, STORM_FLAKES, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts } from "../snow-flakes.js";
+ import { BASEMENT_CEILING } from "../../play/crypt-security-scene-plan.js";
+ import { dressGlass } from "./crypt-security-glass.js";
+ import { HALL_AT, PORCH, roofHeightAt, shellGapAt } from "./crypt-security-plan.js";
+ import { makeRandom } from "./crypt-security-shaper.js";
+ 
+-// How many flakes fall on a calm night, and how many in the thick of a storm.
+-const FLAKES = { low: 260, medium: 800, high: 1500 };
+-const STORM_FLAKES = { low: 900, medium: 3200, high: 6000 };
+-// The rings of driven snow round the eye: how far off each is, in metres.
+-const GUST_RINGS = { low: [9], medium: [16, 7], high: [26, 13, 6] };
+-// The fewer rings, the thicker the veils of fine snow on each of them.
+-const VEIL_SHARES = { low: 0.32, medium: 0.25, high: 0.14 };
+-const RING_SIDES = 24;
+-// They come in once this much of the snow is blowing.
+-const GUSTS_FROM = 0.35;
+-// The light wind of a calm night, metres a second: across, down and along.
+-const CALM_WIND = [-3.4, -0.7, -1.3];
+-// How much faster snow falls when it is driven.
+-const DRIVEN_FALL = 2.2;
+-// Whole numbers of both boxes of flakes, which are 28 and 14 metres high.
+-const DRIFT_REPEAT_DOWN = 2800;
+-// Reduced motion shows the calm picture of a moment: how far on the snow is.
+-const STILL_SECONDS = 12;
+ // Moving on this far from one picture to the next is a jump to another spot.
+ const JUMP_METRES = 8;
+ // How much of the wind is heard: between the building's walls, in the hall, on
+ // the way down and in the basement, and down in the ice.
+ const OPEN_AIR = { gallery: 0.5, hall: 0.3, basement: 0.12, ice: 0.05 };
+ 
+-// Falling snow: places from 0 to 1 in the box that goes along with the eye.
+-// `turn` says how far a storm has to build before a flake shows.
+-function makeFlakes(THREE, material, calmCount, count) {
+-  const random = makeRandom(12);
+-  const places = new Float32Array(count * 3).map(() => { return random(); });
+-  const speeds = new Float32Array(count).map(() => { return 0.5 + random() * 1.4; });
+-  const turns = new Float32Array(count).map((unused, index) => {
+-    return Math.max(0, (index + 1 - calmCount) / (count - calmCount)) * 0.97;
+-  });
+-  const geometry = new THREE.BufferGeometry();
+-  geometry.setAttribute("position", new THREE.BufferAttribute(places, 3));
+-  geometry.setAttribute("speed", new THREE.BufferAttribute(speeds, 1));
+-  geometry.setAttribute("turn", new THREE.BufferAttribute(turns, 1));
+-  const flakes = new THREE.Points(geometry, material);
+-  flakes.frustumCulled = false;
+-  flakes.renderOrder = 1001;
+-  return flakes;
+-}
+-
+-// The rings of driven snow round the eye, all in one mesh. The widest comes first,
+-// so that the nearer ones lie over it.
+-function makeGusts(THREE, material, wides) {
+-  const places = [];
+-  const sizes = [];
+-  for (const wide of wides) {
+-    for (let index = 0; index < RING_SIDES; index += 1) {
+-      const from = (index * Math.PI * 2) / RING_SIDES;
+-      const to = ((index + 1) * Math.PI * 2) / RING_SIDES;
+-      for (const [angle, height] of [[from, -1.2], [to, -1.2], [to, 1.2], [from, -1.2], [to, 1.2], [from, 1.2]]) {
+-        places.push(Math.cos(angle), height, Math.sin(angle));
+-        sizes.push(wide);
+-      }
+-    }
+-  }
+-  const geometry = new THREE.BufferGeometry();
+-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(places), 3));
+-  geometry.setAttribute("wide", new THREE.BufferAttribute(new Float32Array(sizes), 1));
+-  const gusts = new THREE.Mesh(geometry, material);
+-  gusts.frustumCulled = false;
+-  gusts.renderOrder = 1000.5;
+-  gusts.visible = false;
+-  return gusts;
+-}
+-
+ // Makes the snow. `shades` is createShades() of crypt-security-shades.js, `grain`
+ // its textures. isInLab(x, y, z) says what the lab and the rooms before it are, in the
+ // building's own frame (crypt-security-plan.js), and so is `eye`. Returns
+@@ -91,12 +30,11 @@ function makeGusts(THREE, material, wides) {
+ //   setMotionReduced(flag)
+ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, isMotionReduced }) {
+   const { uniforms } = shades;
+-  const flakes = makeFlakes(THREE, shades.flakes, FLAKES[quality], STORM_FLAKES[quality]);
++  const flakes = makeFlakes(THREE, shades.flakes, FLAKES[quality], STORM_FLAKES[quality], makeRandom(12));
+   const gusts = makeGusts(THREE, shades.gusts, GUST_RINGS[quality]);
+   uniforms.uVeilShare.value = VEIL_SHARES[quality];
+   const glass = dressGlass(upstairs, grain);
+   const storm = createStormDrive();
+-  const flakeDrift = uniforms.uFlakeDrift.value;
+   let isStill = isMotionReduced;
+   let thickness = 0;
+   // Where the eye was in the last picture.
+@@ -107,24 +45,6 @@ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, i
+     return shellGapAt(x, z) < 0 && y < roofHeightAt(x, z) && z > PORCH.back;
+   }
+ 
+-  // Lets the flakes fly on with the wind of `drive`.
+-  function moveFlakes(drive, delta) {
+-    // Steady snow has most of its wind and its flakes long before the storm.
+-    const share = Math.min(1, drive.blow * 1.6);
+-    const way = uniforms.uFlakeWay.value;
+-    way.set(CALM_WIND[0] + (drive.windX - CALM_WIND[0]) * share, CALM_WIND[1] - DRIVEN_FALL * share, CALM_WIND[2] + (drive.windZ - CALM_WIND[2]) * share);
+-    if (isStill) {
+-      flakeDrift.set(...CALM_WIND).multiplyScalar(STILL_SECONDS);
+-      uniforms.uSeconds.value = STILL_SECONDS;
+-    } else {
+-      flakeDrift.addScaledVector(way, delta);
+-      // Whole boxes of flakes, so that the numbers stay small and nothing jumps.
+-      flakeDrift.set(flakeDrift.x % DRIFT_REPEAT, flakeDrift.y % DRIFT_REPEAT_DOWN, flakeDrift.z % DRIFT_REPEAT);
+-    }
+-    uniforms.uFlakeShare.value = share;
+-    flakes.geometry.setDrawRange(0, FLAKES[quality] + Math.ceil((STORM_FLAKES[quality] - FLAKES[quality]) * share));
+-  }
+-
+   return {
+     things: [gusts, flakes],
+     update({ weather, eye, isUnder, delta }) {
+@@ -132,7 +52,8 @@ export function createSnow({ THREE, shades, grain, upstairs, quality, isInLab, i
+       const isSheltered = isUnder || isInLab(eye.x, eye.y, eye.z) || isBetweenWalls(eye);
+       const drive = storm.update(weather, delta, { isStill, isSheltered, isElsewhere: lastEye.distanceTo(eye) > JUMP_METRES });
+       lastEye.copy(eye);
+-      moveFlakes(drive, delta);
++      const share = flyFlakes(uniforms, drive, delta, isStill);
++      flakes.geometry.setDrawRange(0, FLAKES[quality] + Math.ceil((STORM_FLAKES[quality] - FLAKES[quality]) * share));
+       thickness = Math.min(1, drive.thick * (1 + 0.12 * drive.gust));
+       uniforms.uSnowfall.value = thickness * drive.shelter;
+       uniforms.uSnowBlow.value = drive.blow * drive.shelter;
+diff --git a/main-site/js/explore/snow-flakes.js b/main-site/js/explore/snow-flakes.js
+new file mode 100644
+index 0000000..f88f675
+--- /dev/null
++++ b/main-site/js/explore/snow-flakes.js
+@@ -0,0 +1,277 @@
++// Explore: falling snow, from a few calm flakes to the thick of a snowstorm like those
++// on Europa. Restricted has it outside its building (rooms/crypt-security-storm.js), and
++// so have ponds where it snows out in the open (pond-snow.js).
++//
++// The flakes fly in a box that goes along with the eye, and a storm drives more snow
++// past on rings round it. Both are drawn with the numbers of createStormDrive() of
++// room-weather.js. What differs from place to place is handed to snowShaders() as
++// pieces of shader code:
++//   declares      constants that the other pieces need
++//   finish        a function vec3 finishOf(vec3 colour)
++//   hidesFlake    sets vShare to 0 where a flake at `place` would be indoors
++//   hidesGust     discards what is indoors at vPlace
++//   coloursFlake  sets vColour for a flake at `place`
++//   coloursGust   declares `vec3 colour` for the driven snow at vPlace
++//   flakeAway     how far a flake counts as being off when it fades out: usually "far"
++import { DRIFT_REPEAT } from "./room-weather.js";
++
++// How many flakes fall in calm weather, and how many in the thick of a storm.
++export const FLAKES = { low: 260, medium: 800, high: 1500 };
++export const STORM_FLAKES = { low: 900, medium: 3200, high: 6000 };
++// The rings of driven snow round the eye: how far off each is, in metres.
++export const GUST_RINGS = { low: [9], medium: [16, 7], high: [26, 13, 6] };
++// The fewer rings, the thicker the veils of fine snow on each of them.
++export const VEIL_SHARES = { low: 0.32, medium: 0.25, high: 0.14 };
++// They come in once this much of the snow is blowing.
++export const GUSTS_FROM = 0.35;
++const RING_SIDES = 24;
++// The light wind of a calm night, metres a second: across, down and along.
++const CALM_WIND = [-3.4, -0.7, -1.3];
++// How much faster snow falls when it is driven.
++const DRIVEN_FALL = 2.2;
++// Whole numbers of both boxes of flakes, which are 28 and 14 metres high.
++const DRIFT_REPEAT_DOWN = 2800;
++// Reduced motion shows the calm picture of a moment: how far on the snow is.
++const STILL_SECONDS = 12;
++
++// Numbers that look like chance, and soft hills made of them.
++export const SNOW_NOISE = `
++  float hashOf(vec3 place) {
++    place = fract(place * vec3(0.1031, 0.1030, 0.0973));
++    place += dot(place, place.yxz + 33.33);
++    return fract((place.x + place.y) * place.z);
++  }
++  float noiseOf(vec3 place) {
++    vec3 cell = floor(place);
++    vec3 part = fract(place);
++    part = part * part * (3.0 - 2.0 * part);
++    vec4 low = vec4(hashOf(cell), hashOf(cell + vec3(1.0, 0.0, 0.0)), hashOf(cell + vec3(0.0, 1.0, 0.0)), hashOf(cell + vec3(1.0, 1.0, 0.0)));
++    vec4 high = vec4(hashOf(cell + vec3(0.0, 0.0, 1.0)), hashOf(cell + vec3(1.0, 0.0, 1.0)), hashOf(cell + vec3(0.0, 1.0, 1.0)), hashOf(cell + vec3(1.0, 1.0, 1.0)));
++    vec4 both = mix(low, high, part.z);
++    vec2 across = mix(both.xz, both.yw, part.x);
++    return mix(across.x, across.y, part.y);
++  }
++`;
++
++// Flakes in a box that goes along with the eye, blown by the wind. Only the
++// first of them fall on a calm night; the storm brings out the others, and
++// stretches them into streaks along the way they fly.
++function flakeVertex(place) {
++  return `
++  uniform float uSeconds;
++  uniform float uPixels;
++  uniform float uIsUnder;
++  uniform float uSnowBlow;
++  uniform float uFlakeShare;
++  uniform vec3 uEye;
++  uniform vec3 uFlakeDrift;
++  uniform vec3 uFlakeWay;
++  attribute float speed;
++  attribute float turn;
++  varying float vShare;
++  varying vec3 vColour;
++  varying vec2 vStreak;
++  varying float vStretch;
++  ${place.declares}
++  void main() {
++    // The storm's own flakes keep closer to the eye, where they count.
++    float isStorm = step(0.0001, turn);
++    vec3 box = mix(vec3(48.0, 28.0, 48.0), vec3(24.0, 14.0, 24.0), isStorm);
++    // They don't all fly as fast, so no two gusts look the same. In steps, so that
++    // each still flies whole boxes before the drift starts again.
++    float pace = 1.0 + isStorm * 0.1 * (floor(fract(speed * 7.3) * 5.0) - 2.0);
++    vec3 drift = uFlakeDrift * pace - vec3(0.0, speed * 0.7 * uSeconds, 0.0) + vec3(sin(uSeconds * speed + position.x * 9.0), 0.0, cos(uSeconds * speed + position.z * 9.0)) * 0.5;
++    vec3 place = mod(position * box + drift - uEye, box) - box * 0.5 + uEye;
++    vec4 seen = modelViewMatrix * vec4(place, 1.0);
++    float far = length(seen.xyz);
++    vShare = smoothstep(0.8, 3.0, far) * smoothstep(24.0 - 12.0 * isStorm, 14.0 - 7.0 * isStorm, ${place.flakeAway}) * (1.0 - uIsUnder) * smoothstep(turn - 0.02, turn, uFlakeShare);
++    // None fall where it is indoors.
++    ${place.hidesFlake}
++    ${place.coloursFlake}
++    // The way it flies as the eye sees it, y down as in the point's own picture.
++    vec3 flight = mat3(modelViewMatrix) * uFlakeWay;
++    vec2 across = flight.xy - seen.xy * (flight.z / min(seen.z, -0.5));
++    vec2 driven = vec2(across.x, -across.y) / max(length(across), 0.05);
++    // A streak looks the same the other way round, so the two never cancel out.
++    const vec2 CALM = vec2(0.958, 0.287);
++    if (dot(driven, CALM) < 0.0) { driven = -driven; }
++    vStreak = normalize(mix(CALM, driven, uSnowBlow));
++    // What comes straight at the eye stays short.
++    vStretch = 3.6 * uSnowBlow * clamp(length(across) / max(length(flight), 0.1), 0.0, 1.0);
++    gl_Position = projectionMatrix * seen;
++    gl_PointSize = clamp(uPixels * (0.030 + 0.030 * speed) * (1.0 + 1.6 * uSnowBlow) / max(far, 0.5), 1.6, 12.0 + 24.0 * uSnowBlow);
++  }
++`;
++}
++// Each flake is a short streak along the wind.
++function flakeFragment(place) {
++  return `
++  uniform float uSnowBlow;
++  varying float vShare;
++  varying vec3 vColour;
++  varying vec2 vStreak;
++  varying float vStretch;
++  ${place.finish}
++  void main() {
++    if (vShare <= 0.0) { discard; }
++    vec2 spot = gl_PointCoord - 0.5;
++    vec2 along = vec2(dot(spot, vStreak), dot(spot, vec2(-vStreak.y, vStreak.x)));
++    float streak = smoothstep(0.5, 0.1, length(along * vec2(1.04 + 0.9 * uSnowBlow - 0.25 * vStretch, 3.55 + 0.6 * vStretch)));
++    gl_FragColor = vec4(finishOf(vColour), streak * vShare * 0.75);
++  }
++`;
++}
++
++// The thick of a storm: rings round the eye, one inside the other, on which snow
++// is driven past in flecks and in torn veils. They are only there in a storm.
++const GUST_VERTEX = `
++  uniform vec3 uEye;
++  attribute float wide;
++  varying vec3 vPlace;
++  varying vec3 vRing;
++  void main() {
++    vRing = vec3(position.xz, wide);
++    vPlace = uEye + position * wide;
++    gl_Position = projectionMatrix * modelViewMatrix * vec4(vPlace, 1.0);
++  }
++`;
++function gustFragment(place) {
++  return `
++  uniform float uSnowfall;
++  uniform float uSnowBlow;
++  uniform vec2 uSnowDrift;
++  uniform vec3 uFlakeWay;
++  uniform vec3 uEye;
++  uniform float uVeilShare;
++  uniform sampler2D uStrands;
++  varying vec3 vPlace;
++  varying vec3 vRing;
++  ${place.declares}
++  ${SNOW_NOISE}
++  ${place.finish}
++  // The snow on an upright sheet at [metres along, metres up], which is this many
++  // metres away: flecks, one to a cell, drawn out along the wind.
++  float flecksAt(vec2 sheet, float away) {
++    vec2 cell = sheet / (vec2(0.150, 0.032) * away);
++    // Every row flies a little apart from the one below it.
++    cell.x += 37.0 * hashOf(vec3(floor(cell.y), away, 2.0));
++    vec3 corner = vec3(floor(cell), away);
++    float chance = hashOf(corner);
++    float least = 1.0 - 0.75 * uSnowBlow;
++    if (chance < least) { return 0.0; }
++    // How far past the least it is makes its size: that is chance enough.
++    float size = 0.35 + 0.65 * (chance - least) / max(1.0 - least, 0.01);
++    vec2 spot = fract(cell) - vec2(0.5, 0.3 + 0.4 * fract(chance * 57.0));
++    return smoothstep(1.0, 0.25, length(spot * vec2(2.1, 5.5) / size)) * size;
++  }
++  // Torn veils of finer snow, thick here and thin there.
++  float veilAt(vec2 sheet, float away) {
++    float broad = texture2D(uStrands, vec2(sheet.y * 1.5, sheet.x * 0.5) / 40.0 + away * 0.13).a;
++    float torn = texture2D(uStrands, vec2(sheet.y * 2.0, sheet.x * 0.5) / 20.0 + away * 0.07).b;
++    return smoothstep(0.42, 0.95, broad * 0.65 + torn * 0.5);
++  }
++  void main() {
++    // None gets indoors.
++    ${place.hidesGust}
++    float away = vRing.z;
++    // Looking across the wind the snow flies past. Looking along it there is
++    // nothing to see on the rings: the flakes come straight at you there.
++    vec2 wind = abs(uFlakeWay.xz) / max(length(uFlakeWay.xz), 0.1);
++    vec2 facing = abs(normalize(vRing.xy));
++    float past = smoothstep(0.30, 0.80, facing.y) * wind.x;
++    float past2 = smoothstep(0.30, 0.80, facing.x) * wind.y;
++    float down = vPlace.y + dot(vPlace.xz, vec2(0.05, 0.03));
++    float flecks = 0.0;
++    float veil = 0.0;
++    if (past > 0.02) {
++      vec2 sheet = vec2(vPlace.x - uSnowDrift.x, down + 0.10 * vPlace.x * sign(uFlakeWay.x));
++      flecks += flecksAt(sheet, away) * past;
++      veil += veilAt(sheet, away) * past;
++    }
++    if (past2 > 0.02) {
++      vec2 sheet = vec2(vPlace.z - uSnowDrift.y, down + 0.10 * vPlace.z * sign(uFlakeWay.z));
++      flecks += flecksAt(sheet, away) * past2;
++      veil += veilAt(sheet, away) * past2;
++    }
++    // The rings end softly above and below.
++    float height = abs(vPlace.y - uEye.y) / away;
++    float share = (flecks * 0.62 + veil * uVeilShare) * smoothstep(1.15, 0.55, height) * smoothstep(0.35, 0.9, uSnowBlow);
++    if (share < 0.004) { discard; }
++    ${place.coloursGust}
++    gl_FragColor = vec4(finishOf(colour), min(share, 0.85));
++  }
++`;
++}
++
++// The shaders of the snow at a place, whose own pieces are described at the top:
++// { flakes: { vertexShader, fragmentShader }, gusts: { vertexShader, fragmentShader } }.
++export function snowShaders(place) {
++  return {
++    flakes: { vertexShader: flakeVertex(place), fragmentShader: flakeFragment(place) },
++    gusts: { vertexShader: GUST_VERTEX, fragmentShader: gustFragment(place) },
++  };
++}
++
++// Falling snow: places from 0 to 1 in the box that goes along with the eye.
++// `turn` says how far a storm has to build before a flake shows. The first
++// `calmCount` of `count` fall in any weather; `random` gives numbers from 0 to 1.
++export function makeFlakes(THREE, material, calmCount, count, random) {
++  const places = new Float32Array(count * 3).map(() => { return random(); });
++  const speeds = new Float32Array(count).map(() => { return 0.5 + random() * 1.4; });
++  const turns = new Float32Array(count).map((unused, index) => {
++    return Math.max(0, (index + 1 - calmCount) / (count - calmCount)) * 0.97;
++  });
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(places, 3));
++  geometry.setAttribute("speed", new THREE.BufferAttribute(speeds, 1));
++  geometry.setAttribute("turn", new THREE.BufferAttribute(turns, 1));
++  const flakes = new THREE.Points(geometry, material);
++  flakes.frustumCulled = false;
++  flakes.renderOrder = 1001;
++  return flakes;
++}
++
++// The rings of driven snow round the eye, all in one mesh. The widest comes first,
++// so that the nearer ones lie over it.
++export function makeGusts(THREE, material, wides) {
++  const places = [];
++  const sizes = [];
++  for (const wide of wides) {
++    for (let index = 0; index < RING_SIDES; index += 1) {
++      const from = (index * Math.PI * 2) / RING_SIDES;
++      const to = ((index + 1) * Math.PI * 2) / RING_SIDES;
++      for (const [angle, height] of [[from, -1.2], [to, -1.2], [to, 1.2], [from, -1.2], [to, 1.2], [from, 1.2]]) {
++        places.push(Math.cos(angle), height, Math.sin(angle));
++        sizes.push(wide);
++      }
++    }
++  }
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(places), 3));
++  geometry.setAttribute("wide", new THREE.BufferAttribute(new Float32Array(sizes), 1));
++  const gusts = new THREE.Mesh(geometry, material);
++  gusts.frustumCulled = false;
++  gusts.renderOrder = 1000.5;
++  gusts.visible = false;
++  return gusts;
++}
++
++// Lets the flakes fly on by `delta` seconds with the wind of `drive` (createStormDrive()
++// of room-weather.js). Returns how many of the storm's own flakes are out, 0 to 1.
++export function flyFlakes(uniforms, drive, delta, isStill) {
++  // Steady snow has most of its wind and its flakes long before the storm.
++  const share = Math.min(1, drive.blow * 1.6);
++  const way = uniforms.uFlakeWay.value;
++  const flakeDrift = uniforms.uFlakeDrift.value;
++  way.set(CALM_WIND[0] + (drive.windX - CALM_WIND[0]) * share, CALM_WIND[1] - DRIVEN_FALL * share, CALM_WIND[2] + (drive.windZ - CALM_WIND[2]) * share);
++  if (isStill) {
++    flakeDrift.set(...CALM_WIND).multiplyScalar(STILL_SECONDS);
++    uniforms.uSeconds.value = STILL_SECONDS;
++  } else {
++    flakeDrift.addScaledVector(way, delta);
++    // Whole boxes of flakes, so that the numbers stay small and nothing jumps.
++    flakeDrift.set(flakeDrift.x % DRIFT_REPEAT, flakeDrift.y % DRIFT_REPEAT_DOWN, flakeDrift.z % DRIFT_REPEAT);
++  }
++  uniforms.uFlakeShare.value = share;
++  return share;
++}
+diff --git a/main-site/js/explore/sounds.js b/main-site/js/explore/sounds.js
+index 97aec95..6f608b4 100644
+--- a/main-site/js/explore/sounds.js
++++ b/main-site/js/explore/sounds.js
+@@ -11,7 +11,8 @@
+ //
+ // A pond's weather is the one everybody there has (weather.js on the shared
+ // clock), so it is made here too and handed to the 3D view. So is the snow outside
+-// Restricted.
++// Restricted. Where it snows outside a pond's cavern, the drips and the thunder stay in
++// there and the wind is heard out in the snow.
+ 
+ import { createFishingMusic } from "../fishing/fishing-music.js";
+ import { createFishingSounds, soundFiles } from "../fishing/fishing-sounds.js";
+@@ -23,7 +24,7 @@ import { createDoorSounds, hasDoorSounds } from "./door-sounds.js";
+ import { createFallSounds } from "./fall-sounds.js";
+ import { createWaterMap, hearFalls, hearPond } from "./hearing.js";
+ import { createJukebox } from "./jukebox.js";
+-import { createRoomWeather, hasRoomWeather, hearWind } from "./room-weather.js";
++import { createRoomWeather, hasRoomWeather, hasSnowOutside, hearWind, tellSnowNews } from "./room-weather.js";
+ import { createRideSounds } from "./ride-sounds.js";
+ import { fallsOf } from "./water-places.js";
+ import { createWindSounds } from "./wind-sounds.js";
+@@ -120,9 +121,15 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
+ 
+   function startWeather() {
+     weather = createWeather({ pondId: map.sceneId, clock: { now: sharedClock.now }, debug: readWeatherDebug() });
++    let pondView = { announceWeather: onWeatherNews };
++    if (hasSnowOutside(map)) {
++      // Its words tell of the snow as well.
++      pondView = null;
++      tellSnowNews(weather, map.sceneId, onWeatherNews);
++    }
+     disconnectWeather = connectWeather(weather, {
+       sounds,
+-      pondView: { announceWeather: onWeatherNews },
++      pondView,
+       getScene: getWorld,
+     });
+     weather.start();
+@@ -154,6 +161,25 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
+     wind.play(heard);
+   }
+ 
++  // The same at a pond with snow outside: the wind comes in where the cavern is open,
++  // and out there no milk drips and nothing thunders. `hearing` is what hearPond() says
++  // and is changed here.
++  function hearSnowOutside(world, hearing) {
++    if (weather === null || world.engine === undefined || world.engine.snow === undefined || world.engine.snow === null) {
++      return;
++    }
++    const { snow } = world.engine;
++    const { eye } = world.flight;
++    const openAir = snow.openAirAt(eye);
++    hearing.rain *= snow.dripsAt(eye);
++    hearing.thunder *= 1 - snow.shareAt(eye);
++    const heard = hearWind(weather.currentState(), openAir);
++    if (openAir > 0) {
++      wind.prepare(heard);
++    }
++    wind.play(heard);
++  }
++
+   function stopWeather() {
+     if (weather === null) {
+       return;
+@@ -239,7 +265,9 @@ export function createExploreSounds(settings, { root, getWorld, onWeatherNews })
+       }
+       waterDistance = waterMap.distanceTo(eye);
+     }
+-    sounds.setHearing(hearPond(map, eye, waterDistance, gap));
++    const hearing = hearPond(map, eye, waterDistance, gap);
++    hearSnowOutside(world, hearing);
++    sounds.setHearing(hearing);
+     if (fallsOf(map.id).length > 0) {
+       const heard = hearFalls(map, eye);
+       falls.prepare(heard);

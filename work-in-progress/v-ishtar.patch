@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..66fc27d 100644
+index 39971e0..ac981f0 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -233,7 +233,17 @@ index 39971e0..66fc27d 100644
    const rows = rings.map(([wide, back]) => {
      return Array.from({ length: count + 1 }, (unused, step) => {
        const angle = (-0.12 + (step / count) * 1.24) * Math.PI;
-@@ -573,43 +627,85 @@ function duneHeight(x, z) {
+@@ -529,7 +583,8 @@ function buildFloor(surface, size) {
+           return atX > -40 && atX < 40 && atZ < 95;
+         });
+         const [x, , z] = rows[row][column].place;
+-        const isInTunnel = shape === STREET && x < -28 && z > TUNNEL[0] + 1 && z < TUNNEL[1] - 1;
++        const depth = (far - near) / countZ;
++        const isInTunnel = shape === STREET && x < -28 && z > TUNNEL[0] + 1 && z - depth < TUNNEL[1] - 1;
+         return !isOwn && !isInTunnel && [[0, 0], [0, 1], [1, 0], [1, 1]].some(([down, across]) => {
+           const [atX, , atZ] = rows[row + down][column + across].place;
+           return isInShape(shape, atX, atZ) || (atZ > 180 && nearestEdge(atX, atZ).away < 9);
+@@ -573,43 +628,85 @@ function duneHeight(x, z) {
    const away = Math.hypot(x - SPIRE_AT[0], z - SPIRE_AT[2]);
    const wide = noiseAt(x * 0.0052 + 3, 2, z * 0.0087) - 0.5;
    const long = noiseAt(x * 0.013 + z * 0.006, 6, z * 0.024) - 0.5;
@@ -345,7 +355,7 @@ index 39971e0..66fc27d 100644
      return ring(radius, duneHeight, (x, z) => { return { tint: [1.05, 1, 0.94], sand: 0.97, spot: [x / 12, z / 12] }; });
    });
    surface.addNet(sandy.reverse(), { isRound: true });
-@@ -702,6 +798,12 @@ export function lipGroundAt(x, z) {
+@@ -702,6 +799,12 @@ export function lipGroundAt(x, z) {
    return lipHeight(x, z);
  }
  
@@ -358,7 +368,7 @@ index 39971e0..66fc27d 100644
  // Builds the land. Returns { rock, floor, sand }: the rock, the sand up at the
  // town, and the basin, one geometry each.
  // Pauses with rest() between its parts.
-@@ -710,7 +812,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -710,7 +813,7 @@ export async function buildLand(THREE, quality, rest) {
    const rock = createSurface(THREE);
    const floor = createSurface(THREE);
    const sand = createSurface(THREE);
@@ -367,7 +377,7 @@ index 39971e0..66fc27d 100644
    buildWall(rock, LEFT_OF_STREET, { ...inner, seed: 3, gap: TUNNEL });
    buildWall(rock, RIGHT_OF_STREET, { ...inner, seed: 21 });
    await rest();
-@@ -718,7 +820,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -718,7 +821,7 @@ export async function buildLand(THREE, quality, rest) {
    buildWall(rock, [...RAVINE, RAVINE[0]].reverse(), { ...inner, step: sizes.wall * 2, rowCount: Math.round(sizes.wallRows * 0.6), low: -1.5, lean: -0.6, inset: 7, seed: 60, rough: 0.2, gap: TUNNEL });
    buildMouth(rock);
    await rest();
@@ -376,18 +386,18 @@ index 39971e0..66fc27d 100644
    // One wall all round the outside. Past the end of the street it only goes up
    // to the lip.
    buildWall(rock, [...OUTER_LEFT, ...FRONT.slice(1, -1), ...OUTER_RIGHT], {
-@@ -736,7 +838,10 @@ export async function buildLand(THREE, quality, rest) {
+@@ -736,7 +839,10 @@ export async function buildLand(THREE, quality, rest) {
    stackBoulders(rock, quality, CLIFF, { topAt: plainHeight, low: sizes.stackLow, out: 1.5, lean: 0.16, seed: 5 });
    stackBoulders(rock, quality, LEDGE, { topAt() { return -4.5; }, low: sizes.stackLow - 8, out: 2, lean: 0.05, seed: 11, size: 1.3, hasBacks: true });
    stackBoulders(rock, quality, OUTCROP, { topAt: plainHeight, low: sizes.stackLow, out: 1, lean: 0.1, seed: 17, size: 1.2 });
-+  stackBoulders(rock, quality, CANYON_LEFT, { topAt(x, z) { return plainHeight(x, z) + 3; }, low: 30, out: 1.5, lean: 0.28, seed: 23, size: 1.45 });
-+  stackBoulders(rock, quality, CANYON_RIGHT, { topAt(x, z) { return plainHeight(x, z) + 3; }, low: 24, out: 1.5, lean: 0.28, seed: 31, size: 1.45 });
++  stackBoulders(rock, quality, CANYON_LEFT, { topAt(x, z) { return plainHeight(x, z) + 1.5; }, low: 30, out: 1.5, lean: 0.28, seed: 23, size: 1.45, hasSlabs: false });
++  stackBoulders(rock, quality, CANYON_RIGHT, { topAt(x, z) { return plainHeight(x, z) + 1.5; }, low: 24, out: 1.5, lean: 0.28, seed: 31, size: 1.45, hasSlabs: false });
    await rest();
 +  buildPillars(rock, quality);
    buildPlain(rock, sizes.plain);
    await rest();
    for (const peak of PEAKS) {
-@@ -745,7 +850,7 @@ export async function buildLand(THREE, quality, rest) {
+@@ -745,7 +851,7 @@ export async function buildLand(THREE, quality, rest) {
    buildFloor(floor, sizes.floor);
    await rest();
    buildLip(floor, sizes.lip);
@@ -397,7 +407,7 @@ index 39971e0..66fc27d 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..3f82f94 100644
+index 7a9faa4..ee30844 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -419,7 +429,7 @@ index 7a9faa4..3f82f94 100644
  
  export const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
  const SUN_SIZES = { high: 3072, medium: 2048, low: 1024 };
-@@ -41,21 +44,41 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
+@@ -41,25 +44,57 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
    return found;
  }
  
@@ -458,6 +468,9 @@ index 7a9faa4..3f82f94 100644
 -const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3];
 -const OLD_HOUSE_FOOT = [-25.2, -17.2, 55.8, 67.2, -3];
 +const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3, NO_TOP];
++// The room the tunnel takes up itself: no piece of that ground may reach into
++// it, and the wide pieces of low quality do.
++const TUNNEL_CORE = [-42.5, -29.5, 9.2, 14.8, -3, 3];
 +// The tops of the game's ravine, which would stick out of the land; behind them
 +// the land has walls of its own.
 +const RAVINE_TOPS = [-120, -42, -60, 40, 23, NO_TOP];
@@ -472,8 +485,33 @@ index 7a9faa4..3f82f94 100644
 +  return x > left && x < right && z > near && z < far && y > low && y < high;
  }
  
- // Leaves out every triangle that lies past the lip or in one of the boxes.
-@@ -138,7 +161,12 @@ function plainCopy(THREE, geometry) {
+-// Leaves out every triangle that lies past the lip or in one of the boxes.
+-function cutAway(THREE, geometry, boxes, isCutAtLip) {
++// Whether the triangle of three places reaches into one of those boxes.
++function reachesInto([left, right, near, far, low, high], places) {
++  return [[left, right], [low, high], [near, far]].every(([least, most], axis) => {
++    const values = places.map((place) => { return place[axis]; });
++    return Math.max(...values) > least && Math.min(...values) < most;
++  });
++}
++
++// Leaves out every triangle that lies past the lip or in one of the boxes,
++// and those that only reach into `core`.
++function cutAway(THREE, geometry, boxes, isCutAtLip, core = null) {
+   const { array } = geometry.attributes.position;
+   const corners = geometry.index.array;
+   const kept = [];
+@@ -68,7 +103,8 @@ function cutAway(THREE, geometry, boxes, isCutAtLip) {
+   for (let index = 0; index < corners.length; index += 3) {
+     const places = [0, 1, 2].map((corner) => { return array.subarray(corners[index + corner] * 3, corners[index + corner] * 3 + 3); });
+     const isPastLip = isCutAtLip && places.every(([, , z]) => { return z < LIP_START; });
+-    if (!isPastLip && !boxes.some((box) => { return places.every((place) => { return isInBox(box, place); }); })) {
++    const isInCore = core !== null && reachesInto(core, places);
++    if (!isPastLip && !isInCore && !boxes.some((box) => { return places.every((place) => { return isInBox(box, place); }); })) {
+       kept.push(corners[index], corners[index + 1], corners[index + 2]);
+     }
+   }
+@@ -138,7 +174,12 @@ function plainCopy(THREE, geometry) {
  // Draws several meshes that belong together in one go: two of the hatch's
  // leaves, or the plates of all nodes of one part of the town.
  function joinMeshes(THREE, group, meshes, material) {
@@ -487,12 +525,13 @@ index 7a9faa4..3f82f94 100644
    const joined = new THREE.Mesh(geometry, material);
    joined.userData.castsShade = meshes[0].userData.castsShade;
    group.add(joined);
-@@ -163,12 +191,191 @@ function createNodeJoiner(THREE, scene, own) {
+@@ -163,12 +204,216 @@ function createNodeJoiner(THREE, scene, own) {
    };
  }
  
 -// Builds it all into the scene. Returns { hatch, update(isUnderground),
 -// dispose() }: `hatch` is the left and the right half of the door in the street.
+-export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
 +// Takes the game's own rooms off the roofs, builds ours where the cabins stand
 +// now, and hangs their lamps there. The nodes and their lights stay. The tunnel
 +// gets its cloth.
@@ -584,6 +623,11 @@ index 7a9faa4..3f82f94 100644
 +  const tints = geometry.attributes.aTint.array;
 +  for (let index = 0; index < places.length / 3; index += 1) {
 +    const [x, y, z] = places.subarray(index * 3, index * 3 + 3);
++    if (x > -52 && x < -42 && z < 11 && y < 14) {
++      // The end of the wall beside the tunnel is broken off, not sawn.
++      const nearEnd = Math.min(1, Math.max(0, (z - 6) / 2.6));
++      places[index * 3 + 2] = z - nearEnd * (0.2 + 2.6 * noiseAt(x * 0.3, y * 0.42, 5) ** 1.5);
++    }
 +    const [outX, outZ] = [x - RAVINE_MIDDLE[0], z - RAVINE_MIDDLE[1]];
 +    const far = Math.max(1, Math.hypot(outX, outZ));
 +    const share = Math.min(1, Math.max(0, (y - 0.4) / 4)) * Math.min(1, Math.max(0, (Math.hypot(x - RAVINE_MOUTH[0], z - RAVINE_MOUTH[1]) - 6) / 8));
@@ -593,7 +637,7 @@ index 7a9faa4..3f82f94 100644
 +    const ledge = (level - Math.floor(level)) ** 3;
 +    const away = share * (cleft * 3.6 + ledge * 1.5 + noiseAt(x * 0.5, y * 0.5, z * 0.5) * 0.7);
 +    places[index * 3] = x + (outX / far) * away;
-+    places[index * 3 + 2] = z + (outZ / far) * away;
++    places[index * 3 + 2] += (outZ / far) * away;
 +    const shade = 1.16 - share * (0.72 * Math.min(1, cleft * 1.5) + 0.3 * ledge);
 +    for (let colour = 0; colour < 3; colour += 1) {
 +      tints[index * 4 + colour] *= shade;
@@ -667,10 +711,30 @@ index 7a9faa4..3f82f94 100644
 +  }
 +}
 +
++// Tells whether any of some geometries can be in the picture. The Spire is so
++// wide and tall that the ball drawn round it reaches the town, and it would be
++// drawn even behind one's back; the box round it fits closer.
++function createViewCheck(THREE, camera, geometries) {
++  const box = new THREE.Box3();
++  for (const geometry of geometries) {
++    geometry.computeBoundingBox();
++    box.union(geometry.boundingBox);
++  }
++  box.expandByScalar(6);
++  const frustum = new THREE.Frustum();
++  const matrix = new THREE.Matrix4();
++  return function isInView() {
++    camera.updateMatrixWorld();
++    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
++    frustum.setFromProjectionMatrix(matrix);
++    return frustum.intersectsBox(box);
++  };
++}
++
 +// Builds it all into the scene. Returns { hatch,
 +// update(isUnderground, isSpireHidden, isBasinHidden), dispose() }: `hatch` is
 +// the left and the right half of the door in the street.
- export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
++export async function buildScenery({ THREE, scene, camera, renderer, tools, quality }) {
    const detail = DETAIL[quality];
    const own = [];
    const sun = new THREE.Vector3(...SUN).normalize();
@@ -681,7 +745,7 @@ index 7a9faa4..3f82f94 100644
    const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
    const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
    own.push(landSun, spireSun);
-@@ -185,19 +392,42 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -185,19 +430,46 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      }
    }
    for (const [paint, mesh] of nearby) {
@@ -692,14 +756,18 @@ index 7a9faa4..3f82f94 100644
      } else {
 -      cutAway(THREE, mesh.geometry, [OLD_HOUSE, TUNNEL_FLOOR], false);
 +      boxes.push(TUNNEL_FLOOR);
-     }
++    }
 +    if (paint === "plants" || paint === "rock") {
 +      boxes.push(OLD_MIDDLE);
 +    }
 +    if (OLD_THING_PAINTS.includes(paint)) {
 +      boxes.push(...OLD_THINGS);
+     }
++    let core = null;
++    if (paint === "slab") {
++      core = TUNNEL_CORE;
 +    }
-+    cutAway(THREE, mesh.geometry, boxes, false);
++    cutAway(THREE, mesh.geometry, boxes, false, core);
    }
 +  const lines = createShaper(THREE, detail);
 +  buildLines(lines);
@@ -727,7 +795,7 @@ index 7a9faa4..3f82f94 100644
    await rest();
    const land = await buildLand(THREE, quality, rest);
    const townGroup = nearby.get("slab").parent;
-@@ -221,6 +451,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -221,6 +493,8 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    own.push(surfaces.rock, surfaces.sand, surfaces.spire, surfaces.ravine);
    for (const mesh of meshesOf(scene, tools, "ravine", ["rock"], false).values()) {
      mesh.material = surfaces.ravine;
@@ -736,7 +804,7 @@ index 7a9faa4..3f82f94 100644
    }
    const hatch = [];
    for (const [parent, leaves] of meshesByGroup(scene, (material) => { return material === tools.materialFor("outside", "hatch"); })) {
-@@ -240,11 +472,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -240,13 +514,17 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
      group.add(mesh);
      return mesh;
    }
@@ -753,8 +821,11 @@ index 7a9faa4..3f82f94 100644
 +    towerMeshes.push(addMesh(geometry, surfaces[paint]));
      shades.push(geometry);
    }
++  const isSpireInView = createViewCheck(THREE, camera, shades);
    scene.add(group);
-@@ -254,8 +489,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+   dressScene(scene);
+   scene.updateMatrixWorld(true);
+@@ -254,8 +532,9 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const underTown = new THREE.PlaneGeometry(108, 134);
    underTown.rotateX(-Math.PI / 2);
    underTown.translate(2, -11, 34);
@@ -765,7 +836,7 @@ index 7a9faa4..3f82f94 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +503,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +546,15 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
@@ -775,8 +846,9 @@ index 7a9faa4..3f82f94 100644
 +    // tunnel nothing of the Spire, and from the ravine nothing of the basin.
 +    update(isUnderground, isSpireHidden, isBasinHidden) {
        group.visible = !isUnderground;
++      const isSpireShown = !isSpireHidden && isSpireInView();
 +      for (const mesh of towerMeshes) {
-+        mesh.visible = !isSpireHidden;
++        mesh.visible = isSpireShown;
 +      }
 +      basin.visible = !isSpireHidden && !isBasinHidden;
        joinNodes();
