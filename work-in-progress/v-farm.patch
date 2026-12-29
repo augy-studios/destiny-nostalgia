@@ -5648,7 +5648,7 @@ index 0000000..af5028c
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-grass.js b/main-site/js/explore/ponds/the-farm-around-grass.js
 new file mode 100644
-index 0000000..dba0a65
+index 0000000..df5ac29
 --- /dev/null
 +++ b/main-site/js/explore/ponds/the-farm-around-grass.js
 @@ -0,0 +1,270 @@
@@ -5777,8 +5777,8 @@ index 0000000..dba0a65
 +// The meadow that goes along with the camera. Returns { mesh, follow(camera), thinOut() }:
 +// call follow() for each picture.
 +export function makeMeadow(THREE, { quality, heightAt, isBuiltOn, material, reach }) {
-+  let density = countFor(quality, 15, 9, 5.6);
-+  const most = countFor(quality, 9000, 4200, 1500);
++  let density = countFor(quality, 11.5, 8.5, 5.6);
++  const most = countFor(quality, 7500, 4200, 1500);
 +  const geometry = tuftGeometry(THREE, countFor(quality, 3, 3, 2));
 +  const kindPlaces = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
 +  kindPlaces.setUsage(THREE.DynamicDrawUsage);
@@ -5888,7 +5888,7 @@ index 0000000..dba0a65
 +// The larger tufts further off, which stay where they are. Returns their meshes.
 +export function addFarTufts(THREE, { group, quality, random, heightAt, isBuiltOn, material, centre }) {
 +  const tufts = [];
-+  const wanted = countFor(quality, 5200, 2100, 560);
++  const wanted = countFor(quality, 4000, 2000, 560);
 +  for (let attempt = 0; attempt < wanted * 6 && tufts.length < wanted; attempt += 1) {
 +    let x = -122 + random() * 130;
 +    let z = -36 + random() * 184;
@@ -8839,20 +8839,32 @@ index 0000000..c13a5c8
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-regions.js b/main-site/js/explore/ponds/the-farm-around-regions.js
 new file mode 100644
-index 0000000..d0e9b62
+index 0000000..6bc7be4
 --- /dev/null
 +++ b/main-site/js/explore/ponds/the-farm-around-regions.js
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,168 @@
 +// Explore: how everything that was built at the Farm is shared out over several
 +// meshes, so that a phone or a slow computer only draws what can be seen. Each part of
 +// the farm is a region of its own, which is left out while it is behind you, and the
-+// small things in it (cups, bolts, tools) are meshes of their own that rest while you
-+// are too far away to make them out.
++// small things in it (crates, tools) and the tiny ones (cups, bolts) are meshes of their
++// own that rest while you are too far away to make them out.
 +
 +import { leanPile } from "./the-farm-around-parts.js";
 +
-+// Things shorter than this in every direction are small ones (metres).
++// Things shorter than this in every direction are small, or tiny (metres).
 +const SMALL = 1.15;
++const TINY = 0.5;
++
++// Says which size a thing is whose longest side is `long` metres.
++function sizeOf(long) {
++  if (long < TINY) {
++    return "tiny";
++  }
++  if (long < SMALL) {
++    return "small";
++  }
++  return "large";
++}
 +
 +// A pile (around-kit.js) that hands each piece on to the pile of its region and size.
 +// `now.region` names the region that is being built.
@@ -8862,14 +8874,11 @@ index 0000000..d0e9b62
 +  let footShade = 0.35;
 +
 +  // The pile that a piece belongs to, with its frame set to where the next pieces go.
-+  function pileFor(isSmall) {
-+    let size = "large";
-+    if (isSmall) {
-+      size = "small";
-+    }
++  function pileFor(long) {
++    const size = sizeOf(long);
 +    const key = now.region + "-" + size;
 +    if (!piles.has(key)) {
-+      piles.set(key, { pile: leanPile(THREE, detail, isLean), region: now.region, isSmall, place: null, footShade: 0.35 });
++      piles.set(key, { pile: leanPile(THREE, detail, isLean), region: now.region, size, place: null, footShade: 0.35 });
 +    }
 +    const entry = piles.get(key);
 +    if (entry.place !== place) {
@@ -8894,34 +8903,33 @@ index 0000000..d0e9b62
 +    makeRound: own.makeRound,
 +    add(geometry, look, isMapped) {
 +      geometry.computeBoundingSphere();
-+      pileFor(geometry.boundingSphere.radius * 2 < SMALL).add(geometry, look, isMapped);
++      pileFor(geometry.boundingSphere.radius * 2).add(geometry, look, isMapped);
 +    },
 +    box(width, height, depth, ...rest) {
-+      pileFor(Math.max(width, height, depth) < SMALL).box(width, height, depth, ...rest);
++      pileFor(Math.max(width, height, depth)).box(width, height, depth, ...rest);
 +    },
 +    beam(from, to, thickness, look, depth) {
-+      const long = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
-+      pileFor(long < SMALL).beam(from, to, thickness, look, depth);
++      pileFor(Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2])).beam(from, to, thickness, look, depth);
 +    },
 +    round(topRadius, bottomRadius, height, ...rest) {
-+      pileFor(Math.max(topRadius * 2, bottomRadius * 2, height) < SMALL).round(topRadius, bottomRadius, height, ...rest);
++      pileFor(Math.max(topRadius * 2, bottomRadius * 2, height)).round(topRadius, bottomRadius, height, ...rest);
 +    },
 +    slab(corners, thickness, look) {
 +      const first = corners[0];
 +      const reach = Math.max(...corners.map(function away(corner) {
 +        return Math.hypot(corner[0] - first[0], corner[1] - first[1], corner[2] - first[2]);
 +      }));
-+      pileFor(reach < SMALL).slab(corners, thickness, look);
++      pileFor(reach).slab(corners, thickness, look);
 +    },
 +    wall(...rest) {
-+      pileFor(false).wall(...rest);
++      pileFor(Infinity).wall(...rest);
 +    },
-+    // Joins each pile into a mesh. Returns [{ mesh, region, isSmall }].
++    // Joins each pile into a mesh. Returns [{ mesh, size }].
 +    buildAll(material, name) {
 +      const built = [];
 +      for (const entry of piles.values()) {
 +        if (!entry.pile.isEmpty()) {
-+          built.push({ mesh: entry.pile.build(material, name + "-" + entry.region), region: entry.region, isSmall: entry.isSmall });
++          built.push({ mesh: entry.pile.build(material, name + "-" + entry.region), size: entry.size });
 +        }
 +      }
 +      piles.clear();
@@ -8943,18 +8951,19 @@ index 0000000..d0e9b62
 +  };
 +}
 +
-+// Lets the meshes of small things rest while the camera is more than `reach` metres
-+// from all of them. Returns a function to call with the camera for each picture.
-+export function restSmallThings(built, reach) {
-+  const small = built.filter(function isOfSmallThings(entry) {
-+    return entry.isSmall;
++// Lets the meshes of small and tiny things rest while the camera is too far from all of
++// them. `reaches` is { small, tiny } in metres. Returns a function to call with the camera
++// for each picture.
++export function restSmallThings(built, reaches) {
++  const resting = built.filter(function canRest(entry) {
++    return entry.size !== "large";
 +  });
-+  for (const { mesh } of small) {
++  for (const { mesh } of resting) {
 +    mesh.geometry.computeBoundingBox();
 +  }
 +  return function judge(camera) {
-+    for (const { mesh } of small) {
-+      mesh.visible = mesh.geometry.boundingBox.distanceToPoint(camera.position) < reach;
++    for (const { mesh, size } of resting) {
++      mesh.visible = mesh.geometry.boundingBox.distanceToPoint(camera.position) < reaches[size];
 +    }
 +  };
 +}
@@ -10763,7 +10772,7 @@ index f9ff873..4d48c96 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/the-farm-around.js b/main-site/js/explore/ponds/the-farm-around.js
-index 9d858bb..b84afe6 100644
+index 9d858bb..4190187 100644
 --- a/main-site/js/explore/ponds/the-farm-around.js
 +++ b/main-site/js/explore/ponds/the-farm-around.js
 @@ -1,18 +1,26 @@
@@ -10884,7 +10893,7 @@ index 9d858bb..b84afe6 100644
      group.add(mesh);
      await breathe();
      await tops.read(mesh, breathe);
-@@ -282,44 +303,77 @@ export async function buildAround(THREE, options) {
+@@ -282,44 +303,79 @@ export async function buildAround(THREE, options) {
      return Math.max(land.heightAt(x, z), tops.topAt(x, z, 100));
    }
  
@@ -10899,8 +10908,10 @@ index 9d858bb..b84afe6 100644
 -  await addCliff(THREE, rock, { quality, heightAt: land.heightAt, breathe });
    await addRocks(THREE, rock, { quality, random, heightAt: land.heightAt, breathe });
 -  await putUp(rock, madeLook, "around-rock");
-+  addShoreRock(THREE, rock, { quality, random, heightAt: land.heightAt });
 +  await putUp(rock.build(madeLook, "around-rock"));
++  const shoreRock = makePile(THREE);
++  addShoreRock(THREE, shoreRock, { quality, random, heightAt: land.heightAt });
++  await putUp(shoreRock.build(madeLook, "around-shore-rock"));
    onProgress(0.5);
  
 -  const farm = makePile(THREE, detail);
@@ -10967,7 +10978,7 @@ index 9d858bb..b84afe6 100644
 +  // The meadow is always among what is drawn, so it is what looks at the camera. What it
 +  // changes counts for the next picture.
 +  const judgeWater = restWater(THREE, farWater(quality));
-+  const judgeSmallThings = restSmallThings(built, countFor(quality, 72, 40, 28));
++  const judgeSmallThings = restSmallThings(built, { small: countFor(quality, 56, 40, 28), tiny: countFor(quality, 24, 18, 14) });
 +  meadow.mesh.onBeforeRender = function look(renderer, scene, camera) {
 +    judgeWater(camera, scene);
 +    judgeSmallThings(camera);
@@ -10976,7 +10987,7 @@ index 9d858bb..b84afe6 100644
    group.add(makeUnderside(THREE, air));
    group.add(makeSkyBall(THREE, air));
    onProgress(1);
-@@ -354,6 +408,7 @@ export async function buildAround(THREE, options) {
+@@ -354,6 +410,7 @@ export async function buildAround(THREE, options) {
        if (nextQuality !== "low") {
          return;
        }
@@ -10984,7 +10995,7 @@ index 9d858bb..b84afe6 100644
        group.traverse(function thinOut(object) {
          if (object.name === "around-grass" || object.name === "around-far-trees") {
            object.count = Math.ceil(object.count * 0.35);
-@@ -367,6 +422,7 @@ export async function buildAround(THREE, options) {
+@@ -367,6 +424,7 @@ export async function buildAround(THREE, options) {
        bringBack();
        lake.material.uniforms.topsMap.value.dispose();
        surfaces.dispose();
