@@ -1,8 +1,8 @@
 diff --git a/main-site/README.md b/main-site/README.md
-index a09932a..157a1ba 100644
+index a09932a..beba90e 100644
 --- a/main-site/README.md
 +++ b/main-site/README.md
-@@ -477,8 +477,14 @@ is modelled, painted and written here.
+@@ -477,8 +477,15 @@ is modelled, painted and written here.
    right one only left. The middle looks first and steps off; then the plates are held in the order the monoliths
    glow. A third wrong plate ends the run.
  - **Brand:** whoever steps on last gets it, for 20 seconds. The Warpriest can only be hurt next to it.
@@ -11,8 +11,9 @@ index a09932a..157a1ba 100644
 +  A Blightguard drops a Brand Claimer. Whoever picks that up takes the Brand from its holder, twice a round.
 +  The holder can't give it away. Bots leave the Claimer to a person who is free for as long as they could still
 +  fetch it themselves, even with a bot right next to the Blightguard, then come and help. They don't wait for
-+  one that a person has carried about for 8 seconds and let fall (`state.isBotsTurn`). A bot with the Claimer says so at about 7 seconds left (news
-+  `claimSoon`) and takes the Brand at about 4, from a person too. Only the holder's view has the time left.
++  one that a person has carried about for 8 seconds and let fall (`state.isBotsTurn`). A bot with the Claimer
++  says so at about 7 seconds left (news `claimSoon`) and takes the Brand at about 4, from a person too. Only the
++  holder's view has the time left.
 +- **Rules version 2:** the `go` move carries it as `n`. A log whose `go` has no `n` is from version 1, where a
 +  person had to press Pass the Brand (`pass`) for a bot to take it. Those still play back as they were
 +  (`state.rules`, `legacyValidAction`); no new run can use them.

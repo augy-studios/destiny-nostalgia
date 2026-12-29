@@ -369,7 +369,7 @@ index 491fdd9..e10675e 100644
        return [`triangle${station}`, triangleCamera(station)];
      }
 diff --git a/main-site/js/play/macrocosm.js b/main-site/js/play/macrocosm.js
-index 5021631..37b423f 100644
+index 5021631..ddbafa0 100644
 --- a/main-site/js/play/macrocosm.js
 +++ b/main-site/js/play/macrocosm.js
 @@ -22,7 +22,7 @@ import { createSoundPlayer } from "../sound.js";
@@ -415,28 +415,103 @@ index 5021631..37b423f 100644
          "There are three rounds, and you get a shorter look in each.",
        ],
      },
-@@ -863,16 +868,36 @@ export function play(element, run, { over, done }) {
-       say(`${calloutText(newCalls[newCalls.length - 1])}.`);
-     }
-     if (view.insight !== null && (previousView.insight === null || previousView.insight.endsAt !== view.insight.endsAt)) {
--      const words = view.insight.lights.map((light) => {
--        return `${shortPlaceName(light.place)} ${KIND_WORDS[light.kind]}`;
--      });
-       player.play("reveal");
--      say(`${words.join(", ")}.`, view.insight.endsAt);
-+      say(insightText(view.insight.lights), view.insight.endsAt);
-     } else if (view.insight === null && previousView.insight !== null) {
-       message.until = 0;
-     }
-   }
+@@ -422,6 +427,8 @@ export function play(element, run, { over, done }) {
  
+   let view = null;
+   let previousView = null;
++  // Calls made up to this time have been read out.
++  let callsHeardUntil = 0;
+   let viewArrivedAt = performance.now();
+   let message = { text: "", until: 0 };
+   let hasHints = readHintsChoice();
+@@ -846,6 +853,7 @@ export function play(element, run, { over, done }) {
+ 
+   function announceChanges() {
+     if (previousView === null) {
++      callsHeardUntil = view.t;
+       return;
+     }
+     announceMoments();
+@@ -856,21 +864,87 @@ export function play(element, run, { over, done }) {
+     } else if (view.phase === previousView.phase && hasLetGo()) {
+       say("You've let go of that one. It's back in its place.");
+     }
++    if (view.insight !== null && (previousView.insight === null || previousView.insight.endsAt !== view.insight.endsAt)) {
++      player.play("reveal");
++      say(insightText(view.insight.lights), view.insight.endsAt);
++    } else if (view.insight === null && previousView.insight !== null) {
++      message.until = 0;
++    }
++    announceCalls();
++  }
++
++  // Says what the others called out since you last heard them, all in one go. While your own
++  // Insight lasts its lights have the status line, so the calls wait until it's over.
++  // Calls from before a new phase or a round's end are old news by then, so they're left out.
++  function announceCalls() {
++    if (view.insight !== null) {
++      return;
++    }
+     const newCalls = view.callouts.filter((callout) => {
+-      return callout.from !== view.you && callout.at > previousView.t;
++      return callout.from !== view.you && callout.at > callsHeardUntil;
+     });
+-    if (newCalls.length > 0 && view.insight === null) {
+-      say(`${calloutText(newCalls[newCalls.length - 1])}.`);
++    callsHeardUntil = view.t;
++    if (newCalls.length > 0 && view.phase === previousView.phase) {
++      say(newCallsText(newCalls));
+     }
+-    if (view.insight !== null && (previousView.insight === null || previousView.insight.endsAt !== view.insight.endsAt)) {
+-      const words = view.insight.lights.map((light) => {
++  }
++
++  // Several calls as one text, a sentence for each caller: a bot calls everything it saw at
++  // once. "Rex: the odd ones are R1 and R5." or "Wren: Left Light, Front Dark, Right Dark."
++  function newCallsText(newCalls) {
++    const sentences = [];
++    for (let seat = 0; seat < view.seats.length; seat += 1) {
++      const calls = newCalls.filter((callout) => {
++        return callout.from === seat;
++      });
++      const oddPlaces = calls.filter((callout) => {
++        return callout.kind === null;
++      }).map((callout) => {
++        return placeName(callout.place);
++      });
++      const plateCalls = calls.filter((callout) => {
++        return callout.kind !== null;
++      });
++      const name = view.seats[seat].name;
++      if (oddPlaces.length > 1) {
++        const lastPlace = oddPlaces.pop();
++        sentences.push(`${name}: the odd ones are ${oddPlaces.join(", ")} and ${lastPlace}.`);
++      } else if (oddPlaces.length === 1) {
++        sentences.push(`${name}: the odd one is ${oddPlaces[0]}.`);
++      }
++      if (plateCalls.length > 1) {
++        const words = plateCalls.map((callout) => {
++          return `${shortPlaceName(callout.place)} ${KIND_WORDS[callout.kind]}`;
++        });
++        sentences.push(`${name}: ${words.join(", ")}.`);
++      } else if (plateCalls.length === 1) {
++        sentences.push(`${calloutText(plateCalls[0])}.`);
++      }
++    }
++    return sentences.join(" ");
++  }
++
 +  // What your kill shows, for the status line and screen readers. The six planets of a side go
 +  // by kind, which is quicker to hear than six pairs of words: "Light: L1, L3. Dark: L2."
 +  function insightText(lights) {
 +    if (isPlatePlace(lights[0].place)) {
 +      const words = lights.map((light) => {
-+        return `${shortPlaceName(light.place)} ${KIND_WORDS[light.kind]}`;
-+      });
+         return `${shortPlaceName(light.place)} ${KIND_WORDS[light.kind]}`;
+       });
+-      player.play("reveal");
+-      say(`${words.join(", ")}.`, view.insight.endsAt);
+-    } else if (view.insight === null && previousView.insight !== null) {
+-      message.until = 0;
 +      return `${words.join(", ")}.`;
 +    }
 +    const parts = [];
@@ -449,14 +524,12 @@ index 5021631..37b423f 100644
 +      if (names.length > 0) {
 +        parts.push(`${KIND_WORDS[kind]}: ${names.join(", ")}.`);
 +      }
-+    }
+     }
 +    return parts.join(" ");
-+  }
-+
+   }
+ 
    // Whether the planet you held is back in its place: you put it back, or held it too long.
-   function hasLetGo() {
-     const planet = previousView.seats[view.you].holding;
-@@ -1169,11 +1194,8 @@ export function play(element, run, { over, done }) {
+@@ -1169,11 +1243,8 @@ export function play(element, run, { over, done }) {
      }
      setText(statusElement, text);
      let hint = "";
@@ -470,7 +543,7 @@ index 5021631..37b423f 100644
      }
      setText(hintElement, hint);
      hintElement.hidden = !hasHints;
-@@ -1185,6 +1207,29 @@ export function play(element, run, { over, done }) {
+@@ -1185,6 +1256,29 @@ export function play(element, run, { over, done }) {
      setText(find("[data-hints-state]"), stateWord);
    }
  
@@ -500,7 +573,7 @@ index 5021631..37b423f 100644
    // What the status line says when nothing has just happened.
    function quietText() {
      if (view.phase === "intro") {
-@@ -1306,6 +1351,17 @@ export function play(element, run, { over, done }) {
+@@ -1306,6 +1400,17 @@ export function play(element, run, { over, done }) {
      button.classList.toggle("is-called", bubble !== undefined);
    }
  
@@ -518,7 +591,7 @@ index 5021631..37b423f 100644
    function drawLieutenant(triangle, turnsLeft) {
      const button = lieutenantButtons[triangle];
      const isUp = turnsLeft > 0;
-@@ -1321,7 +1377,7 @@ export function play(element, run, { over, done }) {
+@@ -1321,7 +1426,7 @@ export function play(element, run, { over, done }) {
      setText(button.querySelector(".mc-tag"), tag);
      setButton(button, label, isUp);
      button.classList.toggle("is-out", !isUp);
@@ -527,7 +600,7 @@ index 5021631..37b423f 100644
    }
  
    // A plate on the board: locked while the triangles are sorted, then waiting for its planet.
-@@ -1446,8 +1502,8 @@ export function play(element, run, { over, done }) {
+@@ -1446,8 +1551,8 @@ export function play(element, run, { over, done }) {
      setText(find("[data-rest-points]"), `${result.base} points`);
      let next = "";
      if (view.phase === "break") {

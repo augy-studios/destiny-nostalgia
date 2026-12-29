@@ -2476,10 +2476,10 @@ index 3fcf0bc..279aefb 100644
        bin.indices.push(one, two, three);
      },
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-sphere.js b/main-site/js/explore/ponds/sunken-lair-around-sphere.js
-index 699e2fa..99a0c13 100644
+index 699e2fa..99ef311 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-sphere.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-sphere.js
-@@ -182,6 +182,16 @@ function buildCollar(works) {
+@@ -182,12 +182,24 @@ function buildCollar(works) {
      works.lathe([[1.5, foot + 3.12], [1.9, foot + 3.04], [1.9, foot + 3.28]], 24, { kind: KIND.steel, a: 0.9, tint: [1.4, 0.75, 0.5] });
      works.lathe([[0.02, foot + 2.73], [0.7, foot + 2.81], [1.1, foot + 3.04], [1.1, foot + 3.35]], 18, DARK);
      works.stone([0, foot + 2.71, 0], [0.2, 0.12, 0.2], { kind: KIND.glow, a: 0.6, tint: [1, 1, 1] }, 1, 0);
@@ -2496,7 +2496,16 @@ index 699e2fa..99a0c13 100644
      // Brackets round the flange, round ports on the drum, hoses in loops.
      for (let index = 0; index < 8; index += 1) {
        const turn = (index / 8) * FULL_TURN + 0.2;
-@@ -253,7 +263,7 @@ function buildCables(works, joints) {
+       works.at([Math.sin(turn) * 9.7, foot - 0.1, Math.cos(turn) * 9.7], turn, () => {
+         works.block([1.1, 2.8, 0.95], like(PLATE, { a: 0.7, tint: [0.7, 0.66, 0.68] }), { bevel: 0.16 });
+-        works.block([0.7, 0.35, 1.5], DARK, { bevel: 0.08 });
++        works.at([0, -0.12, 0], 0, () => {
++          works.block([0.7, 0.47, 1.5], DARK, { bevel: 0.08 });
++        });
+       });
+       works.at([Math.sin(turn + 0.39) * 10.25, foot + 4.13, Math.cos(turn + 0.39) * 10.25], turn + 0.39, () => {
+         works.lathe([[0.95, 0], [0.95, 0.22], [0.72, 0.32], [0.7, 0.14], [0.02, 0.1]], 18, like(DARK, { b: 0.7, tint: [0.7, 0.7, 0.8] }));
+@@ -253,7 +265,7 @@ function buildCables(works, joints) {
        }
      }
      // Up to the edge of the hole, or out to the wall below it.
@@ -2505,7 +2514,7 @@ index 699e2fa..99a0c13 100644
      const rim = rimAt(place);
      const wall = wallAt(place);
      let reach = rim.radius + 1.5;
-@@ -262,17 +272,18 @@ function buildCables(works, joints) {
+@@ -262,17 +274,18 @@ function buildCables(works, joints) {
        reach = wall.radius - 1;
        height = 16 + 14 * noise(index, 4, 4);
      }
@@ -2527,7 +2536,7 @@ index 699e2fa..99a0c13 100644
    }
  }
  
-@@ -287,7 +298,7 @@ export function buildBalloon(works, countOf, THREE) {
+@@ -287,7 +300,7 @@ export function buildBalloon(works, countOf, THREE) {
        joints = buildNet(works, THREE).map(works.worldOf);
        buildCollar(works);
      });

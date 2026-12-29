@@ -9443,7 +9443,7 @@ index 0000000..633f98a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-far.js b/main-site/js/explore/rooms/tower-two-far.js
-index d47e55e..e28bfec 100644
+index d47e55e..9267ae3 100644
 --- a/main-site/js/explore/rooms/tower-two-far.js
 +++ b/main-site/js/explore/rooms/tower-two-far.js
 @@ -1,8 +1,9 @@
@@ -9460,7 +9460,7 @@ index d47e55e..e28bfec 100644
  import { add, chanceAt, cross, unitOf } from "./tower-two-welder.js";
  
  // How many steps round and outwards the mountains have.
-@@ -33,21 +34,38 @@ function ridgeAt(x, z) {
+@@ -33,21 +34,47 @@ function ridgeAt(x, z) {
      share *= 0.5;
      size *= 2.07;
    }
@@ -9471,6 +9471,9 @@ index d47e55e..e28bfec 100644
  
 +// How wide the valley is that opens behind the Tower before the mountains begin.
 +const VALLEY = 2500;
++// The pointed tops of the great massif in the north: [x, z] from the middle of the City,
++// how far each reaches, and how much it adds.
++const PEAKS = [[760, -6900, 1500, 760], [-420, -7300, 1300, 430], [1750, -6500, 1400, 470], [2900, -6200, 1500, 360]];
 +
  // The height of the land at a place, measured from the middle of the City. Behind the
 -// Tower the mountains are close and high, and beyond the City they are far and low.
@@ -9499,14 +9502,20 @@ index d47e55e..e28bfec 100644
 +  // the ridges are bent, so that they don't follow the lines of a grid.
 +  // The highest stand north of the Hangar, and to the west of them the valley goes on.
 +  const massif = Math.exp(-(((x - 500) / 2300) ** 2));
-+  const tall = (210 + (900 + 1500 * massif) * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
++  const tall = (210 + (900 + 760 * massif) * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
 +  const bentX = x + (hillAt(x / 1300, z / 1300, 22) - 0.5) * 900;
 +  const bentZ = z + (hillAt(x / 1300 + 4, z / 1300 + 9, 23) - 0.5) * 900;
-+  return floor + hills * (1 - rise) + ridgeAt(bentX / 2100 + 5.3, bentZ / 2100 - 2.2) * tall * rise ** 0.85 * 1.3;
++  const ridge = ridgeAt(bentX / 2100 + 5.3, bentZ / 2100 - 2.2);
++  let peak = 0;
++  for (const [topX, topZ, reach, high] of PEAKS) {
++    const near = Math.max(0, 1 - Math.hypot(bentX - topX, bentZ - topZ) / reach);
++    peak += high * near ** 1.35 * (0.6 + 0.6 * ridge);
++  }
++  return floor + hills * (1 - rise) + (ridge * tall * 1.3 + peak) * rise ** 0.85;
  }
  
  // Puts together the far mesh. `detail` is that of the welder.
-@@ -56,20 +74,21 @@ export function makeFar(THREE, detail) {
+@@ -56,20 +83,21 @@ export function makeFar(THREE, detail) {
    const facings = [];
    const paints = [];
    const corners = [];
@@ -9533,7 +9542,7 @@ index d47e55e..e28bfec 100644
      }
      if (around[0] * facing[0] + around[1] * facing[1] + around[2] * facing[2] > 0) {
        corners.push(start, start + 1, start + 2, start, start + 2, start + 3);
-@@ -114,85 +133,18 @@ export function makeFar(THREE, detail) {
+@@ -114,85 +142,18 @@ export function makeFar(THREE, detail) {
      }
    }
  
@@ -9565,7 +9574,9 @@ index d47e55e..e28bfec 100644
 -  for (const [x, z, high] of [[-1150, 2500, 420], [-520, 3300, 520], [860, 3000, 480], [1500, 2300, 360], [380, 3700, 560]]) {
 -    building(x, z, [34, 16], [ground, ground + high], [0.5, 0.53, 0.58], 0.24, x * 0.01);
 -  }
--
++  addCity(face, detail);
++  addFarWall(face, detail, NEAR_WALL);
+ 
 -  // The rest of the wall all round the City, with a rib every now and then.
 -  const steps = { 2: 150, 1: 100, 0: 56 }[detail];
 -  const stone = [0.42, 0.44, 0.47];
@@ -9585,9 +9596,7 @@ index d47e55e..e28bfec 100644
 -    const [x, , z] = onRing(from, inner - 8, 0);
 -    building(x, z, [13, 26], [ground, top + 14 + 16 * chanceAt(index, 3, 3)], [0.46, 0.47, 0.49], 0.8, from);
 -  }
-+  addCity(face, detail);
-+  addFarWall(face, detail, NEAR_WALL);
- 
+-
 -  // The Traveler. Its lower part is broken off in pieces, deeper towards the wound.
 +  // The Traveler, one smooth ball.
    const [around, up] = { 2: [120, 80], 1: [84, 56], 0: [54, 36] }[detail];
@@ -9626,7 +9635,7 @@ index d47e55e..e28bfec 100644
        if (row < up && index < around) {
          const one = start + row * (around + 1) + index;
          const two = one + around + 1;
-@@ -200,38 +152,6 @@ export function makeFar(THREE, detail) {
+@@ -200,38 +161,6 @@ export function makeFar(THREE, detail) {
        }
      }
    }
@@ -13806,7 +13815,7 @@ index 98b4788..0000000
 -  return shine;
 -}
 diff --git a/main-site/js/explore/rooms/tower-two-plan.js b/main-site/js/explore/rooms/tower-two-plan.js
-index 4029709..189013b 100644
+index 4029709..fe109bb 100644
 --- a/main-site/js/explore/rooms/tower-two-plan.js
 +++ b/main-site/js/explore/rooms/tower-two-plan.js
 @@ -2,25 +2,29 @@
@@ -14246,7 +14255,7 @@ index 4029709..189013b 100644
 +// "behind" for what the great wall hides from the north. Pieces without it always stay.
 +const WHOLE = { left: -150, right: 160, low: -30, high: 24, back: -67, front: 45 };
 +// How far out that is for small things: with fewer details (0 low, 2 high) they go sooner.
-+const FAR_OUT = { 2: 64, 1: 44, 0: 30 };
++const FAR_OUT = { 2: 64, 1: 40, 0: 14 };
 +const FAR_NORTH = 60;
 +export function isLeftOut(leaves, x, y, z, detail) {
 +  if (leaves === undefined) {
@@ -16063,7 +16072,7 @@ index 0000000..c0895c6
 +  });
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-wall.js b/main-site/js/explore/rooms/tower-two-wall.js
-index 763376d..bd7a6c7 100644
+index 763376d..d25dd6a 100644
 --- a/main-site/js/explore/rooms/tower-two-wall.js
 +++ b/main-site/js/explore/rooms/tower-two-wall.js
 @@ -1,19 +1,34 @@
@@ -16208,7 +16217,7 @@ index 763376d..bd7a6c7 100644
 +      const wide = last - first;
 +      // Slabs stand out from it, like scales, each as broad and as high as it likes, and a
 +      // gallery with lamps runs below them.
-+      const slabs = [1, 3, 4][w.detail] + Math.floor(1.6 * chanceAt(index, band, 239));
++      const slabs = [1, 3, 4][w.detail] + Math.floor([1, 1.6, 1.6][w.detail] * chanceAt(index, band, 239));
        for (let part = 0; part < slabs; part += 1) {
 -        const left = from + 3 + ((wide - 6) * part) / slabs;
 -        const right = left + ((wide - 6) / slabs) * (0.6 + 0.36 * chanceAt(index, part, band + 240));
@@ -17236,7 +17245,7 @@ index c220bd8..2900c9d 100644
    return shine;
  }
 diff --git a/main-site/js/explore/rooms/tower-two.js b/main-site/js/explore/rooms/tower-two.js
-index e386e20..c10f2a8 100644
+index e386e20..378a344 100644
 --- a/main-site/js/explore/rooms/tower-two.js
 +++ b/main-site/js/explore/rooms/tower-two.js
 @@ -12,50 +12,94 @@
@@ -17479,7 +17488,7 @@ index e386e20..c10f2a8 100644
 -  { group: "link", build: buildLinkClutter, lamps: ["link"], hasShadow: false },
 +  { group: "hangar", build: buildHangarWest, lamps: ["hangar"], hasShadow: false, leaves: "far" },
 +  { group: "hangar", build: buildHangarCrew, lamps: ["hangar"], hasShadow: false, leaves: "far" },
-+  { group: "hangar", build: buildHangarEast, lamps: ["hangar"], hasShadow: false },
++  { group: "hangar", build: buildHangarEast, lamps: ["hangar"], hasShadow: false, leaves: "far" },
 +  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false, leaves: "far" },
 +  { group: "ships", build: buildDarkShip, lamps: ["hangar"], hasShadow: false },
 +  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"], hasShadow: false },

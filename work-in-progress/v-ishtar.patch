@@ -44,7 +44,7 @@ index 6c1a2f5..da7cb19 100644
      ],
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
-index 39971e0..d5f61ac 100644
+index 39971e0..1a96ca0 100644
 --- a/main-site/js/explore/rooms/reestablish-power-around.js
 +++ b/main-site/js/explore/rooms/reestablish-power-around.js
 @@ -1,7 +1,7 @@
@@ -81,11 +81,12 @@ index 39971e0..d5f61ac 100644
  
  // The lengths of the pieces by the level of detail.
  const SIZES = {
-   low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 15, plain: 13, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
+-  low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 15, plain: 13, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
 -  medium: { wall: 2.7, wallRows: 21, outer: 6.6, outerRows: 27, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
 -  high: { wall: 1.9, wallRows: 30, outer: 4.4, outerRows: 40, plain: 5.5, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -28 },
++  low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 13, plain: 14, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
 +  medium: { wall: 2.9, wallRows: 19, outer: 7.2, outerRows: 24, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
-+  high: { wall: 2.5, wallRows: 23, outer: 5.6, outerRows: 30, plain: 6.4, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -16 },
++  high: { wall: 2.5, wallRows: 23, outer: 5.6, outerRows: 27, plain: 6.4, floor: 3, lip: 1.1, turns: 156, peak: 23, stackLow: -16 },
  };
  
  // The ground an orb feels out here, in squares of CELL metres.
@@ -575,10 +576,10 @@ index 7a9faa4..042727f 100644
      dispose() {
 diff --git a/main-site/js/explore/rooms/reestablish-power-cabins.js b/main-site/js/explore/rooms/reestablish-power-cabins.js
 new file mode 100644
-index 0000000..45fdf25
+index 0000000..2fd8d76
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-cabins.js
-@@ -0,0 +1,713 @@
+@@ -0,0 +1,721 @@
 +// Explore: what stands on the roofs of Ishtar Chronoscopic Analysis: four long
 +// cabins, tanks with white lids, tanks lying on their sides, the dark mast and
 +// the bridge to the small house, all of it where the real place has it. And the
@@ -589,7 +590,7 @@ index 0000000..45fdf25
 +
 +// The cabins as [left, right, near, far] and how high their roofs lie.
 +export const CABINS = {
-+  leftSpire: { box: [-28, -14.6, -6.8, 2], top: 11.3 },
++  leftSpire: { box: [-27.2, -14.6, -6.1, 2], top: 11.3 },
 +  leftSmall: { box: [-27.4, -14.6, 62, 73.4], top: 11.3 },
 +  lab: { box: [15, 25.5, 26, 42], top: 11.2 },
 +  hut: { box: [15.2, 28.6, 66.8, 73.4], top: 11.2 },
@@ -598,7 +599,7 @@ index 0000000..45fdf25
 +export const BRIDGE = [-19.55, -17.05, 48.7, 58.4];
 +// The floors inside, for the light.
 +export const ROOMS = {
-+  top: [-27.7, -14.9, -6.5, 1.7],
++  top: [-26.9, -14.9, -5.8, 1.7],
 +  small: [-27.1, -14.9, 62.3, 73.1],
 +  lab: [15.3, 25.2, 26.3, 41.7],
 +};
@@ -744,12 +745,16 @@ index 0000000..45fdf25
 +
 +// One of the low dark drums with an orange ring on a cabin's roof.
 +function buildRingDrum(shaper, [x, y, z], radius) {
++  let sides = 20;
++  if (shaper.detail < 0.4) {
++    sides = 12;
++  }
 +  shaper.use("steel", [0.17, 0.165, 0.17], 0.03);
-+  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.25], [radius * 0.98, 0.5], [radius * 0.94, 0.56]], 20);
++  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.25], [radius * 0.98, 0.5], [radius * 0.94, 0.56]], sides);
 +  shaper.use("steel", [1.7, 0.74, 0.3], 0.04);
-+  shaper.turned([x, y, z], [[radius * 0.955, 0.56], [radius * 0.965, 0.8]], 20);
++  shaper.turned([x, y, z], [[radius * 0.955, 0.56], [radius * 0.965, 0.8]], sides);
 +  shaper.use("steel", [0.42, 0.38, 0.35], 0.2);
-+  shaper.turned([x, y, z], [[radius, 0.78], [radius * 1.02, 0.94], [radius * 0.95, 1], [radius * 0.66, 0.95], [radius * 0.62, 0.86], [0.02, 0.84]], 20, { isHard: true });
++  shaper.turned([x, y, z], [[radius, 0.78], [radius * 1.02, 0.94], [radius * 0.95, 1], [radius * 0.66, 0.95], [radius * 0.62, 0.86], [0.02, 0.84]], sides, { isHard: true });
 +}
 +
 +// A cabin: its four walls, its flat roof with a thin ribbed rim, and drums on
@@ -904,7 +909,11 @@ index 0000000..45fdf25
 +        shaper.beam([side, y - 6, half], [side, y, -half], 0.13);
 +      }
 +    }
-+    for (const y of [9.6, 13.4, 18.2]) {
++    let heights = [9.6, 13.4, 18.2];
++    if (shaper.detail < 0.4) {
++      heights = [10.4, 17.2];
++    }
++    for (const y of heights) {
 +      for (const turned of [-90, 180, 90]) {
 +        shaper.within({ at: [0, y, 0], yaw: turned }, () => {
 +          shaper.within({ at: [0, 0, half + 1.2], tilt: 11 }, () => { buildMastPlates(shaper, 5.4); });
@@ -1256,12 +1265,12 @@ index 0000000..45fdf25
 +// was the game's own there comes out.
 +export const INSIDES = {
 +  top(shaper) {
-+    buildShell(shaper, ROOMS.top, { far: [-25, -19.6, 3.1] }, [0.6, 0.64, 0.7]);
-+    consoleRow(shaper, [-25.8, ROOF, -1.6], 90, 3, { hasKeys: false, monitors: [0, 1, 0] });
-+    buildLowConsole(shaper, [-17, ROOF, -5.8], 0);
++    buildShell(shaper, ROOMS.top, { far: [-24.4, -19.35, 3.1] }, [0.6, 0.64, 0.7]);
++    consoleRow(shaper, [-25.2, ROOF, -1.6], 90, 3, { hasKeys: false, monitors: [0, 1, 0] });
++    buildLowConsole(shaper, [-17, ROOF, -5.1], 0);
 +    shaper.use("steel", [0.24, 0.26, 0.29], 0.04);
 +    for (const x of [-24.2, -18.8]) {
-+      shaper.box([x, ROOF + 1.9, -6.2], [0.5, 3.7, 0.5], { bevel: 0.06 });
++      shaper.box([x, ROOF + 1.9, -5.5], [0.5, 3.7, 0.5], { bevel: 0.06 });
 +    }
 +    shaper.use("glow", [1.2, 1.9, 2.4]);
 +    shaper.beam([-20, ROOF + 3.8, -3], [-24, ROOF + 3.8, -3], 0.08, 0.06);
@@ -1290,11 +1299,11 @@ index 0000000..45fdf25
 +export const ROOM_LAMPS = {
 +  top: [{ at: [-21, 9.6, 1.2], reach: 10, colour: [0.5, 0.75, 1] }, { at: [-21.4, 9.4, -4.6], reach: 6, colour: [0.35, 0.6, 1.3] }],
 +  small: [{ at: [-20.6, 10.4, 67], reach: 13, colour: [1.7, 1.95, 2.2] }, { at: [-18.4, 9.2, 72], reach: 5, colour: [0.35, 0.6, 1.3] }],
-+  lab: [{ at: [20.4, 10.2, 34], reach: 13, colour: [0.7, 0.85, 1.05] }, { at: [20.2, 9.4, 40], reach: 6, colour: [0.35, 0.6, 1.3] }],
++  lab: [{ at: [20.4, 10.2, 34], reach: 14, colour: [1.25, 1.5, 1.8] }, { at: [20.2, 9.4, 40], reach: 6, colour: [0.35, 0.6, 1.3] }],
 +};
 diff --git a/main-site/js/explore/rooms/reestablish-power-hoses.js b/main-site/js/explore/rooms/reestablish-power-hoses.js
 new file mode 100644
-index 0000000..094911f
+index 0000000..e3767ca
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-hoses.js
 @@ -0,0 +1,122 @@
@@ -1314,7 +1323,7 @@ index 0000000..094911f
 +export const MOVED = {
 +  0: { at: [-18.4, 8.9, 72.98], faces: [0, 0, -1] },
 +  1: { at: [-17.8, 8.75, 34.6], faces: [0, 0.12, 1] },
-+  3: { at: [-21.6, 9.1, -6.36], faces: [0, 0, 1] },
++  3: { at: [-21.6, 9.1, -5.66], faces: [0, 0, 1] },
 +  4: { at: [-14.42, 8.9, -4.6], faces: [1, 0, 0] },
 +  11: { at: [20.2, 8.9, 41.52], faces: [0, 0, -1] },
 +  12: { at: [17.5, 8.5, 9.42], faces: [0, 0, 1] },
@@ -1326,8 +1335,8 @@ index 0000000..094911f
 +const LINES = [
 +  [0, 0, 1, [[-18.4, 8, 72.7], roof(-18, 70), roof(-17.8, 66), roof(-18.3, 62.4), roof(-19.2, 60.4, 0.2), roof(-19.3, 58, 0.72), roof(-19.3, 53, 0.72), roof(-19.3, 49, 0.72), roof(-19.4, 46.6), roof(-20.4, 42), roof(-19.8, 38), roof(-18.4, 36), [-17.9, 7.9, 35]]],
 +  [1, 0, 0.6, [[-17.6, 7.9, 35], roof(-17.2, 36), roof(-15.2, 35), roof(-14.9, 30), roof(-14.6, 28, 0.2), [-13.4, 7.9, 27.4], [-12.6, 7.4, 27.1], [-12.3, 6.2, 27.1]]],
-+  [2, 0.45, 1, [[-13.02, 6.1, 19.92], [-13, 7.2, 19.4], [-13.4, 8, 17.6], roof(-14.8, 15.4), roof(-17, 12), roof(-18.2, 8), roof(-21, 5), roof(-22.6, 2), roof(-22.8, -2), roof(-22.2, -5), [-21.7, 8.2, -6]]],
-+  [3, 0, 1, [[-21, 8.6, -6], roof(-20, -5), roof(-20, -1), roof(-20.4, 2.4), roof(-17, 3.4), roof(-14.8, 3, 0.2), [-14.1, 8, 1.6], [-14.1, 7.96, -2], [-14.24, 8.2, -4.1]]],
++  [2, 0.45, 1, [[-13.02, 6.1, 19.92], [-13, 7.2, 19.4], [-13.4, 8, 17.6], roof(-14.8, 15.4), roof(-17, 12), roof(-18.2, 8), roof(-21, 5), roof(-22.6, 2), roof(-22.8, -2), roof(-22.4, -4.6), [-21.7, 8.2, -5.4]]],
++  [3, 0, 1, [[-21, 8.5, -5.4], roof(-20.2, -4.4), roof(-20, -1), roof(-20.4, 2.4), roof(-17, 3.4), roof(-14.8, 3, 0.2), [-14.1, 8, 1.6], [-14.1, 7.96, -2], [-14.24, 8.2, -4.1]]],
 +  [4, 0, 0.5, [[-14.2, 8.2, -4.9], [-14, 7.95, -5.4], [-13.2, 7.86, -4.8], [-12.5, 7.3, -4.2], [-12.1, 6.2, -4]]],
 +  [8, 0.68, 1, [[13.4, 6.2, 20.6], [13.5, 7.3, 22.4], [13.8, 7.96, 23.8], roof(15.4, 24.9), roof(20, 24.8), roof(25.4, 25), roof(27, 26.6), roof(26.8, 28.4), roof(24.6, 28.9), roof(22, 31), roof(21, 36), roof(20.3, 40), [20.2, 8, 41.3]]],
 +  [9, 0, 1, [[20.4, 8, 41.3], roof(21.4, 39.6), roof(23.2, 34), roof(24.2, 29.4), roof(26.4, 28.8), roof(27.4, 26.8), roof(26.6, 25, 0.1), [24.6, 7.96, 23.8], [23.4, 7, 21.6], [22.4, 6.5, 19.8], [21.6, 7.2, 17.6], [21, 7.96, 16], roof(19.4, 13.4), roof(17.8, 11), [17.5, 7.6, 9.8]]],
@@ -1337,7 +1346,7 @@ index 0000000..094911f
 +// The cables as one part of the scene's paint "cable".
 +export function buildLines(shaper) {
 +  shaper.use("cable");
-+  const sides = Math.max(5, Math.round(9 * shaper.detail ** 0.66));
++  const sides = Math.max(5, Math.round(8 * shaper.detail ** 0.66));
 +  for (const [leg, start, end, places] of LINES) {
 +    const line = smoothLine(places, 0.42 / shaper.detail ** 0.55);
 +    const last = line.length - 1;
@@ -2059,7 +2068,7 @@ index 0000000..b7b2519
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-spire.js b/main-site/js/explore/rooms/reestablish-power-spire.js
-index c299b8b..ae9d979 100644
+index c299b8b..c9ad16b 100644
 --- a/main-site/js/explore/rooms/reestablish-power-spire.js
 +++ b/main-site/js/explore/rooms/reestablish-power-spire.js
 @@ -10,9 +10,8 @@ import { add } from "../../play/reestablish-power-scene-shapes.js";
@@ -2074,6 +2083,15 @@ index c299b8b..ae9d979 100644
  export const DECK_HEIGHT = 242;
  // How far each arm reaches from the middle.
  export const ARM_REACH = 105;
+@@ -61,7 +60,7 @@ function bayFor(shaper, bay) {
+   if (shaper.detail >= 0.4) {
+     return bay * 1.35;
+   }
+-  return bay * 2.6;
++  return bay * 3.2;
+ }
+ 
+ // A flat ladder of steel from `from` to `to`: two rails `apart` from each
 @@ -166,12 +165,12 @@ function pod(shaper, at, size) {
  // grille under the platform (02, 04).
  function buildFoot(shaper) {
@@ -2558,10 +2576,10 @@ index 4a30608..3008806 100644
  }
 diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
 new file mode 100644
-index 0000000..7ac398c
+index 0000000..9fb49f7
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-yard.js
-@@ -0,0 +1,475 @@
+@@ -0,0 +1,478 @@
 +// Explore: the ground round the houses of Ishtar Chronoscopic Analysis: what
 +// lies about where the street begins, the open gap in the right row and the
 +// sandy yard behind it, and the round tunnel of quilted cloth to the ravine.
@@ -2696,8 +2714,8 @@ index 0000000..7ac398c
 +// A coil of dark hose with its loose end.
 +function buildCoil(shaper, [x, z], way) {
 +  const y = sandAt(x, z) + 0.08;
-+  const places = Array.from({ length: Math.round(20 + 34 * shaper.detail) }, (unused, step) => {
-+    const angle = step * (0.86 - 0.44 * shaper.detail);
++  const places = Array.from({ length: Math.round(12 + 42 * shaper.detail) }, (unused, step) => {
++    const angle = step * (1.02 - 0.6 * shaper.detail);
 +    const reach = 1.1 + 0.2 * Math.sin(step * 0.83);
 +    return [x + Math.sin(angle) * reach, y + 0.05 * Math.sin(step * 0.9) + step * 0.002, z + Math.cos(angle) * reach * 0.72];
 +  });
@@ -2725,11 +2743,14 @@ index 0000000..7ac398c
 +function buildJoints(shaper) {
 +  shaper.use("steel", [0.2, 0.18, 0.17], 0.02);
 +  for (const x of [-5.4, 0.5, 6.2]) {
-+    for (let z = 17; z < 103; z += 5.2) {
-+      const [start, end] = [z, z + 5.2];
++    for (let z = 17; z < 103; z += 10.4) {
++      const [start, end] = [z, z + 10.4];
 +      const at = (along) => { return [x, sandAt(x, along) + 0.03, along]; };
 +      shaper.beam(at(start), at(end), 0.035, 0.03);
 +    }
++  }
++  if (shaper.detail < 0.4) {
++    return;
 +  }
 +  for (let z = 21; z < 103; z += 9.4) {
 +    for (let x = -7.6; x < 7.6; x += 3.8) {
