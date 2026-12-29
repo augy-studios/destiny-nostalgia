@@ -2262,7 +2262,7 @@ index f8f4ed7..111ce58 100644
 +  };
  }
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-land.js b/main-site/js/explore/ponds/drowned-wishes-around-land.js
-index 8858196..bb9770a 100644
+index 8858196..3658361 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-land.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-land.js
 @@ -8,6 +8,9 @@ import { makeMudShard } from "../../fishing/ponds/drowned-wishes-parts.js";
@@ -2328,7 +2328,7 @@ index 8858196..bb9770a 100644
  
    const tufts = [];
 -  const wanted = countFor(quality, 7600, 4000, 1100);
-+  const wanted = countFor(quality, 7200, 3200, 1500);
++  const wanted = countFor(quality, 6600, 3200, 1500);
    for (let index = 0; index < wanted * 5 && tufts.length < wanted; index += 1) {
      const pointX = 18 + random() * 68;
 -    const pointZ = 26 - random() * 188;
@@ -3244,20 +3244,31 @@ index 6a4841c..469e98d 100644
      }
      putDown("small", shapes[row[5]], row[0], height, row[2], row[4], row[3], null, row[6]);
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-water.js b/main-site/js/explore/ponds/drowned-wishes-around-water.js
-index 43d13bd..79fedb8 100644
+index 43d13bd..55c63c1 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-water.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-water.js
-@@ -216,7 +216,7 @@ export function makeBayWater(THREE, { heightAt, cell, mirrorSize, shared }) {
+@@ -215,8 +215,8 @@ export function makeBayWater(THREE, { heightAt, cell, mirrorSize, shared }) {
+       return;
      }
      eye.setFromMatrixPosition(camera.matrixWorld);
-     tellEye(eye, scene);
+-    tellEye(eye, scene);
 -    const isInside = eye.x > DOOR.x && eye.y < LAIR.top;
++    tellEye(eye, scene, camera);
 +    const isInside = (eye.x > DOOR.x + 6 && eye.y < LAIR.top) || (eye.z > 74 && eye.y < 14);
      if (!state.hasMirror || shared.bayWind.value.b > 0.8 || eye.y < WATER || eye.y > 34 || isInside) {
        own.mirrorShare.value = 0;
        return;
+@@ -260,7 +260,7 @@ export function makeBayWater(THREE, { heightAt, cell, mirrorSize, shared }) {
+   return {
+     mesh,
+     follow,
+-    // Calls `listener(eye, scene)` with where the camera is before each picture.
++    // Calls `listener(eye, scene, camera)` before each picture.
+     onEye(listener) {
+       tellEye = listener;
+     },
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..c214222 100644
+index 6152703..a0b8072 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3306,7 +3317,7 @@ index 6152703..c214222 100644
    "    gl_FragColor = vec4(colour, alpha);",
  ].join("\n");
  
-@@ -93,6 +97,49 @@ function findOutdoors(scene, outdoors) {
+@@ -93,6 +97,83 @@ function findOutdoors(scene, outdoors) {
    });
  }
  
@@ -3336,7 +3347,7 @@ index 6152703..c214222 100644
 +const DOOR_SIGHTS = [[113, -136, 156, -104]];
 +const DOOR_THINGS = ["around-door-frame", "around-land", "around-boulders", "around-foot", "around-far"];
 +// From the far half of the blue cavern the mouth is far off, and what is small
-+// out there is lost in its bright mist.
++// out there is lost in its bright mist. From the tunnel its door shows little of it.
 +const FAR_FROM_MOUTH = [[36, 60, 120, 120]];
 +const SMALL_THINGS = ["around-grass", "around-shards", "around-balls", "around-ferns"];
 +// The same from the cliff's top by the hole, whose edge hides the foot of the
@@ -3345,6 +3356,40 @@ index 6152703..c214222 100644
 +const HIGH_ABOVE = 90;
 +// And from where the cliff's edge shows through the hole in the hall's roof.
 +const HOLE_SIGHTS = [[108, -118, 156, -44]];
++
++// In the tunnel one can't see out of the door and into the hall at once, so only
++// what lies behind the opening in view is drawn: the two openings as boxes [least
++// x, y, z] to [most x, y, z], and what the second one hides.
++const TUNNEL = [[88, -136, 113, -100]];
++const DOOR_GAP = { from: [85.4, 2.6, -121], to: [91, 9.4, -114] };
++const HALL_GAP = { from: [102, 4.6, -125], to: [108, 17, -109] };
++const HALL_THINGS = ["around-hall", "around-wood-hall", "around-leaves-hall", "around-things-hall"];
++// A picture is drawn with what was put away before it, so an opening counts as
++// in view a good way past the picture's edge: this many times as wide.
++const VIEW_WIDTH = 1.75;
++
++// Makes isInView(camera, gap), which tells whether an opening is in view, or
++// would be after a quick turn.
++function makeViewTest(THREE) {
++  const corner = new THREE.Vector3();
++  return function isInView(camera, gap) {
++    // How far to the side and up the picture reaches, a metre before the eye.
++    const wide = VIEW_WIDTH / camera.projectionMatrix.elements[0];
++    const tall = VIEW_WIDTH / camera.projectionMatrix.elements[5];
++    // How many corners lie past each side of the picture, and behind the eye.
++    const past = { left: 0, right: 0, below: 0, above: 0, behind: 0 };
++    for (let number = 0; number < 8; number += 1) {
++      const ends = [gap.from, gap.to];
++      corner.set(ends[number & 1][0], ends[(number >> 1) & 1][1], ends[number >> 2][2]).applyMatrix4(camera.matrixWorldInverse);
++      past.left += Number(corner.x < corner.z * wide);
++      past.right += Number(corner.x > -corner.z * wide);
++      past.below += Number(corner.y < corner.z * tall);
++      past.above += Number(corner.y > -corner.z * tall);
++      past.behind += Number(corner.z > 0);
++    }
++    return Math.max(past.left, past.right, past.below, past.above, past.behind) < 8;
++  };
++}
 +
 +// Whether an eye is in one of some boxes [least x, least z, most x, most z].
 +function isInBoxes(boxes, eye) {
@@ -3356,7 +3401,7 @@ index 6152703..c214222 100644
  // Shows things or not. By layers, as whoever made them switches `visible`.
  function showAll(objects, isShown) {
    for (const object of objects) {
-@@ -105,7 +152,7 @@ function showAll(objects, isShown) {
+@@ -105,7 +186,7 @@ function showAll(objects, isShown) {
  }
  
  // Makes groundAt(x, z, nearY).
@@ -3365,7 +3410,7 @@ index 6152703..c214222 100644
    const answer = { height: 0, kind: "none", still: undefined, ceiling: undefined };
    return function groundAt(pointX, pointZ, nearY) {
      let eyeHeight = 400;
-@@ -153,9 +200,10 @@ export async function buildAround(THREE, options) {
+@@ -153,9 +234,10 @@ export async function buildAround(THREE, options) {
    const lights = findLights(pond);
  
    const pictures = await paintPictures(THREE, quality, breathe);
@@ -3378,7 +3423,7 @@ index 6152703..c214222 100644
      materials[kind] = makeBayMaterial(THREE, kind, shared);
    }
    onProgress(0.15);
-@@ -170,7 +218,7 @@ export async function buildAround(THREE, options) {
+@@ -170,7 +252,7 @@ export async function buildAround(THREE, options) {
    function keep(heap, isSolid, name, isMirrored) {
      stones.push({ geometry: heap.finish(THREE, isSolid), isSolid, name, isMirrored });
    }
@@ -3387,7 +3432,7 @@ index 6152703..c214222 100644
    const great = makeHeap(bodies);
    addGreatBoulders(great, detail);
    addPinnacle(great, detail);
-@@ -186,21 +234,28 @@ export async function buildAround(THREE, options) {
+@@ -186,21 +268,28 @@ export async function buildAround(THREE, options) {
    await breathe();
    for (let index = 1; index < CLIFF_STRETCHES.length; index += 1) {
      const cliff = makeHeap(bodies);
@@ -3422,7 +3467,7 @@ index 6152703..c214222 100644
    /* The trees, and the light on everything. */
  
    const shade = await makeShade(bodies, breathe);
-@@ -210,17 +265,24 @@ export async function buildAround(THREE, options) {
+@@ -210,17 +299,24 @@ export async function buildAround(THREE, options) {
      return Math.max(ground.heightAt(pointX, pointZ), shade.topAt(pointX, pointZ));
    }
    const grove = makeGrove(THREE);
@@ -3452,7 +3497,7 @@ index 6152703..c214222 100644
        if (kind === "great") {
          mesh.layers.enable(MIRROR_LAYER);
        }
-@@ -236,15 +298,6 @@ export async function buildAround(THREE, options) {
+@@ -236,15 +332,6 @@ export async function buildAround(THREE, options) {
        away = 2.4;
      }
      await lightUp(THREE, stone.geometry, shade, breathe, away);
@@ -3468,7 +3513,7 @@ index 6152703..c214222 100644
      if (stone.name === "around-far") {
        stone.geometry.getAttribute("lit").array.fill(255);
      }
-@@ -269,29 +322,54 @@ export async function buildAround(THREE, options) {
+@@ -269,29 +356,57 @@ export async function buildAround(THREE, options) {
    const water = makeBayWater(THREE, { heightAt: ground.heightAt, cell: countFor(quality, 3, 4.4, 9), mirrorSize, shared });
    group.add(water.mesh);
    water.follow(pond.group.parent);
@@ -3508,24 +3553,27 @@ index 6152703..c214222 100644
 +    return { ...sight, objects: sight.names.map((name) => { return group.getObjectByName(name); }) };
 +  });
 +  const outdoors = { rain: [] };
-+  water.onEye(function hideUnseen(eye, scene) {
++  const isInView = makeViewTest(THREE);
++  water.onEye(function hideUnseen(eye, scene, camera) {
 +    if (outdoors.rain.length === 0) {
 +      findOutdoors(scene, outdoors);
 +    }
 +    // It doesn't rain under a roof.
 +    const isIn = caves.isInside(eye.x, eye.y, eye.z);
 +    showAll(outdoors.rain, !isIn);
-+    const isBaySeen = !isIn || isInBoxes(BAY_SIGHTS, eye);
++    const isInTunnel = isIn && isInBoxes(TUNNEL, eye);
++    const isBaySeen = !isIn || (isInBoxes(BAY_SIGHTS, eye) && (!isInTunnel || isInView(camera, DOOR_GAP)));
 +    const isDoorSeen = isInBoxes(DOOR_SIGHTS, eye);
 +    const isHoleSeen = isInBoxes(HOLE_SIGHTS, eye);
 +    let isFarOff = isInBoxes(BY_THE_HOLE, eye) && eye.y < HIGH_ABOVE;
 +    if (isIn) {
-+      isFarOff = isInBoxes(FAR_FROM_MOUTH, eye);
++      isFarOff = isInTunnel || isInBoxes(FAR_FROM_MOUTH, eye);
 +    }
 +    for (const thing of openThings) {
 +      const isLost = isFarOff && SMALL_THINGS.includes(thing.name);
 +      thing.visible = (isBaySeen && !isLost) || (isDoorSeen && DOOR_THINGS.includes(thing.name)) || (isHoleSeen && thing.name === "around-cliff");
 +    }
++    const isHallInView = !isInTunnel || eye.x > HALL_GAP.from[0] || isInView(camera, HALL_GAP);
 +    for (const sight of sights) {
 +      let boxes = sight.outside;
 +      if (isIn) {
@@ -3533,14 +3581,14 @@ index 6152703..c214222 100644
 +      }
 +      const isSeen = isInBoxes(boxes, eye);
 +      for (const thing of sight.objects) {
-+        thing.visible = isSeen;
++        thing.visible = isSeen && (isHallInView || !HALL_THINGS.includes(thing.name));
 +      }
 +    }
 +  });
    onProgress(1);
  
    // Hands the pond's light on to the shaders. The numbers bring the stone and
-@@ -306,7 +384,7 @@ export async function buildAround(THREE, options) {
+@@ -306,7 +421,7 @@ export async function buildAround(THREE, options) {
    return {
      group,
      sheets: [],
@@ -3549,7 +3597,7 @@ index 6152703..c214222 100644
      groundReach: 200,
      // Moves the leaves and the mist and follows the weather's light. `weather`
      // is weather.js's snapshot, or null for a clear day.
-@@ -339,10 +417,14 @@ export async function buildAround(THREE, options) {
+@@ -339,10 +454,14 @@ export async function buildAround(THREE, options) {
        for (const plants of [grass, ferns]) {
          plants.count = Math.ceil(plants.count * 0.25);
        }
@@ -3565,7 +3613,7 @@ index 6152703..c214222 100644
            object.geometry.userData.isThin = true;
            const kept = Array.from(object.geometry.getIndex().array).filter((corner, place) => {
              return Math.floor(place / 6) % 2 === 0;
-@@ -356,7 +438,7 @@ export async function buildAround(THREE, options) {
+@@ -356,7 +475,7 @@ export async function buildAround(THREE, options) {
      },
      dispose() {
        water.dispose();

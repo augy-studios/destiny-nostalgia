@@ -1,9 +1,9 @@
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-cave.js b/main-site/js/explore/ponds/boundless-horizon-around-cave.js
 new file mode 100644
-index 0000000..bdfa88e
+index 0000000..04a7ca3
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-cave.js
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,374 @@
 +// Explore: the way behind the falls of the Boundless Horizon. A cleft between
 +// the two lowest falls opens into a bent black tunnel; behind its narrow far end
 +// lies a high blue-black cavern with a stream of milk, then a passage under
@@ -80,7 +80,7 @@ index 0000000..bdfa88e
 +  const way = awayFromLine(WAY, x, z);
 +  const wall = awayFromWall(x, z);
 +  const open = smoothStep(1, 3.4, way);
-+  let height = 0.34 + rough * (0.2 + 0.9 * open) + (0.35 + 1.5 * smoothStep(3.4, 0, wall)) * open;
++  let height = 0.34 + rough * (0.2 + 0.9 * open) + (0.35 + 1.5 * smoothStep(3.4, 0, wall)) * open * smoothStep(-68, -84, z);
 +  const milk = awayFromLine(STREAM, x, z);
 +  height = -1 + (height + 1) * smoothStep(-0.6, 1.5, milk);
 +  const away = Math.hypot(x - ROUND.x, z - ROUND.z);
@@ -154,7 +154,7 @@ index 0000000..bdfa88e
 +// others named.
 +export function addRoom(heap, name, others, own) {
 +  const hollow = HOLLOWS[name];
-+  addCliff(leaveOut(takeRock(heap, DIM.ROCK), others, 0.35), Object.assign({
++  addCliff(leaveOut(takeRock(heap, DIM.ROCK), others, 0.65), Object.assign({
 +    spine: hollow.spine, foot: hollow.foot, rings: 3, groove: 3, depth: 0.9, lean: 0.06, rounding: 0.5, ragged: 2, teeth: 0.3, bays: 0.9, crags: 0, broken: 0, colour: WALL, tile: 7, mossTop: 0, mossSide: 0.12,
 +  }, own));
 +}
@@ -167,7 +167,7 @@ index 0000000..bdfa88e
 +  addRoom(heap, "passage", ["hall", "round"], { columns: Math.round(60 * fine), rows: countFor(quality, 11, 7, 5), depth: 1.1, colour: [0.045, 0.085, 0.08], mossSide: 0.3, seed: 1213 });
 +  addRoom(heap, "round", ["passage"], { columns: Math.round(104 * fine), rows: countFor(quality, 14, 9, 5), rings: 4, groove: 4, depth: 1.5, colour: [0.045, 0.085, 0.08], mossSide: 0.26, seed: 1217 });
 +  addFloor(heap, {
-+    box: [-28, 20, -154, -61.6], gap: countFor(quality, 1.05, 1.7, 2.8), heightAt: caveFloorAt, isWanted: (x, z) => { return awayFromWall(x, z) > -1.6; },
++    box: [-28, 20, -154, -61.6], gap: countFor(quality, 1.05, 1.7, 2.8), heightAt: caveFloorAt, isWanted: (x, z) => { return z < -63.4 && awayFromWall(x, z) > -1.6; },
 +    lookAt: (x, z) => {
 +      const wet = smoothStep(1.4, 0.2, awayFromLine(STREAM, x, z));
 +      const inside = smoothStep(-63, -68, z);
@@ -178,7 +178,7 @@ index 0000000..bdfa88e
 +  const milk = dimCode(DIM.MILK, 0);
 +  let before = null;
 +  for (const [x, z, half] of STREAM.concat([[17, -119, 4.4]])) {
-+    const line = [-1, 0, 1].map((side) => { return heap.corner(x + side * (half + 1.6), WATER_LEVEL, z + side * (half + 1.6) * 0.5, [0.52, 0.62, 0.86], [side, z / 6, milk, 0.55]); });
++    const line = [-1, 0, 1].map((side) => { return heap.corner(x + side * (half + 1.6), WATER_LEVEL, z + side * (half + 1.6) * 0.5, [0.4, 0.5, 0.74], [side, z / 6, milk, 0.55]); });
 +    if (before !== null) {
 +      heap.quad(before[0], line[0], line[1], before[1]);
 +      heap.quad(before[1], line[1], line[2], before[2]);
@@ -187,7 +187,7 @@ index 0000000..bdfa88e
 +  }
 +  // The round floor: a slab of wet stone.
 +  const sides = countFor(quality, 56, 40, 24);
-+  const stone = [0.05, 0.13, 0.17];
++  const stone = [0.05, 0.12, 0.14];
 +  let inner = null;
 +  for (const [reach, y] of [[0.02, 0], [4, 0], [8, 0], [ROUND.reach - 0.1, 0], [ROUND.reach + 0.05, -0.05], [ROUND.reach + 0.1, -0.7]]) {
 +    const line = [];
@@ -329,7 +329,7 @@ index 0000000..bdfa88e
 +    const phase = random();
 +    for (let piece = 0; piece < 1 + Math.floor(random() * 3); piece += 1) {
 +      const long = 0.24 + random() * random() * 1.5;
-+      addShard(THREE, shards, new THREE.Matrix4().compose(place, new THREE.Quaternion().setFromUnitVectors(upright, lean), one), 0.012 + random() * 0.03, long, colour, phase);
++      addShard(THREE, shards, new THREE.Matrix4().compose(place, new THREE.Quaternion().setFromUnitVectors(upright, lean), one), 0.008 + random() * 0.018, long, colour, phase);
 +      place.addScaledVector(lean, -long * 0.75);
 +      lean.x += (random() - 0.5) * 0.7;
 +      lean.normalize();
@@ -344,8 +344,10 @@ index 0000000..bdfa88e
 +// The light in there. The hall gets a cold glow from over the stream; one
 +// bright corner stands beside the slit; the mushrooms have teal light.
 +const LAMPS = [
-+  { at: [8, 13, -108], colour: [0.9, 1.5, 2], reach: 13 }, { at: [2.4, 6.4, -84.4], colour: [2.2, 3.6, 4], reach: 2.6 }, { at: [9, 3, -112], colour: [0.8, 1.2, 1.6], reach: 8 },
-+  { at: [-14, 5, -122], colour: [0.5, 2.6, 2.8], reach: 6 }, { at: [-9, 8, -136], colour: [0.4, 2.1, 2.6], reach: 11 }, { at: [2, 5, -146], colour: [0.4, 1.8, 1.9], reach: 7 }, { at: [-20, 6, -143], colour: [0.3, 1.6, 1.8], reach: 7 },
++  // Daylight on the rim of its mouth.
++  { at: [-3.4, 2.6, -60.8], colour: [3.6, 3.7, 1.9], reach: 1.5 },
++  { at: [8, 13, -108], colour: [0.45, 0.8, 1.05], reach: 13 }, { at: [2.4, 6.4, -84.4], colour: [2, 3, 3.3], reach: 2.2 }, { at: [9, 3, -112], colour: [0.4, 0.62, 0.8], reach: 8 },
++  { at: [-14, 5, -122], colour: [0.4, 1, 1], reach: 6 }, { at: [-9, 8, -136], colour: [0.36, 0.86, 0.95], reach: 11 }, { at: [2, 5, -146], colour: [0.4, 0.8, 0.8], reach: 7 }, { at: [-20, 6, -143], colour: [0.3, 0.7, 0.75], reach: 7 },
 +];
 +
 +// Builds the cavern. `options`: { surfaces, exposure, day (weather that never
@@ -355,17 +357,17 @@ index 0000000..bdfa88e
 +  const { random, quality, breathe } = options;
 +  const group = new THREE.Group();
 +  group.name = "around-cavern";
-+  const material = makeDimMaterial(THREE, { surfaces: options.surfaces, exposure: options.exposure, day: options.day, airFrom: "#1b5c68", airTo: "#1d3039", airPlace: [-125, -112], thickness: 0.02, clock: options.clock });
++  const material = makeDimMaterial(THREE, { surfaces: options.surfaces, exposure: options.exposure, day: options.day, airFrom: "#1b5c68", airTo: "#1d3039", airPlace: [-125, -112], airShade: [-86, -78, 0.16], thickness: 0.017, clock: options.clock });
 +  const heap = makeHeap(THREE, "surface", 4);
 +  addRooms(heap, random, quality);
 +  await breathe();
 +  const rooms = heap.build(material, "around-cavern-rooms");
-+  bakeLight(rooms, [0.55, 0.62, 0.66], LAMPS);
++  bakeLight(rooms, [0.24, 0.29, 0.32], LAMPS);
 +  group.add(rooms);
 +  await breathe();
 +  addGrowth(heap, random, quality);
 +  const growth = heap.build(material, "around-cavern-growth");
-+  bakeLight(growth, [0.3, 0.42, 0.44], LAMPS);
++  bakeLight(growth, [0.2, 0.26, 0.26], LAMPS);
 +  group.add(growth);
 +  await breathe();
 +  const stalks = placeMany(THREE, group, makeGlowStalks(makeHeap, THREE, random, countFor(quality, 7, 5, 4), quality === "high"), material, pickStalks(random, quality));
@@ -377,7 +379,7 @@ index 0000000..bdfa88e
 +  return { group, topAt: caveTopAt, stalks };
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-cliffs.js b/main-site/js/explore/ponds/boundless-horizon-around-cliffs.js
-index 3ba383c..a2b6399 100644
+index 3ba383c..cf959fb 100644
 --- a/main-site/js/explore/ponds/boundless-horizon-around-cliffs.js
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-cliffs.js
 @@ -11,14 +11,15 @@ import { countFor } from "../../fishing/scene-parts.js";
@@ -393,7 +395,7 @@ index 3ba383c..a2b6399 100644
 -const OLIVE = [0.48, 0.52, 0.3];
 -const SHADED = [0.42, 0.5, 0.36];
 -const NEAR_BLACK = [0.25, 0.32, 0.25];
-+const OLIVE = [0.72, 0.72, 0.42];
++const OLIVE = [0.64, 0.7, 0.44];
 +export const SHADED = [0.42, 0.5, 0.36];
 +export const NEAR_BLACK = [0.25, 0.32, 0.25];
  const EARTH = [0.5, 0.46, 0.27];
@@ -431,12 +433,12 @@ index 3ba383c..a2b6399 100644
 -  tops.push(addCliff(heap, cliff({ foot: DEEP, columns: Math.round(26 * fine) + 6, rows: 3, rings: 1, spine: [[53, -104, 14, 3], [36, -105, 14, 7], [20, -98, 12, 2], [8, -84, 11, 5], [-12, -84, 12, 9], [-30, -84, 13, 3], [-46, -80, 14, 7], [-57, -65, 14, 3], [-62, -40, 13, 6], [-68, -18, 10, 2]], depth: 3, ragged: 5, crags: 3, broken: 0, mossSide: 0.1, seed: 5 })));
 -  // The wall, from the right of the falls to where it ends in a slope.
 +  // The way behind the falls stays open.
-+  const heap = leaveOut(solid, ["mouth", "tunnel", "hall"], -0.5);
++  const heap = leaveOut(solid, ["mouth", "tunnel", "hall", "passage", "round"], -0.5);
 +  // Behind everything: what carries the cliff, down into the mist, and the great
 +  // rock with the cavern in it.
 +  tops.push(addCliff(solid, cliff({ foot: DEEP, columns: Math.round(12 * fine) + 6, rows: 3, rings: 1, spine: [[53, -106, 13, 3], [36, -107, 12, 7], [27, -106, 11, 6]], depth: 3, ragged: 5, crags: 3, broken: 0, mossSide: 0.1, seed: 5 })));
 +  tops.push(addCliff(solid, cliff({ foot: DEEP, columns: Math.round(16 * fine) + 6, rows: 3, rings: 1, spine: [[-39, -86, 12, 4], [-46, -80, 13, 7], [-54, -68, 11, 3]], depth: 3, ragged: 5, crags: 3, broken: 0, mossSide: 0.1, seed: 7 })));
-+  tops.push(addCliff(solid, cliff({ foot: DEEP, columns: Math.round(26 * fine) + 6, rows: countFor(quality, 6, 4, 3), rings: 2, spine: [[-5, -116, 28, 33], [-7, -136, 27, 29]], groove: 6, depth: 2.4, ragged: 7, crags: 5, bays: 2, broken: 0, mossSide: 0.16, seed: 9 })));
++  tops.push(addCliff(heap, cliff({ foot: DEEP, columns: Math.round(26 * fine) + 6, rows: countFor(quality, 6, 4, 3), rings: 2, spine: [[-5, -116, 28, 33], [-7, -136, 27, 29]], groove: 6, depth: 2.4, ragged: 7, crags: 5, bays: 2, broken: 0, mossSide: 0.16, seed: 9 })));
 +  // The wall, from the right of the falls to where it breaks off on the left.
 +  // Its own top is the bottom of the notches; the crags stand over it.
    tops.push(addCliff(heap, cliff({
@@ -448,8 +450,8 @@ index 3ba383c..a2b6399 100644
 +  for (const [index, crag] of CRAGS.entries()) {
 +    const [x, z, top, wide] = crag;
 +    addSpike(heap, {
-+      x, z, foot: 14 + (index % 3) * 4, height: top, wide: wide * 1.5, thin: wide * 1.3, turn: index * 0.9, leanX: Math.sin(index * 2.3) * 1.5, leanZ: 0.4, blunt: 0.35 + 0.5 * ((index * 0.37) % 1),
-+      columns: countFor(quality, 11, 8, 6), rows: countFor(quality, 12, 8, 5), seed: 301 + index * 7, colour: OLIVE, moss: 0.42, tile: 9, splinters: countFor(quality, 3, 2, 0),
++      x, z, foot: 14 + (index % 3) * 4, height: top - wide * 0.5, wide: wide * 1.75, thin: wide * 1.4, turn: index * 0.9, leanX: Math.sin(index * 2.3) * 1.5, leanZ: 0.4, blunt: 0.85 + 0.3 * ((index * 0.37) % 1),
++      columns: countFor(quality, 11, 8, 6), rows: countFor(quality, 12, 8, 5), seed: 301 + index * 7, colour: OLIVE, moss: 0.42, tile: 9, splinters: countFor(quality, 2, 1, 0),
 +    });
 +  }
    // The steps under the falls: the long ledge and the lower one (01, 08).
@@ -479,8 +481,8 @@ index 3ba383c..a2b6399 100644
 -  });
 +  addSlabs(heap, random, [[-26, -65, 8], [-12, -64.8, 11], [-4, -65.6, 9.6], [8, -65.6, 8.6], [15, -67.4, 6]], Object.assign({}, slabs, { count: countFor(quality, 44, 26, 10), wide: 2.4, seed: 1800, moss: 1.1, isFree: (x, foot, top, wide) => { return x + wide < -12.8 || x - wide > 5; } }));
 +  // Small splinters between the crags.
-+  addSplinters(heap, random, [[16, -79, 38], [9, -78, 35], [5.6, -78, 31]], countFor(quality, 6, 4, 2), 6, OLIVE, 2.4);
-+  addSplinters(heap, random, [[-6.4, -78, 31], [-12, -77, 33], [-22, -78, 36], [-30, -78, 41], [-44, -75, 43], [-51, -62, 38]], countFor(quality, 20, 11, 5), 7, OLIVE, 2.8);
++  addSplinters(heap, random, [[16, -79, 38], [9, -78, 35], [5.6, -78, 31]], countFor(quality, 3, 2, 1), 5, OLIVE, 3);
++  addSplinters(heap, random, [[-6.4, -78, 31], [-12, -77, 33], [-22, -78, 36], [-30, -78, 41], [-44, -75, 43], [-51, -62, 38]], countFor(quality, 8, 5, 3), 5, OLIVE, 3.4);
    // Leaning slabs against the foot of the wall, half drowned.
    for (let index = 0; index < countFor(quality, 16, 9, 4); index += 1) {
      const x = -50 + index * (62 / countFor(quality, 16, 9, 4)) + random() * 3;
@@ -673,10 +675,10 @@ index 3ba383c..a2b6399 100644
      const line = lines[index % lines.length];
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-dim.js b/main-site/js/explore/ponds/boundless-horizon-around-dim.js
 new file mode 100644
-index 0000000..0996b91
+index 0000000..f2922a4
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-dim.js
-@@ -0,0 +1,184 @@
+@@ -0,0 +1,188 @@
 +// Explore: the material of everything round the Boundless Horizon that stands
 +// out of the sun: the blue cavern behind the falls, the teal hollow, and the
 +// fungus and dead wood by the second pool. Its light is worked out once, for
@@ -711,6 +713,7 @@ index 0000000..0996b91
 +  "uniform vec3 dimAirFrom;",
 +  "uniform vec3 dimAirTo;",
 +  "uniform vec2 dimAirPlace;",
++  "uniform vec3 dimAirShade;",
 +  "uniform float dimThickness;",
 +  "uniform float dimClock;",
 +  "vec2 dimHash(vec2 cell) {",
@@ -750,6 +753,7 @@ index 0000000..0996b91
 +  "float dimLight = dot(dimTone, vec3(0.3, 0.5, 0.2));",
 +  "float dimClose = 1.0 - smoothstep(6.0, 40.0, dimAway);",
 +  "vec3 dimAir = mix(dimAirFrom, dimAirTo, smoothstep(dimAirPlace.x, dimAirPlace.y, dimWorld.z));",
++  "dimAir *= mix(1.0, dimAirShade.z, smoothstep(dimAirShade.x, dimAirShade.y, dimWorld.z));",
 +  "vec3 dimSight = (dimWorld - cameraPosition) / max(dimAway, 0.01);",
 +  "if (dimKind < 0.5 || dimKind > 5.5) {",
 +  "  // Rock and wood: dark folds, and grain close by.",
@@ -788,7 +792,7 @@ index 0000000..0996b91
 +  "  dimTone += dimAir * 0.16 * smoothstep(0.03, 0.0, abs(dimRing - 0.12)) * (1.0 - smoothstep(10.0, 24.0, dimAway));",
 +  "  float dimWet = smoothstep(0.1, 0.3, texture2D(dimMoss, dimWorld.xz * 0.07 + 0.2).g + 0.12 * dimCrack);",
 +  "  float dimGraze = pow(max(0.0, 1.0 + dimSight.y), 5.0);",
-+  "  dimTone += dimAir * dimWet * (0.12 + 1.5 * dimGraze) * (0.72 + 0.5 * dimCrack);",
++  "  dimTone += dimAir * dimWet * (0.06 + 0.9 * dimGraze) * (0.72 + 0.5 * dimCrack);",
 +  "} else if (dimKind < 4.5) {",
 +  "  // The ribs under a cap, twice as many toward its rim.",
 +  "  float dimRib = 0.5 + 0.5 * cos(dimSkin.x * 44.0 + 1.6 * sin(dimSkin.y * 5.0 + dimSkin.x * 3.0));",
@@ -809,7 +813,8 @@ index 0000000..0996b91
 +
 +// Makes the material. `options`: { surfaces (the garden's pictures), exposure,
 +// day (makeDay() of scene-paintings.js), airFrom, airTo (the air's colours), airPlace
-+// [z, z] (where the one goes over into the other), thickness (how thick the air
++// [z, z] (where the one goes over into the other), airShade [z, z, share] (from
++// the first to the second it goes down to that share of its light), thickness (how thick the air
 +// is, for each metre), clock }.
 +export function makeDimMaterial(THREE, options) {
 +  const { surfaces, exposure, day, clock } = options;
@@ -817,6 +822,7 @@ index 0000000..0996b91
 +  material.onBeforeCompile = function addDim(shader) {
 +    Object.assign(shader.uniforms, day, {
 +      dimRock: { value: surfaces[0] }, dimMoss: { value: surfaces[2] }, dimAirFrom: { value: new THREE.Color(options.airFrom) }, dimAirTo: { value: new THREE.Color(options.airTo) },
++      dimAirShade: { value: new THREE.Vector3(...options.airShade) },
 +      dimAirPlace: { value: new THREE.Vector2(options.airPlace[0], options.airPlace[1]) }, dimThickness: { value: options.thickness }, dimClock: clock,
 +    });
 +    shader.vertexShader = "attribute vec4 surface;\nvarying vec4 dimSkin;\nvarying vec3 dimWorld;\n" + shader.vertexShader.replace("#include <begin_vertex>", [
@@ -863,7 +869,7 @@ index 0000000..0996b91
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-fungus.js b/main-site/js/explore/ponds/boundless-horizon-around-fungus.js
 new file mode 100644
-index 0000000..68d16ae
+index 0000000..2bfa0ab
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-fungus.js
 @@ -0,0 +1,300 @@
@@ -959,8 +965,8 @@ index 0000000..68d16ae
 +}
 +
 +// The pale colours of the great mushrooms: the stem, the ribs, the top.
-+const STEM = [0.2, 0.42, 0.36];
-+const RIBS = [0.17, 0.46, 0.56];
++const STEM = [0.25, 0.46, 0.38];
++const RIBS = [0.24, 0.5, 0.62];
 +const CAP_TOP = [0.16, 0.36, 0.3];
 +
 +// An umbrella mushroom. `own`: { x, y, z (its foot), high, wide (the cap's
@@ -1169,7 +1175,7 @@ index 0000000..68d16ae
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-hollows.js b/main-site/js/explore/ponds/boundless-horizon-around-hollows.js
 new file mode 100644
-index 0000000..482bf74
+index 0000000..4249136
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-hollows.js
 @@ -0,0 +1,144 @@
@@ -1182,7 +1188,7 @@ index 0000000..482bf74
 +// floor lies. A top of 80 stands for one that is open to the sky.
 +export const HOLLOWS = {
 +  // Behind the falls (boundless-horizon-around-cave.js).
-+  mouth: { spine: [[-3.4, -57, 1.7, 5.2], [-3.5, -63.2, 1.3, 4.7]], foot: -1.6 },
++  mouth: { spine: [[-3.4, -57, 1.9, 5.4], [-3.5, -63.4, 1.45, 4.9]], foot: -1.6 },
 +  tunnel: { spine: [[-3.5, -62.6, 1.3, 4.7], [-3.7, -65, 1.4, 4.9], [-4.9, -70, 1.9, 5], [-3, -75.4, 1.8, 6], [0, -80.6, 1.15, 9]], foot: -1.6 },
 +  hall: { spine: [[4, -93, 11, 15], [1, -101, 14, 20], [4, -109, 14, 21]], foot: -1.6 },
 +  passage: { spine: [[-10, -114, 7, 11], [-15.4, -122, 7.4, 12]], foot: -1.6 },
@@ -1223,7 +1229,7 @@ index 0000000..482bf74
 +export function isInHollow(names, x, y, z, margin) {
 +  return names.some((name) => {
 +    const hollow = HOLLOWS[name];
-+    if (y < hollow.foot) {
++    if (y < hollow.foot + Math.min(0, margin)) {
 +      return false;
 +    }
 +    const found = measureHollow(hollow, x, z);
@@ -1319,10 +1325,10 @@ index 0000000..482bf74
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-ledge.js b/main-site/js/explore/ponds/boundless-horizon-around-ledge.js
 new file mode 100644
-index 0000000..15edd7f
+index 0000000..82b0c94
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-ledge.js
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,261 @@
 +// Explore: the way out of the Boundless Horizon's second pool. A short steep
 +// cleft hung with ivy climbs to a ledge outside, high over a wide hazy valley
 +// with fields of red and white flowers and a green river. The ledge runs on
@@ -1403,6 +1409,8 @@ index 0000000..15edd7f
 +  // The right side of the cleft.
 +  tops.push(addCliff(heap, cliff({ foot: -34, spine: [[72.6, -92.6, 4.4, 33], [77.6, -99, 3.2, 20]], columns: Math.round(26 * fine) + 3, rows: countFor(quality, 15, 9, 6), groove: 3, depth: 1.4, lean: 0.02, ragged: 4, crags: 4, bays: 1, colour: [0.4, 0.46, 0.32], mossSide: 0.5, mossTop: 0.9, seed: 2027, tile: 9 })));
 +  tops.push(addCliff(heap, cliff({ foot: -1.4, spine: [[57, -98.6, 4.4, 48], [61, -104.6, 4.2, 44]], columns: Math.round(24 * fine) + 3, rows: countFor(quality, 15, 9, 6), groove: 3, depth: 1.4, lean: 0.02, ragged: 4, crags: 4, bays: 1, colour: [0.36, 0.42, 0.3], mossSide: 0.45, mossTop: 0.9, seed: 2029, tile: 9 })));
++  // High up the two sides lean together, so that no gap shows from the lawn.
++  addSpike(solid, { x: 63.6, z: -94, foot: 27, height: 53, wide: 13, thin: 9, turn: 0.6, leanX: 0.6, leanZ: 0, blunt: 0.9, columns: countFor(quality, 12, 9, 6), rows: countFor(quality, 9, 6, 4), seed: 2031, colour: [0.3, 0.38, 0.29], moss: 0.3, tile: 9 });
 +  const pieces = { columns: countFor(quality, 9, 7, 5), rows: countFor(quality, 9, 6, 4), tile: 5 };
 +  // Black splinters: most on the outer edge, one free of the wall, and the two
 +  // that close the ledge at its end.
@@ -1583,10 +1591,10 @@ index 0000000..15edd7f
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-look.js b/main-site/js/explore/ponds/boundless-horizon-around-look.js
-index 3dea8df..2520c02 100644
+index 3dea8df..d868a33 100644
 --- a/main-site/js/explore/ponds/boundless-horizon-around-look.js
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-look.js
-@@ -110,8 +110,12 @@ export function makeHorizonMaterial(THREE, { surfaces, quality, wetness }) {
+@@ -110,8 +110,15 @@ export function makeHorizonMaterial(THREE, { surfaces, quality, wetness }) {
          "",
          "// Only what stands in the pool is dark at its foot.",
          "float gardenPool = smoothstep(1.4, -0.5, gardenWorld.z) * smoothstep(-1.4, -0.6, gardenWorld.y);",
@@ -1596,11 +1604,14 @@ index 3dea8df..2520c02 100644
 +        "// The long hard edge of the great shadow on the grass to the right.",
 +        "float gardenGloom = gardenWorld.x - 25.0 - max(0.0, 10.0 - gardenWorld.z) * 0.27 - max(0.0, -34.0 - gardenWorld.z) * 0.43 + 0.4 * sin(gardenWorld.z * 1.3) + 0.16 * sin(gardenWorld.z * 5.1);",
 +        "gardenGloom = smoothstep(-0.2, 0.2, gardenGloom) * smoothstep(-47.6, -45.6, gardenWorld.z) * smoothstep(16.0, 12.0, gardenWorld.z) * smoothstep(17.0, 12.0, gardenWorld.y) * smoothstep(-3.0, -1.0, gardenWorld.y);",
-+        "gardenColour *= mix(vec3(1.0), vec3(0.24, 0.34, 0.34), gardenGloom);",
++        "// Before it the smooth grass lies in the full sun, as the raised lawn does.",
++        "float gardenGrass = smoothstep(0.55, 0.85, gardenUp) * max(smoothstep(18.0, 21.0, gardenWorld.x) * smoothstep(-47.6, -45.6, gardenWorld.z) * smoothstep(16.0, 12.0, gardenWorld.z), smoothstep(-5.0, -3.0, gardenWorld.x) * smoothstep(28.0, 26.0, gardenWorld.x) * smoothstep(13.0, 17.0, gardenWorld.z) * smoothstep(44.0, 42.0, gardenWorld.z)) * smoothstep(17.0, 12.0, gardenWorld.y) * smoothstep(-3.6, -2.6, gardenWorld.y);",
++        "gardenColour *= mix(vec3(1.0), vec3(1.62, 1.3, 0.92), gardenGrass);",
++        "gardenColour *= mix(vec3(1.0), vec3(0.17, 0.28, 0.36), gardenGloom);",
        ].join("\n"))
        .replace("vec3 gardenTuft = texture2D", [
          "if (gardenIsRock) {",
-@@ -120,7 +124,7 @@ export function makeHorizonMaterial(THREE, { surfaces, quality, wetness }) {
+@@ -120,7 +127,7 @@ export function makeHorizonMaterial(THREE, { surfaces, quality, wetness }) {
          "  gardenBase *= 0.56 + 0.74 * smoothstep(0.1, 0.6, gardenFine);",
          "  // The low sun only reaches the upper half of the cliff of the falls (02).",
          "  float gardenSun = smoothstep(-40.0, -56.0, gardenWorld.z) * smoothstep(30.0, 14.0, gardenWorld.x);",
@@ -1609,18 +1620,24 @@ index 3dea8df..2520c02 100644
          "  gardenAmount = min(1.0, gardenAmount + 0.3 * smoothstep(34.0, 8.0, gardenWorld.y) * smoothstep(-34.0, -46.0, gardenWorld.z) * smoothstep(56.0, 40.0, gardenWorld.x));",
          "}",
          "vec3 gardenTuft = texture2D",
-@@ -241,6 +245,10 @@ export function paintHangingMoss(texture, random) {
- const BRIGHT_SHARE = "smoothstep(-0.42, 0.62, dot(direction, vec3(-0.12, -0.18, 0.98)))";
+@@ -238,9 +245,15 @@ export function paintHangingMoss(texture, random) {
+ // The sky's added lines: behind the terrace it is a bright grey-green haze that
+ // thins upward, with one bank of cream cloud beside the end of the great flat
+ // mountain (09). In front it stays Fishing's dark one.
+-const BRIGHT_SHARE = "smoothstep(-0.42, 0.62, dot(direction, vec3(-0.12, -0.18, 0.98)))";
++// It is bright, too, over the valley outside, once one looks out there from the
++// second pool or stands on the ledge.
++const BRIGHT_SHARE = "max(smoothstep(-0.42, 0.62, dot(direction, vec3(-0.12, -0.18, 0.98))), smoothstep(46.0, 53.0, cameraPosition.x) * smoothstep(-64.0, -71.0, cameraPosition.z) * smoothstep(-0.3, 0.45, dot(direction, vec3(0.8, 0.0, -0.6))))";
  const BRIGHT_LINES = [
    "  float horizonBack = " + BRIGHT_SHARE + ";",
 +  "  // In front it is a dark grey-green, a little lighter low down.",
-+  "  vec3 horizonFront = mix(vec3(0.062, 0.128, 0.09), vec3(0.04, 0.079, 0.052), smoothstep(0.02, 0.55, above));",
++  "  vec3 horizonFront = mix(vec3(0.088, 0.136, 0.094), vec3(0.06, 0.088, 0.06), smoothstep(0.02, 0.55, above));",
 +  "  horizonFront *= 0.86 + 0.34 * fractalNoise(direction.xz / (1.0 + max(up, -0.05)) * 3.1 + 5.0);",
 +  "  colour = mix(colour, max(colour, horizonFront * (1.0 - 0.5 * overcast)), 0.9);",
    "  if (horizonBack > 0.0) {",
    "    float dimmed = 1.0 - 0.6 * overcast;",
    "    vec3 pale = mix(vec3(0.30, 0.46, 0.30), vec3(0.10, 0.21, 0.15), smoothstep(0.02, 0.62, above));",
-@@ -248,8 +256,8 @@ const BRIGHT_LINES = [
+@@ -248,8 +261,8 @@ const BRIGHT_LINES = [
    "    vec2 swirl = vec2(fractalNoise(dome * 1.2 + 3.0), fractalNoise(dome * 1.2 + 8.6));",
    "    float heap = fractalNoise(dome * vec2(1.9, 2.6) + swirl * 1.7 + vec2(time * 0.0014, 0.0));",
    "    float around = max(dot(direction, normalize(vec3(0.22, 0.26, 0.94))), 0.0);",
@@ -1631,7 +1648,7 @@ index 3dea8df..2520c02 100644
    "    pale += vec3(0.2, 0.19, 0.13) * pow(around, 14.0) + vec3(0.04, 0.06, 0.03) * (heap - 0.5);",
    "    colour = mix(colour, pale * dimmed, horizonBack);",
    "  }",
-@@ -474,6 +482,44 @@ export function placeMountain(mesh, eye) {
+@@ -474,6 +487,44 @@ export function placeMountain(mesh, eye) {
    mesh.scale.setScalar(scale);
  }
  
@@ -1656,7 +1673,7 @@ index 3dea8df..2520c02 100644
 +      positions.push(-Math.sin(yaw) * away, 2 - 36 * (1 - up) * (1 - up) + Math.tan((crest * Math.PI) / 180) * away * Math.sin(up * Math.PI * 0.5), -Math.cos(yaw) * away);
 +      const low = smoothStep(0.5, 0.06, up);
 +      const rough = 0.93 + 0.14 * fractalNoise(share * 30, up * 5, 419, 3);
-+      mixed.setRGB((0.19 + 0.05 * low) * rough, (0.37 + 0.05 * low) * rough, (0.225 + 0.03 * low) * rough, THREE.SRGBColorSpace);
++      mixed.setRGB((0.23 + 0.05 * low) * rough, (0.41 + 0.05 * low) * rough, (0.26 + 0.03 * low) * rough, THREE.SRGBColorSpace);
 +      colours.push(mixed.r, mixed.g, mixed.b);
 +      if (row > 0 && column > 0) {
 +        const corner = positions.length / 3 - 1;
@@ -1676,7 +1693,7 @@ index 3dea8df..2520c02 100644
  /* ------------------------------------------------------------------ */
  /* The falls                                                            */
  /* ------------------------------------------------------------------ */
-@@ -490,8 +536,8 @@ const STRANDS = [
+@@ -490,8 +541,8 @@ const STRANDS = [
    { top: [1014, 1042, 440], foot: [1014, 1044, 530], depth: 66.4, lag: 0.2 },
    { top: [1062, 1073, 438], foot: [1062, 1075, 534], depth: 66.4, lag: 0.9 },
    { top: [1077, 1091, 438], foot: [1077, 1094, 536], depth: 66.4, lag: 0.55 },
@@ -1687,7 +1704,7 @@ index 3dea8df..2520c02 100644
  ];
  
  // Hangs the falls before the solid cliff, with `extra` strands beside them: each
-@@ -551,7 +597,14 @@ export function makeSteppedFalls(THREE, source, extra) {
+@@ -551,7 +602,14 @@ export function makeSteppedFalls(THREE, source, extra) {
        return place;
      });
      const foot = placeInShot((strand.foot[0] + strand.foot[1]) / 2, strand.foot[2] - 6, strand.depth);
@@ -1705,7 +1722,7 @@ index 3dea8df..2520c02 100644
      const long = Math.hypot(strand.to[0] - strand.from[0], strand.to[2] - strand.from[2]);
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-passage.js b/main-site/js/explore/ponds/boundless-horizon-around-passage.js
 new file mode 100644
-index 0000000..a04039b
+index 0000000..33c7cfb
 --- /dev/null
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-passage.js
 @@ -0,0 +1,267 @@
@@ -1859,7 +1876,7 @@ index 0000000..a04039b
 +// The light of the hollow: teal from deep behind the shelf, a little from both
 +// ends.
 +const LAMPS = [
-+  { at: [66, 13, -56], colour: [0.7, 2.6, 1.9], reach: 8 }, { at: [57, 9, -55], colour: [0.4, 1.3, 0.8], reach: 7 }, { at: [57, 6, -65], colour: [0.6, 1.2, 0.9], reach: 5 }, { at: [48, 11, -53], colour: [0.6, 1, 0.6], reach: 4 },
++  { at: [66, 13, -56], colour: [0.4, 1.5, 1.1], reach: 7 }, { at: [57, 9, -55], colour: [0.2, 0.6, 0.36], reach: 6 }, { at: [57, 6, -65], colour: [0.4, 0.8, 0.6], reach: 4 }, { at: [48, 11, -53], colour: [0.4, 0.7, 0.4], reach: 4 },
 +];
 +
 +/* ------------------------------------------------------------------ */
@@ -1938,12 +1955,12 @@ index 0000000..a04039b
 +  const { shards, random, quality, breathe } = options;
 +  const group = new THREE.Group();
 +  group.name = "around-passage";
-+  const material = makeDimMaterial(THREE, { surfaces: options.surfaces, exposure: options.exposure, day: options.day, airFrom: "#3f6b5a", airTo: "#2e644b", airPlace: [-70, -62], thickness: 0.021, clock: options.clock });
++  const material = makeDimMaterial(THREE, { surfaces: options.surfaces, exposure: options.exposure, day: options.day, airFrom: "#3f6b5a", airTo: "#2e644b", airPlace: [-70, -62], airShade: [-1, 0, 1], thickness: 0.017, clock: options.clock });
 +  const heap = makeHeap(THREE, "surface", 4);
 +  addHollow(heap, random, quality);
 +  addHollowGrowth(heap, random, quality);
 +  const inside = heap.build(material, "around-hollow");
-+  bakeLight(inside, [0.6, 0.86, 0.66], LAMPS);
++  bakeLight(inside, [0.2, 0.3, 0.23], LAMPS);
 +  group.add(inside);
 +  await breathe();
 +  const tops = addPoolGrowth(heap, shards, THREE, random, quality);
@@ -1977,7 +1994,7 @@ index 0000000..a04039b
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around-plants.js b/main-site/js/explore/ponds/boundless-horizon-around-plants.js
-index be2300b..1f85da6 100644
+index be2300b..523a198 100644
 --- a/main-site/js/explore/ponds/boundless-horizon-around-plants.js
 +++ b/main-site/js/explore/ponds/boundless-horizon-around-plants.js
 @@ -8,8 +8,10 @@ import { placeMany } from "../../fishing/scene-plants.js";
@@ -2022,21 +2039,33 @@ index be2300b..1f85da6 100644
      // Laid along the slope, each a little askew.
      const riseX = heightAt(x + 0.8, z) - y;
      const riseZ = heightAt(x, z + 0.8) - y;
-@@ -90,10 +95,11 @@ export function addHangings(THREE, leaves, random, quality, tops) {
+@@ -82,7 +87,10 @@ function addGroundLeaves(THREE, leaves, random, quality) {
+ export function addHangings(THREE, leaves, random, quality, tops) {
+   // Hangs one card.
+   function hang(x, y, z, wide, high, turn) {
+-    const light = 0.22 + random() * 0.26;
++    let light = 0.32 + random() * 0.34;
++    if (Math.hypot(x - MOSSY_STATUE.x, z - MOSSY_STATUE.z) < 2) {
++      light = 0.6 + random() * 0.4;
++    }
+     addLeafCard(THREE, leaves, frameAt(THREE, x, y, z, turn, (random() - 0.5) * 0.3, 0), "vine", wide, high, [light * 0.9, light * 1.02, light * 0.6], true);
+   }
+   hangVines(random, countFor(quality, 260, 170, 44), hang, tops);
+@@ -90,10 +98,11 @@ export function addHangings(THREE, leaves, random, quality, tops) {
      hang(-23 + random() * 46, 0.25 - random() * 0.9, TERRACE_END + 1.5 + random() * 0.8, 1.4 + random() * 1.7, 1.2 + random() * 2, (random() - 0.5) * 0.5);
    }
    addGroundLeaves(THREE, leaves, random, quality);
 -  for (let strand = 0; strand < countFor(quality, 14, 9, 5); strand += 1) {
-+  for (let strand = 0; strand < countFor(quality, 46, 28, 10); strand += 1) {
++  for (let strand = 0; strand < countFor(quality, 40, 26, 10); strand += 1) {
      // The overgrown statue (04, 05).
      const turn = random() * FULL_TURN;
 -    hang(MOSSY_STATUE.x + Math.cos(turn) * 0.95, 3.1 + random() * 1.1, MOSSY_STATUE.z + Math.sin(turn) * 0.95, 0.5, 0.5 + random() * 0.6, turn + 1.57);
 +    const reach = 0.7 + 0.45 * random();
-+    hang(MOSSY_STATUE.x + Math.cos(turn) * reach, 3 + random() * 1.6, MOSSY_STATUE.z + Math.sin(turn) * reach, 0.6 + random() * 0.4, 0.8 + random() * 1.1, turn + 1.57);
++    hang(MOSSY_STATUE.x + Math.cos(turn) * reach, 2.5 + random() * 1.1, MOSSY_STATUE.z + Math.sin(turn) * reach, 0.6 + random() * 0.4, 0.8 + random() * 1.1, turn + 1.57);
    }
  }
  
-@@ -274,6 +280,10 @@ export function addFlowerBeds(THREE, group, material, random, quality) {
+@@ -274,6 +283,10 @@ export function addFlowerBeds(THREE, group, material, random, quality) {
        if (Math.min(y, heightAt(x + margin, z), heightAt(x - margin, z), heightAt(x, z + margin), heightAt(x, z - margin)) < lowest || y > highest || fractalNoise(x * 0.22, z * 0.22, 907, 2) < 0.36 + random() * 0.14) {
          continue;
        }
@@ -2047,16 +2076,18 @@ index be2300b..1f85da6 100644
        count -= 1;
        const clump = { x, y: y - 0.04, z, kind: 0, half: 0.3 + random() * 0.2, tall: 0.34 + random() * 0.26, tone: 0.66 + random() * 0.4 };
        if (random() < rednessAt(x, z)) {
-@@ -285,6 +295,8 @@ export function addFlowerBeds(THREE, group, material, random, quality) {
+@@ -284,7 +297,9 @@ export function addFlowerBeds(THREE, group, material, random, quality) {
+   }
    sow(countFor(quality, 2600, 1000, 180), [-37, -20, -28, 4], leftHeightAt, 0, 1.7, (x) => { return smoothStep(-25, -29, x) * 0.85; });
    sow(countFor(quality, 2600, 1000, 300), [-36, 36, 17, 35], lawnHeightAt, LAWN - 2, LAWN + 1, (x, z) => { return smoothStep(0.45, 0.6, fractalNoise(x * 0.07, z * 0.07, 929, 2)) * 0.9; });
-   sow(countFor(quality, 420, 220, 60), [19, 29, -8.6, 8], rightHeightAt, 0, 1.4, () => { return 0.4; });
+-  sow(countFor(quality, 420, 220, 60), [19, 29, -8.6, 8], rightHeightAt, 0, 1.4, () => { return 0.4; });
++  sow(countFor(quality, 60, 34, 12), [19, 27, -8.6, 8], rightHeightAt, 0, 1.4, () => { return 0.4; });
 +  // Red ones in the bed between the low walls.
 +  sow(countFor(quality, 460, 230, 70), [-3, 16.6, 14.8, 16.3], () => { return -0.95; }, -2, 1, () => { return 0.94; });
    // On the nearest tops of the canyon, by their edges.
    sow(countFor(quality, 2000, 640, 120), [-92, 40, 38, 112], plateauHeightAt, 0, 20, (x, z) => { return smoothStep(0.42, 0.56, fractalNoise(x * 0.05, z * 0.05, 941, 2)) * 0.9; });
    const flowers = new THREE.Mesh(cardGeometry(THREE, random, clumps, 2), material);
-@@ -358,9 +370,18 @@ export function addReedsAndFans(THREE, group, material, random, quality) {
+@@ -358,9 +373,18 @@ export function addReedsAndFans(THREE, group, material, random, quality) {
    for (let clump = 0; clump < countFor(quality, 120, 60, 18); clump += 1) {
      const cluster = clump % 9;
      const x = -28 + cluster * 7 + (random() + random() - 1) * 5;
@@ -2077,7 +2108,7 @@ index be2300b..1f85da6 100644
    }
    const reedMesh = placeMany(THREE, group, makeReeds(THREE, random, countFor(quality, 7, 5, 4)), material, reeds);
    reedMesh.name = "around-reeds";
-@@ -408,8 +429,70 @@ export function pickGrass(random, quality) {
+@@ -408,8 +432,70 @@ export function pickGrass(random, quality) {
        continue;
      }
      const size = 0.45 + random() * 0.65;
@@ -2640,7 +2671,7 @@ index e94c080..b17c68f 100644
  }
  
 diff --git a/main-site/js/explore/ponds/boundless-horizon-around.js b/main-site/js/explore/ponds/boundless-horizon-around.js
-index c6958b6..7e19f11 100644
+index c6958b6..fb99983 100644
 --- a/main-site/js/explore/ponds/boundless-horizon-around.js
 +++ b/main-site/js/explore/ponds/boundless-horizon-around.js
 @@ -1,27 +1,35 @@
@@ -2689,18 +2720,22 @@ index c6958b6..7e19f11 100644
  
  export { MIST_SEA };
  
-@@ -33,6 +41,10 @@ const SHEET_FAR = 15;
+@@ -33,6 +41,14 @@ const SHEET_FAR = 15;
  // The pool's milk is cut off inside the rock, this far to the left and right.
  const MILK_LEFT = -58;
  const MILK_RIGHT = 64;
 +// The cavern is drawn while the eye is this close to its mouth (metres); from
 +// further off a dark sheet closes it.
 +const CAVE_MOUTH = [-3.5, 1.5, -63];
-+const CAVE_SEEN = 52;
++const CAVE_SEEN = 40;
++// The same for the hollow on the right and the second pool: its middle, as [x,
++// z], and how far off.
++const PASSAGE = [56, -68];
++const PASSAGE_SEEN = 58;
  // An orb may be this much under a top and still be lifted onto it.
  const CLIMB = 1.1;
  
-@@ -215,18 +227,33 @@ function addHills(THREE, group, quality, material) {
+@@ -215,18 +231,41 @@ function addHills(THREE, group, quality, material) {
    const random = seededRandom(3391);
    const hills = [];
    for (let hill = 0; hill < 22; hill += 1) {
@@ -2726,18 +2761,26 @@ index c6958b6..7e19f11 100644
 +  return items.map((item) => { return Object.assign({}, item, { colour: new THREE.Color().setRGB(item.colour[0], item.colour[1], item.colour[2]) }); });
 +}
 +
-+// The dark sheet in the tunnel that closes it while the cavern isn't drawn.
++// The dark sheets that close the ways in while what lies behind isn't drawn.
 +function makePlug(THREE) {
-+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(5, 6.4), new THREE.MeshBasicMaterial({ color: "#050a08", fog: false }));
++  const sheets = [];
++  // One before the hollow's gate, one in the tunnel.
++  for (const [x, y, z, wide, high, turn] of [[49.6, 11, -53.6, 3.4, 6, -Math.PI / 2], [-3.6, 2, -64.6, 2.1, 3.9, 0]]) {
++    const sheet = new THREE.CircleGeometry(1, 14);
++    sheet.scale(wide, high, 1);
++    sheet.rotateY(turn);
++    sheet.translate(x, y, z);
++    sheets.push(sheet);
++  }
++  const mesh = new THREE.Mesh(joinGeometries(THREE, sheets), new THREE.MeshBasicMaterial({ color: "#06100c", fog: false }));
 +  mesh.name = "around-plug";
-+  mesh.position.set(-3.6, 2.4, -65.4);
 +  return mesh;
 +}
 +
  // Called by pond-world.js; see around-kit.js for what goes in and comes out.
  export async function buildAround(THREE, options) {
    const { pond, onProgress } = options;
-@@ -275,15 +302,30 @@ export async function buildAround(THREE, options) {
+@@ -275,15 +314,30 @@ export async function buildAround(THREE, options) {
    addTrees(THREE, heap, leaves, random, quality);
    await closeHeap("around-left-bank", true);
    tops.push(...addRightSide(THREE, heap, shards, random, quality));
@@ -2769,7 +2812,7 @@ index c6958b6..7e19f11 100644
    onProgress(0.62);
  
    /* The far horizon and the falls. */
-@@ -313,6 +355,11 @@ export async function buildAround(THREE, options) {
+@@ -313,6 +367,11 @@ export async function buildAround(THREE, options) {
    /* What grows there. */
  
    addHangings(THREE, leaves, random, quality, tops);
@@ -2781,7 +2824,7 @@ index c6958b6..7e19f11 100644
    const leafMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ map: paintHangingMoss(paintBlossom(paintLeaves(THREE, quality, random), random), random), vertexColors: true, alphaTest: 0.42, side: THREE.DoubleSide }));
    group.add(leaves.build(leafMaterial, "around-leaves"));
    await breathe();
-@@ -331,9 +378,18 @@ export async function buildAround(THREE, options) {
+@@ -331,9 +390,18 @@ export async function buildAround(THREE, options) {
    await breathe();
    const bladeMaterial = keepCardNormals(addSway(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), sway, 0.07, "boundless-blades"));
    const thinned = addReedsAndFans(THREE, group, bladeMaterial, random, quality);
@@ -2801,7 +2844,7 @@ index c6958b6..7e19f11 100644
    onProgress(0.95);
    await breathe();
  
-@@ -366,7 +422,7 @@ export async function buildAround(THREE, options) {
+@@ -366,7 +434,7 @@ export async function buildAround(THREE, options) {
    // The lowest ground there is at a place: the lawn, the rim, the milk, or far
    // down. The banks and all that stands on them are in `tops`.
    function bareHeightAt(x, z) {
@@ -2810,7 +2853,7 @@ index c6958b6..7e19f11 100644
        if (Math.abs(x) < 12.6 && z < 13.4) {
          // The terrace; nobody falls into its joints.
          return 0;
-@@ -392,12 +448,37 @@ export async function buildAround(THREE, options) {
+@@ -392,12 +460,37 @@ export async function buildAround(THREE, options) {
      }
      return height;
    }
@@ -2848,7 +2891,7 @@ index c6958b6..7e19f11 100644
      let height = bareHeightAt(x, z);
      const stone = stoneTopAt(x, z);
      if (stone !== null && stone <= ceiling && stone > height) {
-@@ -409,18 +490,7 @@ export async function buildAround(THREE, options) {
+@@ -409,18 +502,7 @@ export async function buildAround(THREE, options) {
          height = top;
        }
      }
@@ -2868,7 +2911,7 @@ index c6958b6..7e19f11 100644
    }
  
    // The painted sheets go with the way the eye is from the angler's.
-@@ -436,7 +506,20 @@ export async function buildAround(THREE, options) {
+@@ -436,7 +518,24 @@ export async function buildAround(THREE, options) {
      const away = Math.hypot((eye.x - RIM_EYE[0]) * 0.8, (eye.y - RIM_EYE[1]) * 1.5, eye.z - RIM_EYE[2]);
      gone.value = smoothStep(SHEET_NEAR, SHEET_FAR, away);
      placeMountain(mountain, eye);
@@ -2884,13 +2927,17 @@ index c6958b6..7e19f11 100644
 +      child.visible = !isDeep;
 +    }
 +    cavern.group.visible = isNear;
-+    plug.visible = !isNear;
++    const isByPassage = Math.hypot(eye.x - PASSAGE[0], eye.z - PASSAGE[1]) < PASSAGE_SEEN && !isDeep;
++    passage.group.visible = isByPassage;
++    cavern.stalks.visible = darknessAt(eye.x, eye.y, eye.z) > 0;
++    lilies.visible = eye.z < -10 && !isDeep;
++    plug.visible = !isNear || !isByPassage;
 +    valley.visible = eye.x > 34 && eye.z < -60 && eye.y < 44;
 +    if (falls !== null && isDeep === false) {
        falls.follow(gone.value);
      }
    }
-@@ -456,7 +539,14 @@ export async function buildAround(THREE, options) {
+@@ -456,7 +555,14 @@ export async function buildAround(THREE, options) {
      sheets,
      groundAt,
      // From the map's centre to the furthest corner of the solid land.

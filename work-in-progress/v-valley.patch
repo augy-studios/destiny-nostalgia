@@ -1266,7 +1266,7 @@ index 15fe85c..4e93da6 100644
    // A thin bright line where it touches stone and sand.
    float touch = smoothstep(0.10, 0.0, depth + (waterNoise(point * 3.1 + uWaterTime * 0.22) - 0.5) * 0.09);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-wreck.js b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
-index b6f7759..500b7ad 100644
+index b6f7759..c841a4e 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-wreck.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-wreck.js
 @@ -1,66 +1,61 @@
@@ -1314,16 +1314,16 @@ index b6f7759..500b7ad 100644
 +const GREY = [0.42, 0.57, 0.74, 0.6];
 +const DARK_GREY = [0.32, 0.45, 0.62, 0.72];
 +const SHADE_BLUE = [0.34, 0.47, 0.70, 0.72];
-+const TOWER = [0.60, 0.85, 1.04, 0.8];
-+const TOWER_SHADE = [0.40, 0.64, 0.92, 0.82];
-+const VIOLET_RUN = [0.50, 0.40, 1.05];
++const TOWER = [0.50, 0.74, 1, 0.8];
++const TOWER_SHADE = [0.38, 0.60, 0.94, 0.82];
++const VIOLET_RUN = [0.50, 0.40, 1];
 +const GREEN_RUN = [0.66, 0.98, 0.74];
-+const BLUE_RUN = [0.22, 0.34, 1.05];
++const BLUE_RUN = [0.22, 0.34, 1];
 +const UNDER = [0.22, 0.31, 0.46, 0.86];
 +const INNER_DARK = [0.12, 0.20, 0.33, 0.9];
 +const NOTCH = [0.30, 0.27, 0.42, 0.85];
 +const WHEEL = [0.34, 0.46, 0.56, 0.85];
-+const CABLE = [1.15, 0.68, 0.22, 0.2];
++const CABLE = [1, 0.60, 0.20, 0.2];
 +const CABLE_BRIGHT = [0.95, 0.68, 0.38, 0.9];
 +const CABLE_RED = [0.60, 0.28, 0.28, 0.4];
 +const CABLE_DARK = [0.26, 0.26, 0.33, 0.4];

@@ -327,7 +327,7 @@ index 0000000..bdf5940
 +  addRubble(shapes, random, STONE_SHARES[quality]);
 +}
 diff --git a/main-site/js/explore/rooms/hexahedron-room-plan.js b/main-site/js/explore/rooms/hexahedron-room-plan.js
-index efd8329..5c7a826 100644
+index efd8329..74f977e 100644
 --- a/main-site/js/explore/rooms/hexahedron-room-plan.js
 +++ b/main-site/js/explore/rooms/hexahedron-room-plan.js
 @@ -1,13 +1,13 @@
@@ -352,7 +352,7 @@ index efd8329..5c7a826 100644
  
  // The axis a side lies across, which end of it, and the two axes along it.
  export const SIDES = {
-@@ -20,117 +20,168 @@ export const SIDES = {
+@@ -20,117 +20,171 @@ export const SIDES = {
  };
  
  // Holes in the sides. `deep` is how far they go in. `end` is what is at the
@@ -572,7 +572,10 @@ index efd8329..5c7a826 100644
 +    [[-31, 13, -22], [21, 13, -22], [21, 7, -22], [-12, -31, -22], [-31, -31, -22]],
 +    [[-17.4, -22, 10.9], [-3.2, -22, 10.9], [-3.2, -22, 21.8], [-17.4, -22, 21.8]],
 +    [[-8, -22, 6.4], [2.6, -22, 6.4], [2.6, -22, 11.8], [-8, -22, 11.8]],
-+    [[-9, -22, -11.6], [2.3, -22, -11.6], [2.3, -22, -7.4], [-9, -22, -7.4]],
++    [[-9, -22, -9.9], [0.6, -22, -9.9], [0.6, -22, -7.4], [-9, -22, -7.4]],
++    // One corner of the copper on each big block of the left wall.
++    [[-22, -7.5, 10.75], [-15.4, -7.5, 10.75], [-22, -12, 10.75]],
++    [[-22, -7.5, -6.35], [-15.4, -7.5, -6.35], [-22, -12, -6.35]],
 +  ] },
 +  // Nearly white, straight at the left wall.
 +  { way: [0.93, 0.36, 0.07], nearest: 9, openings: [
@@ -611,7 +614,7 @@ index efd8329..5c7a826 100644
 +  { from: [-21, -21.7, 12.6], to: [-18.6, -21.6, 5], count: 10, size: 0.18 },
  ];
 diff --git a/main-site/js/explore/rooms/hexahedron-room-shade.js b/main-site/js/explore/rooms/hexahedron-room-shade.js
-index d2a59b9..08fe241 100644
+index d2a59b9..c217944 100644
 --- a/main-site/js/explore/rooms/hexahedron-room-shade.js
 +++ b/main-site/js/explore/rooms/hexahedron-room-shade.js
 @@ -1,9 +1,10 @@
@@ -799,7 +802,7 @@ index d2a59b9..08fe241 100644
 -    // By the right wall it is cold and dark.
 -    warm = mix(warm, vec3(0.012, 0.038, 0.082), smoothstep(7.0, 20.0, place.x) * smoothstep(-20.0, -4.0, place.y) * 0.85);
 -    vec3 colour = mix(warm, vec3(0.058, 0.078, 0.285), coldAt(place));
-+    float near = smoothstep(25.0, 1.0, place.x - place.y * 0.5);
++    float near = smoothstep(22.5, -1.0, place.x - place.y * 0.5);
 +    near *= 0.45 + 0.55 * smoothstep(20.0, -8.0, place.z);
 +    vec3 warm = mix(vec3(0.0018, 0.0026, 0.0130), vec3(0.030, 0.0115, 0.0262), near);
 +    vec3 blue = mix(vec3(0.023, 0.098, 0.200), vec3(0.003, 0.016, 0.070), smoothstep(0.0, 17.0, place.x));
@@ -1216,10 +1219,10 @@ index d2a59b9..08fe241 100644
      vec3 toLamp = LAMP - place;
      float far = dot(toLamp, toLamp);
 -    light += vec3(3.2, 0.72, 1.15) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 26.0);
-+    light += vec3(2.1, 0.38, 0.72) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 26.0);
++    light += vec3(1.6, 0.30, 0.56) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 26.0);
 +    toLamp = SECOND_LAMP - place;
 +    far = dot(toLamp, toLamp);
-+    light += vec3(1.2, 0.20, 0.40) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 16.0);
++    light += vec3(0.8, 0.13, 0.27) * max(dot(normal, toLamp) / sqrt(far), 0.0) / (1.0 + far / 16.0);
      vec3 toMoon = MOON - place;
      far = dot(toMoon, toMoon);
 -    light += vec3(0.75, 1.0, 1.7) * max(dot(normal, toMoon) / sqrt(far), 0.0) / (1.0 + far / 14.0);
