@@ -1027,7 +1027,7 @@ index 669b0fc..384f20d 100644
 +  sail(works, [tip, [40, 9.2, -65], [34, 9.6, -72], tip], 0.8, PURPLE, 53);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-cave.js b/main-site/js/explore/ponds/sunken-lair-around-cave.js
-index 2afa173..95d663c 100644
+index 2afa173..dfb58a5 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-cave.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-cave.js
 @@ -5,7 +5,7 @@
@@ -1089,16 +1089,21 @@ index 2afa173..95d663c 100644
      }
      const share = row / faces;
      const y = mix(shelf.foot, shelf.top - 0.2, share) + (noise(x * 0.3, share * 9, z * 0.3) - 0.5) * 0.5 * Math.sin(share * Math.PI);
-@@ -397,7 +400,7 @@ export function buildShelves(works, countOf) {
+@@ -393,11 +396,11 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps =
+ // All the shelves, the island, the pool's rim and the column.
+ export function buildShelves(works, countOf) {
+   works.into("left");
+-  buildShelf(works, SHELVES.camp, 3, like(EARTH, { a: 0.35, b: 0.05 }), { columns: 104, rows: 11 });
++  buildShelf(works, SHELVES.camp, 3, like(EARTH, { a: 0.35, b: 0.05 }), { columns: 94, rows: 11 });
    buildShelf(works, SHELVES.ledge, 8, like(EARTH, { a: 0.45, b: 0.15 }), { columns: 76, rows: 15 });
    works.into("back");
    buildShelf(works, SHELVES.high, 13, like(EARTH, { a: 0.4, b: 0.75 }), { columns: 66, rows: 14 });
 -  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.2, b: 0.95 }), { columns: 104, rows: 15 });
-+  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.12, b: 0.8, tint: [1.2, 1.12, 0.74] }), { columns: 104, rows: 15 });
++  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.12, b: 0.8, tint: [1.2, 1.12, 0.74] }), { columns: 94, rows: 15 });
    // The island: a stack of slabs, each smaller than the one under it.
    works.into("island");
    const slabs = [[0, 0, 1, 1, 1.3], [1.5, -1.5, 0.82, 0.8, 3.3], [-5, -3.5, 0.56, 0.62, 5.7], [-7.5, -4.5, 0.42, 0.5, 7.6]];
-@@ -408,6 +411,11 @@ export function buildShelves(works, countOf) {
+@@ -408,9 +411,14 @@ export function buildShelves(works, countOf) {
      }
      buildShelf(works, { x: ISLAND.x + slab[0], z: ISLAND.z + slab[1], wide: ISLAND.wide * slab[2], deep: ISLAND.deep * slab[3], top: slab[4], foot, undercut: 0.08 }, 31 + index, like(EARTH, { a: 0.55, b: 0.35 }), { columns: 56, rows: 6, bumps: 0.4 });
    });
@@ -1109,7 +1114,11 @@ index 2afa173..95d663c 100644
 +  });
    // Boulders under the falls, along the shores, and on the shelves.
    works.into("back");
-   const heap = countOf(46, 30, 14);
+-  const heap = countOf(46, 30, 14);
++  const heap = countOf(38, 26, 12);
+   for (let index = 0; index < heap; index += 1) {
+     const turn = noise(index * 5.1, 3, 3) * FULL_TURN * 1.6;
+     const away = 2.5 + 8 * noise(index * 2.7, 1, 6);
 @@ -462,14 +470,20 @@ export function buildShelves(works, countOf) {
      const bend = 1.5 * Math.sin(share * Math.PI * 2) * (1 - share);
      works.stone([mix(POOL.x - 8.2, LOW_FALL.x, share) + side + bend, POOL.level - 0.1 + size * 0.05, mix(POOL.z + 5, LOW_FALL.z - 0.4, share) + side * 0.3], [size * 1.6, size * 0.8, size * 1.5], like(ROCK, { b: 0.55 * noise(index, 1, 9), tint: [0.8, 0.78, 0.78] }), 620 + index, 1);
@@ -1144,10 +1153,10 @@ index 2afa173..95d663c 100644
    works.stone([14, -1.4, -30], [6, 3.4, 5], like(ROCK, { b: 0.1 }), 8, 2);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-huts.js b/main-site/js/explore/ponds/sunken-lair-around-huts.js
 new file mode 100644
-index 0000000..87fb1f3
+index 0000000..7979b47
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-huts.js
-@@ -0,0 +1,626 @@
+@@ -0,0 +1,628 @@
 +// Explore: what the Fallen of the Sunken Lair live in and walk over (see
 +// sunken-lair-around.js): the round huts one can walk through, with their arches, the
 +// stepped floor, the heap of crystal under the skylight and the machines on the walls;
@@ -1163,6 +1172,8 @@ index 0000000..87fb1f3
 +import { BLACK, DECK, GREY, IRON, ORANGE, POLE, ROPE, TAN, faceOf, rail } from "./sunken-lair-around-things.js";
 +
 +const FULL_TURN = Math.PI * 2;
++// How many of the usual sides round things get here.
++const SHARE = 0.82;
 +// The walls inside are of blue-grey plates.
 +const INSIDE = { kind: KIND.plates, a: 0.34, b: 0.45, c: 0, tint: [0.46, 0.53, 0.62] };
 +const GRATE = { kind: KIND.steel, a: 0.55, b: 1, c: 0.5, tint: [1.5, 1.2, 0.9] };
@@ -1259,7 +1270,7 @@ index 0000000..87fb1f3
 +    }
 +  }
 +  // The keyholes: a round hole and a slot from it.
-+  works.into(nearBin);
++  works.into(nearBin, SHARE);
 +  const slots = [7, 15, 21][works.detail];
 +  for (let slot = 0; slot < slots; slot += 1) {
 +    const angle = Math.PI * (0.03 + (0.94 * (slot + 0.5)) / slots);
@@ -1271,7 +1282,7 @@ index 0000000..87fb1f3
 +      works.block([0.34, 0.08, 0.02], like(BLACK, { tint: [0.25, 0.22, 0.24] }), { bevel: 0.01 });
 +    }, { roll: Math.PI - angle });
 +  }
-+  works.into(mainBin);
++  works.into(mainBin, SHARE);
 +}
 +
 +// The stepped floor, the round pedestal with its heap of crystal and bones, and the
@@ -1378,7 +1389,7 @@ index 0000000..87fb1f3
 +    });
 +  };
 +  works.at([hut.x, hut.y, hut.z], 0, () => {
-+    works.into(mainBin);
++    works.into(mainBin, SHARE);
 +    const columns = hutColumns(radius, half, tall, arches, [0.34, 0.24, 0.16][works.detail]);
 +    const rows = [6, 9, 13][works.detail];
 +    const last = 1.36;
@@ -1386,7 +1397,7 @@ index 0000000..87fb1f3
 +    for (const side of ["outside", "inside"]) {
 +      const isOutside = side === "outside";
 +      if (!isOutside) {
-+        works.into("middle:" + name);
++        works.into("middle:" + name, SHARE);
 +      }
 +      works.skin(columns.length - 1, rows, (column, row) => {
 +        const { turn, foot } = columns[column];
@@ -1407,7 +1418,7 @@ index 0000000..87fb1f3
 +        return [turn * radius, foot + ((high * 1.2 - foot) * row) / rows];
 +      } });
 +    }
-+    works.into(mainBin);
++    works.into(mainBin, SHARE);
 +    // A plinth, so that the wall does not end in the ground like paper.
 +    for (let index = 0; index < arches.length; index += 1) {
 +      const width = Math.asin((half + 0.3) / radius);
@@ -1471,7 +1482,7 @@ index 0000000..87fb1f3
 +        works.lathe([[size, 0], [size * 1.02, size * 0.28], [size * 0.86, size * 0.62], [size * 0.52, size * 0.86], [size * 0.5, size * 0.98], [0.02, size]], 18, like(skin, { a: 0.3 + 0.2 * (index % 3) }));
 +      }, { pitch: Math.PI / 2 - up * 0.8 });
 +    });
-+    works.into("middle:" + name);
++    works.into("middle:" + name, SHARE);
 +    // Short tubes like eyes in a row on its brow, dark ports, and pipes that climb it.
 +    if (face !== null) {
 +      for (const [off, up, size] of [[-0.3, 0.92, 0.36], [-0.1, 0.98, 0.42], [0.12, 0.98, 0.42], [0.32, 0.92, 0.36], [0, 0.72, 0.3]]) {
@@ -1492,7 +1503,7 @@ index 0000000..87fb1f3
 +    if (letters !== null) {
 +      crewLetters(works, surface, letters);
 +    }
-+    works.into(nearBin);
++    works.into(nearBin, SHARE);
 +    const gaps = [];
 +    for (let step = 0; step < 14; step += 1) {
 +      const turn = (step / 14) * FULL_TURN + 0.1;
@@ -1506,7 +1517,7 @@ index 0000000..87fb1f3
 +        works.tube([surface(turn, 0.02, 0.24), surface(turn, 0.3, 0.2), surface(turn + 0.06, 0.62, 0.18), surface(turn + 0.2, 0.86, 0.14)], 0.11, 6, like(IRON, { a: 0.7, c: 1 }));
 +      }
 +    });
-+    works.into(mainBin);
++    works.into(mainBin, SHARE);
 +  });
 +}
 +
@@ -1547,7 +1558,7 @@ index 0000000..87fb1f3
 +  const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
 +  const yaw = Math.atan2(to[0] - from[0], to[2] - from[2]);
 +  works.at(from, yaw, () => {
-+    works.into(name);
++    works.into(name, SHARE);
 +    const half = wide / 2;
 +    works.at([0, -0.3, long / 2], 0, () => {
 +      works.block([wide, 0.3, long], like(DECK, { a: 0.5, b: 1, tint: [1.15, 0.98, 0.84] }), { bevel: 0.06 });
@@ -1610,7 +1621,7 @@ index 0000000..87fb1f3
 +      return [column / columns, row / rows];
 +    } });
 +    // Bent ribs under it, with cross struts.
-+    works.into("near:" + name);
++    works.into("near:" + name, SHARE);
 +    for (const along of [0.02, 0.34, 0.66, 0.98]) {
 +      const bow = [];
 +      for (let step = 0; step <= 8; step += 1) {
@@ -1628,7 +1639,7 @@ index 0000000..87fb1f3
 +    }
 +    works.tube(hanging(heads[0], heads[3], 0.3, 6), 0.04, 3, ROPE);
 +    works.tube(hanging(heads[1], heads[2], 0.3, 6), 0.04, 3, ROPE);
-+    works.into(name);
++    works.into(name, SHARE);
 +  });
 +}
 +
@@ -1669,7 +1680,7 @@ index 0000000..87fb1f3
 +// `name`.
 +export function ventDome(works, place, yaw, radius, high, name, { skin = like(TAN, { a: 0.3, tint: [1.04, 1, 0.94] }), hasMast = true, hasRamps = true } = {}) {
 +  works.at(place, yaw, () => {
-+    works.into(name);
++    works.into(name, SHARE);
 +    const steps = [8, 12, 17][works.detail];
 +    const last = 1.12;
 +    const profile = [[radius * 0.93, -radius * 0.55]];
@@ -1698,7 +1709,7 @@ index 0000000..87fb1f3
 +      }
 +      return null;
 +    } });
-+    works.into("middle:" + name);
++    works.into("middle:" + name, SHARE);
 +    const onDome = (turn, up, off) => {
 +      const reach = radius * Math.pow(Math.cos(up), 0.86) + off;
 +      return [Math.sin(turn) * reach, high * 0.28 + Math.sin(up) * high * 0.8 + off * Math.sin(up), Math.cos(turn) * reach];
@@ -1737,7 +1748,7 @@ index 0000000..87fb1f3
 +      }
 +    }
 +    if (hasMast) {
-+      works.into(name);
++      works.into(name, SHARE);
 +      const top = crown[1] + radius * 0.95;
 +      works.pole([0, crown[1] - 0.2, 0], [0.12, top, 0.05], 0.16, 0.12, 6, IRON);
 +      works.at([0.12, top, 0.05], 0, () => {
@@ -1748,7 +1759,7 @@ index 0000000..87fb1f3
 +        }
 +      });
 +    }
-+    works.into(name);
++    works.into(name, SHARE);
 +  });
 +}
 +
@@ -1775,7 +1786,7 @@ index 0000000..87fb1f3
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-look.js b/main-site/js/explore/ponds/sunken-lair-around-look.js
-index b7fd36d..7fdb808 100644
+index b7fd36d..2a5c7ba 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-look.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-look.js
 @@ -394,23 +394,40 @@ const SUN_PATCHES = [
@@ -1813,7 +1824,7 @@ index b7fd36d..7fdb808 100644
 +  [[-70, 10, -106, 17], [2.0, 0.34, 0.2]],
 +  [[-66, 21, -158, 15], [1.8, 0.7, 0.3]],
 +  // The violet light over the high shelf.
-+  [[1, 32, -184, 27], [0.95, 0.42, 1.5]],
++  [[1, 32, -184, 27], [0.62, 0.3, 1.05]],
 +  // The pale blue light that falls through the skylights of the great huts.
 +  [[-38, 14, -121, 9.6], [0.5, 0.9, 1.35]],
 +  [[-17.6, 14.6, -155.4, 9.4], [0.5, 0.9, 1.35]],

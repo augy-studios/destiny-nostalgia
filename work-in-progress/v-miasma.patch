@@ -648,7 +648,7 @@ index 0000000..64cd999
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..4bdce6c 100644
+index e256a31..efd0eda 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -760,7 +760,7 @@ index e256a31..4bdce6c 100644
        "if (surfacePlace.z > 0.5 && surfacePlace.z < 1.5) { mossColour *= vec3(2.9, 2.6, 2.0); }",
 +      // Cushions on the log: broad patches of olive and yellow, fine tufts in them.
 +      "float tufts = texture2D(surfaceMap0, swampPlace.xz * 0.43).g * 0.6 + texture2D(surfaceMap0, swampPlace.zx * 1.7 + swampPlace.y).g * 0.6;",
-+      "mossColour = mix(mossColour, mossColour * vec3(1.12, 0.92, 0.7) * (0.45 + 2.2 * tufts * tufts), woodMoss);",
++      "mossColour = mix(mossColour, mossColour * vec3(1.2, 0.98, 0.7) * (0.9 + 4.4 * tufts * tufts), woodMoss);",
        "surfaceColour = mix(surfaceColour, mossColour * (0.55 + relief * 1.4) / max(diffuseColor.rgb, vec3(0.2)), mossy);",
        "surfaceColour *= 0.5 + 0.5 * smoothstep(-0.25, 0.5, swampPlace.y + (patches - 0.5) * 0.5);",
        // Lamplight through mist: strongest low down in the middle of the gate.
@@ -1170,7 +1170,7 @@ index 00058d5..7287c5d 100644
    for (const mesa of MESAS) {
      pile.moveTo(mesa.x, 0, mesa.z, mesa.turn);
 diff --git a/main-site/js/explore/ponds/throne-world-around-ruin.js b/main-site/js/explore/ponds/throne-world-around-ruin.js
-index 949468c..ca17c6e 100644
+index 949468c..b252fdd 100644
 --- a/main-site/js/explore/ponds/throne-world-around-ruin.js
 +++ b/main-site/js/explore/ponds/throne-world-around-ruin.js
 @@ -1,7 +1,7 @@
@@ -1257,7 +1257,7 @@ index 949468c..ca17c6e 100644
 -const BOARDS = 7;
 +// The gangway from the back of the raft into the shallows: [from x, height, z,
 +// to x, height, z]. Its end hangs just under the water.
-+const SPANS = [[-3.7, 0.03, 0.5, -4.7, 0, 4.4], [-4.65, -0.03, 4.2, -5.9, -0.3, 9.1]];
++const SPANS = [[-3.7, 0.03, 0.5, -4.7, 0, 4.4], [-4.65, -0.02, 4.2, -5.9, -0.25, 9.1]];
 +// How far its boards reach to each side.
 +const GANGWAY_HALF = 1.5;
  
@@ -1327,7 +1327,7 @@ index 949468c..ca17c6e 100644
        const flat = geometry.toNonIndexed();
        flat.computeVertexNormals();
 -      const light = 0.75 + random() * 0.45;
-+      const light = 0.7 + random() * 0.45;
++      const light = 1.15 + random() * 0.6;
        pile.add(flat, Object.assign({}, LOOK.plank, { colour: LOOK.plank.colour.map(function dim(value) {
          return value * light;
        }) }), true);
@@ -1875,7 +1875,7 @@ index 0000000..ae9aeae
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..7796ac9 100644
+index 1f47b6c..2c9489f 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2224,7 +2224,7 @@ index 1f47b6c..7796ac9 100644
 +      const pointX = middleX + (random() + random() - 1) * reach * 1.5;
 +      const pointZ = middleZ + (random() + random() - 1) * reach;
 +      const size = 0.5 + random() * 0.42;
-+      const light = 1.5 + random() * 0.7;
++      const light = 1.9 + random() * 0.8;
 +      reeds.push({ x: pointX, y: Math.max(groundHeight(pointX, pointZ), -0.6), z: pointZ, sx: size * 1.6, sy: size, sz: size * 1.6, rotation: random() * FULL_TURN, colour: new THREE.Color().setRGB(light * 1.12, light, light * 0.62) });
 +    }
 +  }

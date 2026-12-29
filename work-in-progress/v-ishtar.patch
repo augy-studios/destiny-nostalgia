@@ -247,7 +247,7 @@ index 39971e0..83e4094 100644
    await rest();
    heights.fill(NO_GROUND);
 diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
-index 7a9faa4..042727f 100644
+index 7a9faa4..666db84 100644
 --- a/main-site/js/explore/rooms/reestablish-power-build.js
 +++ b/main-site/js/explore/rooms/reestablish-power-build.js
 @@ -4,12 +4,15 @@
@@ -339,6 +339,7 @@ index 7a9faa4..042727f 100644
  }
  
 -// Builds it all into the scene. Returns { hatch, update(isUnderground),
+-// dispose() }: `hatch` is the left and the right half of the door in the street.
 +// Takes the game's own rooms off the roofs, builds ours where the cabins stand
 +// now, and hangs their lamps there. The nodes and their lights stay. The tunnel
 +// gets its cloth.
@@ -465,8 +466,8 @@ index 7a9faa4..042727f 100644
 +  }
 +}
 +
-+// Builds it all into the scene. Returns { hatch, update(isUnderground, isSpireHidden),
- // dispose() }: `hatch` is the left and the right half of the door in the street.
++// Builds it all into the scene. Returns { hatch,
++// update(isUnderground, isSpireHidden, isBasinHidden), dispose() }: `hatch` is the left and the right half of the door in the street.
  export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    const detail = DETAIL[quality];
    const own = [];
@@ -535,10 +536,11 @@ index 7a9faa4..042727f 100644
      return mesh;
    }
 -  const rock = addMesh(land.rock, surfaces.rock);
+-  addMesh(land.sand, surfaces.sand);
 +  for (const part of splitUp(THREE, land.rock)) {
 +    addMesh(part, surfaces.rock);
 +  }
-   addMesh(land.sand, surfaces.sand);
++  const basin = addMesh(land.sand, surfaces.sand);
    const shades = [];
 +  const towerMeshes = [];
    for (const [paint, geometry] of tower.build()) {
@@ -558,19 +560,20 @@ index 7a9faa4..042727f 100644
    spireSun.draw(renderer, [...shades, land.sand]);
    await rest();
    // Under the door in the street lies nothing that the sun's map knows, and what
-@@ -267,9 +448,13 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+@@ -267,9 +448,14 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
    underDoor.dispose();
    return {
      hatch,
 -    // Under the ground nothing of the land can be seen.
 -    update(isUnderground) {
-+    // Under the ground nothing of the land can be seen, and from the hall and
-+    // the tunnel nothing of the Spire.
-+    update(isUnderground, isSpireHidden) {
++    // Under the ground nothing of the land can be seen, from the hall and the
++    // tunnel nothing of the Spire, and from the ravine nothing of the basin.
++    update(isUnderground, isSpireHidden, isBasinHidden) {
        group.visible = !isUnderground;
 +      for (const mesh of towerMeshes) {
 +        mesh.visible = !isSpireHidden;
 +      }
++      basin.visible = !isSpireHidden && !isBasinHidden;
        joinNodes();
      },
      dispose() {
@@ -3069,7 +3072,7 @@ index 0000000..25c4a45
 +  shaper.box([-45.8, 5.4, 12], [3.4, 0.12, 8.7], { cells: { top: "plate", bottom: "braced" } });
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
-index b375abd..e5485b6 100644
+index b375abd..26ea953 100644
 --- a/main-site/js/explore/rooms/reestablish-power.js
 +++ b/main-site/js/explore/rooms/reestablish-power.js
 @@ -4,10 +4,12 @@
@@ -3194,7 +3197,7 @@ index b375abd..e5485b6 100644
          const isDeep = shaft.isInside && !shaft.isTownSeen(eye);
 -        scenery.update(isDeep || (!view.isOutside && !shaft.isInside && place === "CRAWLSPACE"));
 +        const isInside = !view.isOutside && !shaft.isInside;
-+        scenery.update(isDeep || (isInside && place === "CRAWLSPACE"), isInside && (place === "TUNNEL" || place === "LEFT_HALL"));
++        scenery.update(isDeep || (isInside && place === "CRAWLSPACE"), isInside && (place === "TUNNEL" || place === "LEFT_HALL"), isInside && place === "RAVINE");
        },
        setMotionReduced: shaft.setMotionReduced,
        dispose() {
