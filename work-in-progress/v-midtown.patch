@@ -1,3 +1,27 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 59acc7e..2eaadce 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -301,11 +301,16 @@ export const EXPLORE_MAPS = [
+     ]),
+     spots: [
+       spot("garden", "The garden", [-2.9, 4.5, 9.2], -0.45, 0.13),
+-      spot("dock", "Down at the dock", [2, 5, -46], 3.6, 0.1),
++      spot("dock", "Down at the dock", [-10.4, 2.9, -40.4], 2.78, 0.12),
+       spot("bridge", "Under the bridge", [30, 3.4, -22], -0.3, 0.08),
+-      spot("alley", "The street with the red cloths", [-23, 5, -27], 3.05, 0.08),
+-      spot("court", "The old tree and its lanterns", [-60, 6.2, -12], -0.7, 0.14),
++      spot("gate", "The round gate", [-33.5, 4.3, -59.6], 0.45, 0.12),
++      spot("alley", "The alley with the dragon sign", [-21.7, 4.3, -13.3], 2.95, 0.2),
++      spot("lane", "The little lane behind the houses", [-39.3, 6.4, -30], 3.12, 0.1),
++      spot("court", "The old tree and its lanterns", [-56, 7.4, -16.7], 0.27, 0.12),
++      spot("shops", "The little shops", [-56.2, 7.4, 11.7], -0.12, 0.08),
++      spot("middle", "The street with the big boards", [-41.7, 6.6, 0], 3.11, 0.12),
+       spot("market", "The market corner", [-17, 5, 46], 1.05, 0.1),
++      spot("plaza", "The garden with the sunken basin", [-50.8, 6.2, 72.1], 2.12, -0.18),
+       spot("twin", "The long bridge", [6, 6, 40], 4.1, 0.08),
+       spot("above", "Up over the roofs", [42, 62, 82], 0.62, -0.42),
+     ],
 diff --git a/main-site/js/explore/ponds/midtown-around-canal.js b/main-site/js/explore/ponds/midtown-around-canal.js
 index a3a2e72..81fce3d 100644
 --- a/main-site/js/explore/ponds/midtown-around-canal.js
@@ -297,7 +321,7 @@ index 1c4428f..7151d12 100644
    const body = plot(middle[0], middle[1], 15, 13, turn);
 diff --git a/main-site/js/explore/ponds/midtown-around-fronts.js b/main-site/js/explore/ponds/midtown-around-fronts.js
 new file mode 100644
-index 0000000..118e08b
+index 0000000..c8dc00f
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-fronts.js
 @@ -0,0 +1,1155 @@
@@ -408,7 +432,7 @@ index 0000000..118e08b
 +  house(town, {
 +    outline: BIG_HOUSE, base, roof: "none", ivy: 0, things: 0,
 +    floors: [
-+      { high: 4.1, wall: look(paint.PLASTER, "#434e88", 6), painted: [{ at: alley.concat(low), wall: LOOKS.darkGreen }], row: ROWS.doors, bare: alley.concat(low), frieze: LOOKS.frieze },
++      { high: 4.1, wall: look(paint.PLASTER, "#434c7c", 6), painted: [{ at: alley.concat(low), wall: LOOKS.darkGreen }], row: ROWS.doors, bare: alley.concat(low), frieze: LOOKS.frieze },
 +      { high: 2.7, wall: LOOKS.duskWhite, painted: [{ at: low, wall: LOOKS.darkGreen }], row: Object.assign({}, ROWS.wood, { every: 2.6, wide: 1.4, high: 1.6, foot: 0.5 }), ledge: LOOKS.wood },
 +    ],
 +  });
@@ -1457,7 +1481,7 @@ index 0000000..118e08b
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/midtown-around-houses.js b/main-site/js/explore/ponds/midtown-around-houses.js
-index 63b80a1..ea780b2 100644
+index 63b80a1..f77c3de 100644
 --- a/main-site/js/explore/ponds/midtown-around-houses.js
 +++ b/main-site/js/explore/ponds/midtown-around-houses.js
 @@ -1,15 +1,14 @@
@@ -1518,7 +1542,7 @@ index 63b80a1..ea780b2 100644
 +  green: look(paint.PLASTER, "#587d6e", 6),
 +  seaGreen: look(paint.PLASTER, "#7da394", 6),
 +  darkGreen: look(paint.PLASTER, "#46565a", 6),
-+  navy: look(paint.PLASTER, "#4a58a4", 6),
++  navy: look(paint.PLASTER, "#434a74", 6),
 +  yellow: look(paint.PLASTER, "#f2eab2", 6),
 +  // Concrete and stone.
    concrete: look(paint.CONCRETE, "#e9e6e6", 6),
@@ -1543,7 +1567,7 @@ index 63b80a1..ea780b2 100644
 -  stone: look(paint.CONCRETE, "#efe8de", 4),
    metal: look(paint.METAL, "#c4c8d0", 3),
    darkMetal: look(paint.METAL, "#6a6c76", 3),
-+  redMetal: look(paint.METAL, "#c0372e", 2),
++  redMetal: look(paint.METAL, "#9c3c36", 2),
    copper: look(paint.METAL, "#8a6a60", 2),
    frieze: look(paint.FRIEZE, "#e8d6cc", 2.4),
 -  greenPaint: look(paint.PLASTER, "#8a9a96", 3),
@@ -2180,7 +2204,7 @@ index 63b80a1..ea780b2 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/midtown-around-look.js b/main-site/js/explore/ponds/midtown-around-look.js
-index d19e3ea..9bf0892 100644
+index d19e3ea..74db940 100644
 --- a/main-site/js/explore/ponds/midtown-around-look.js
 +++ b/main-site/js/explore/ponds/midtown-around-look.js
 @@ -1,7 +1,6 @@
@@ -2264,7 +2288,7 @@ index d19e3ea..9bf0892 100644
 -  "reflectedLight.directDiffuse *= sunShare * vec3(1.82, 1.6, 1.32);",
 -  "reflectedLight.indirectDiffuse *= vec3(1.48, 1.52, 1.66) * (0.66 + 0.34 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
 +  "reflectedLight.directDiffuse *= sunShare * vec3(1.95, 1.7, 1.36);",
-+  "reflectedLight.indirectDiffuse *= vec3(1.72, 1.36, 1.24) * (0.6 + 0.4 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
++  "reflectedLight.indirectDiffuse *= vec3(1.86, 1.42, 1.16) * (0.6 + 0.4 * openShare) * (1.0 + 0.45 * smoothstep(0.6, 0.95, townFacing.y));",
  ].join("\n");
  
  // The one material of all that was built. Each corner picks its layer of the stack of
@@ -4211,7 +4235,7 @@ index 74f32a5..fa7d2ae 100644
        left -= 1;
 diff --git a/main-site/js/explore/ponds/midtown-around-rooms.js b/main-site/js/explore/ponds/midtown-around-rooms.js
 new file mode 100644
-index 0000000..43d29a5
+index 0000000..8aec81d
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-rooms.js
 @@ -0,0 +1,553 @@
@@ -4273,7 +4297,7 @@ index 0000000..43d29a5
 +  const open = [nearestSide(sides, 286, 331), nearestSide(sides, 322, 314)];
 +  for (const side of sides) {
 +    if (!open.includes(side)) {
-+      openWall(town, behind(side), STREET, STREET + 3.6, LOOKS.rust, [], 0.7);
++      openWall(town, behind(side), STREET, STREET + 3.6, look(paint.PLASTER, "#9a807a", 4), [], 0.7);
 +    }
 +  }
 +  yard.level(outline, STREET + 0.03, ROOM_FLOOR);
@@ -5439,7 +5463,7 @@ index 95d8975..f4acea9 100644
    }
 diff --git a/main-site/js/explore/ponds/midtown-around-walls.js b/main-site/js/explore/ponds/midtown-around-walls.js
 new file mode 100644
-index 0000000..6d12c90
+index 0000000..d3c0e4b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-walls.js
 @@ -0,0 +1,587 @@
@@ -5808,7 +5832,7 @@ index 0000000..6d12c90
 +  for (let hole = 0; hole < count * town.level * 0.5; hole += 1) {
 +    const along = middle + (random() - 0.5) * reach * 2;
 +    const high = height + (random() - 0.5) * reach * 1.1;
-+    const size = 0.03 + 0.09 * random() * random();
++    const size = 0.025 + 0.06 * random() * random();
 +    if (along < size * 2 || along > side.long - size * 2) {
 +      continue;
 +    }

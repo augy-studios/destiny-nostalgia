@@ -4528,7 +4528,7 @@ index 027105a..db80afd 100644
      dropMirror() {
        state.hasMirror = false;
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..1e84cea 100644
+index abf9319..16bd169 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
 @@ -1,9 +1,10 @@
@@ -4792,7 +4792,7 @@ index abf9319..1e84cea 100644
    /* Water. */
  
 -  const water = makeGardenWater(THREE, { cell: countFor(quality, 1, 1.5, 2.6), mirrorSize: countFor(quality, 1024, 640, 0), shared });
-+  const water = makeGardenWater(THREE, { cell: countFor(quality, 1, 1.5, 2.6), mirrorSize: countFor(quality, 1024, 640, 0), mirrorReach: countFor(quality, 90, 56, 0), shared });
++  const water = makeGardenWater(THREE, { cell: countFor(quality, 1, 1.5, 2.6), mirrorSize: countFor(quality, 1024, 640, 0), mirrorReach: countFor(quality, 60, 56, 0), shared });
    group.add(water.mesh);
    water.follow(pond.group.parent);
    const falls = makeFalls(THREE, random, quality);

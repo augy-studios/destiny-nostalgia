@@ -83,10 +83,10 @@ index 6c1a2f5..9c57297 100644
    },
 diff --git a/main-site/js/explore/pond-snow.js b/main-site/js/explore/pond-snow.js
 new file mode 100644
-index 0000000..bdc92d0
+index 0000000..817d98c
 --- /dev/null
 +++ b/main-site/js/explore/pond-snow.js
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,121 @@
 +// Explore: snow at a pond that has an outside where it snows while something else falls
 +// at the water, as at the Well of Infinitude: milk drips in its cavern, and out on the
 +// ice of Europa it snows.
@@ -99,7 +99,7 @@ index 0000000..bdc92d0
 +import { seededRandom } from "../fishing/fish-models.js";
 +import { createStrands } from "./rooms/crypt-security-grain.js";
 +import { createStormDrive } from "./room-weather.js";
-+import { GUSTS_FROM, GUST_RINGS, STORM_FLAKES, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts, snowShaders } from "./snow-flakes.js";
++import { GUSTS_FROM, GUST_RINGS, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts, snowShaders } from "./snow-flakes.js";
 +
 +// Moving on this far from one picture to the next is a jump to another spot.
 +const JUMP_METRES = 8;
@@ -107,8 +107,9 @@ index 0000000..bdc92d0
 +const LONGEST_STEP = 0.25;
 +// Calm snow has to be seen from far off here, out of a dark cave: more flakes fall than
 +// at Restricted, and each is this much bigger until a storm drives them.
-+const CALM_FLAKES = { low: 520, medium: 1600, high: 3000 };
-+const CALM_SIZE = 1.9;
++const CALM_FLAKES = { low: 1100, medium: 3000, high: 5200 };
++const STORM_FLAKES = { low: 1700, medium: 5200, high: 9000 };
++const CALM_SIZE = 2.6;
 +// The side of the picture that the veils of driven snow are read from.
 +const STRANDS_SIZE = 256;
 +
@@ -2177,7 +2178,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..e0ff977 100644
+index dcdeb2c..b29430e 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -2277,9 +2278,9 @@ index dcdeb2c..e0ff977 100644
 +// nobody sees where their walls end: how much of it lies at a place.
 +float mistAt(vec3 world) {
 +  float aside = abs(world.x - 2.5);
-+  float inChasm = smoothstep(100.0, 106.0, world.z) * (1.0 - smoothstep(131.0, 138.0, world.z)) * smoothstep(25.0, 38.0, world.y);
++  float inChasm = smoothstep(100.0, 106.0, world.z) * (1.0 - smoothstep(131.0, 138.0, world.z)) * smoothstep(24.0, 34.0, world.y);
 +  float inHall = smoothstep(86.0, 98.0, world.z) * (1.0 - smoothstep(100.0, 106.0, world.z)) * (1.0 - smoothstep(9.0, 19.0, aside)) * smoothstep(21.0, 33.5, world.y);
-+  return max(inChasm, inHall);
++  return min(1.0, inChasm + inHall);
 +}
 +// What colour it has for whoever looks that way: brightest towards the hall, and calm
 +// clouds in it that drift very slowly.
