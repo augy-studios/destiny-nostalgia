@@ -96,6 +96,31 @@ weapon have none). Variants such as "(Adept)" fold into the base item. Run
 `migrations/003_destinycorridors_gear.sql` and
 `migrations/006_destinycorridors_weapon_foundry.sql` once first.
 
+Every **exotic** also gets its exotic perks and, for Destiny 2 weapons, its
+catalysts, in the row's `details` (`scripts/exotic-perks.mjs` holds the rules
+and is checked by `scripts/test-exotic-perks.mjs`):
+
+- `details.perks` is `{ d2: [...], d1: [...] }`, a game left out when it has
+  none. A perk is `{ name, text, icon, column }`; `column` (1 or 2) is only on
+  the exotic class items, whose perks are rolled.
+- `details.catalysts` is a list of `{ name, perks, stats, how, goals }`, empty
+  parts left out: `stats` is `{ "Stability": 20 }`, `goals` is
+  `[{ text: "Targets defeated", count: 500 }]`. Exotics with several catalysts
+  to pick from list them all. The first exotics' catalyst perks are only on a
+  finished copy of the catalyst that no socket lists; it is found by its slot
+  and name together, and its stats win.
+- Destiny 2 perks come from the item's sockets, leaving out any trait that
+  three or more ordinary items can have. Destiny 1 perks come from the talent
+  grid: the steps no legendary or lower item has. Bungie marks neither, so
+  after a big update look over the new exotics. The Khvostov 7G-0X's sights and
+  firing modes are left out by name (`NOT_EXOTIC_STEPS`).
+- Names, texts and numbers are the game's own. Pictures inside a text, numbers
+  the game fills in while you play, empty catalyst sockets, kill trackers and
+  copies are taken out; the names of buttons stay, in square brackets.
+- `--exotics-file <path>` also writes them to a JSON file (with `--dry-run`
+  nothing else is written). `migrations/019_destinycorridors_exotic_perks.sql`
+  puts the same data into the rows without a sync.
+
 The info base's **Bungie data** tab shows everything this script stores in
 `destinycorridors_manifest`, searched and paged by the server. A curated row's
 "Bungie manifest" line links to its entry there.
@@ -274,6 +299,7 @@ Node 20 or newer, no packages. Run from the repository root:
 | `node scripts/test-explore.mjs` | Explore: the maps (ids, starts, music that can be had, no game's name in anything players read), the orb's flight, the view from far away, following others, the messages, the water shader's wake, and the code style. Each part is a file in `scripts/explore-tests/`. |
 | `node scripts/test-explore-live.mjs` | Who sees whom on a map, with a pretend Realtime service and a pretend party: seats and copies, how few messages are sent, idle players, and the host taking the party to another map or leaving. |
 | `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
+| `node scripts/test-exotic-perks.mjs` | The info base's exotic perks and catalysts: cleaning their texts, and shaping them from a few real manifest entries (`fixtures/exotic-manifest.json`): ordinary traits left out, a weapon's versions merged, old catalysts told in parts, with the perks of the finished copy, several catalysts, stat bonuses, the class items' two columns, Destiny 1's talent grids. Also how the page reads and draws them, with old saved rows, and the names a search finds them by. |
 | `node scripts/test-manifest-dedupe.mjs` | The Bungie data duplicate rule, on a throwaway local Postgres 16 database it makes and drops (never the live one; the server in `/home/pgtest` on port 55432 by default, started if it is down, or set `DEDUPE_TEST_PGHOST`, `DEDUPE_TEST_PGPORT`, `DEDUPE_TEST_PGUSER`): migration 014 and the dry run queries against a hand-made manifest (a referenced copy, two referenced copies, null and empty text and pictures, trimmed names, other pictures, other games, placeholders, rows with no kind, data lengths with emoji, escapes and big numbers, moved hashes, a vendor screen's parents left alone, running it twice, copies an earlier run left that lose to the copy Bungie still has), that the dry run's safety check (c) is empty and can fail, `scripts/manifest-dedupe.mjs` keeping exactly the same rows, and `sync-bungie.mjs` itself against a fake Bungie and database (what it upserts, deletes and links, nothing written on a dry run, and nothing left for 014 to delete). |
 | `node scripts/test-patch-notes.mjs` | The patch notes: that `PATCHNOTES.md` is in the right format, that `main-site/patch-notes.json` matches it and holds no date, that `sw.js` and `vercel.json` never serve an old copy of it, that versions and dates fall, and that the `VERSION` in `sw.js` has its entry. |
 | `node scripts/test-fame.mjs` | The wiki fame score in `sync-fame.mjs`, without asking any wiki or database: the formula on made-up answers (log scale, each kind on its own, Destinypedia first and Fandom alone at half weight, no page), the titles an answer is looked up under (accented spellings, places before "of the"), pages that are about something else (a bracketed note, a Crucible map, an emblem, a noted version beside a plain page), a malformed source link, the requests `--write` sends (upserts, then deleting rows it did not write), that answers with no page are not stored, and the User-Agent's public contact. |

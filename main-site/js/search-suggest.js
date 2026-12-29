@@ -17,6 +17,7 @@ import { call } from "./api.js";
 import { escapeHtml, hydrateIcons } from "./ui.js";
 import { navigate, onRoute, pathForView } from "./router.js";
 import { showPictures } from "./image-blob.js";
+import { perkNamesOf, perkReason } from "./infobase-perks.js";
 
 // Fewer characters than this give no suggestions: one letter matches almost
 // everything, so the list would be noise.
@@ -99,6 +100,11 @@ const MATCH_WORD_START = 2;
 const MATCH_INSIDE = 3;
 const MATCH_ALL_WORDS = 4;
 const NO_MATCH = -1;
+// A weapon or armour piece found by the name of its exotic perk or catalyst:
+// the whole name comes right after whole names of entries, anything less
+// after every match in an entry's own name.
+const PERK_MATCH_EXACT = 0.5;
+const PERK_MATCH_OFFSET = 5;
 
 // Characters that only differ in style, and should match their plain
 // versions: curly apostrophes and quotes, and long dashes. Accents are
@@ -236,6 +242,45 @@ function entryStrength(entry, query, queryWords) {
   return bestStrength;
 }
 
+// The exotic perk or catalyst of an entry that matches best, as { strength,
+// reason }, or null when none does.
+function perkMatch(entry, query, queryWords) {
+  let bestMatch = null;
+  for (const perk of entry.perks) {
+    const nameStrength = matchStrength(perk.foldedName, query, queryWords);
+    if (nameStrength === NO_MATCH) {
+      continue;
+    }
+    let strength = nameStrength + PERK_MATCH_OFFSET;
+    if (nameStrength === MATCH_EXACT) {
+      strength = PERK_MATCH_EXACT;
+    }
+    if (bestMatch === null || strength < bestMatch.strength) {
+      bestMatch = { strength, reason: perk.reason };
+    }
+  }
+  return bestMatch;
+}
+
+// How an entry matches what was typed: { strength, foldedName, entry }, or
+// null when it does not. One found by an exotic perk or catalyst comes back
+// as a copy whose `reason` says so ("perk: Memento Mori").
+function matchOfEntry(entry, query, queryWords) {
+  const strength = entryStrength(entry, query, queryWords);
+  const foundByPerk = perkMatch(entry, query, queryWords);
+  if (foundByPerk !== null && (strength === NO_MATCH || foundByPerk.strength < strength)) {
+    return {
+      strength: foundByPerk.strength,
+      foldedName: entry.foldedName,
+      entry: { ...entry, reason: foundByPerk.reason },
+    };
+  }
+  if (strength === NO_MATCH) {
+    return null;
+  }
+  return { strength, foldedName: entry.foldedName, entry };
+}
+
 // Sorts matches best first: the stronger match, then the shorter name, then
 // the alphabet.
 function compareMatches(first, second) {
@@ -341,13 +386,17 @@ function markedNameHtml(name, query, queryWords) {
 // One thing that can be suggested. group is a GROUPS id; label is the small
 // line under the name; iconName is a js/icons.js icon, shown when there is
 // no picture or it cannot load; picturePath is a picture token or null.
-function makeEntry({ group, name, aliases = [], label, path, iconName, picturePath = null }) {
+// perkNames are its exotic perks and catalysts, as perkNamesOf gives them.
+function makeEntry({ group, name, aliases = [], label, path, iconName, picturePath = null, perkNames = [] }) {
   const foldedAliases = aliases
     .filter((alias) => {
       return typeof alias === "string" && alias !== "";
     })
     .map(foldQuery);
-  return { group, name, foldedName: foldQuery(name), foldedAliases, label, path, iconName, picturePath };
+  const perks = perkNames.map((perkName) => {
+    return { foldedName: foldQuery(perkName.name), reason: perkReason(perkName) };
+  });
+  return { group, name, foldedName: foldQuery(name), foldedAliases, label, path, iconName, picturePath, perks, reason: null };
 }
 
 // Text with its first letter made a capital: "hunter" gives "Hunter".
@@ -502,6 +551,7 @@ async function addGearEntries(entries) {
         path: infobaseModule.buildTablePath(table, row.slug),
         iconName,
         picturePath: infobaseModule.referencePictures(row.bungie).icon,
+        perkNames: perkNamesOf(row),
       }));
     }
   }
@@ -711,9 +761,9 @@ function chooseSuggestions(query) {
   }
   if (suggestionIndex !== null) {
     for (const entry of suggestionIndex.entries) {
-      const strength = entryStrength(entry, query, queryWords);
-      if (strength !== NO_MATCH) {
-        matchesByGroup[entry.group].push({ strength, foldedName: entry.foldedName, entry });
+      const match = matchOfEntry(entry, query, queryWords);
+      if (match !== null) {
+        matchesByGroup[entry.group].push(match);
       }
     }
   }
@@ -776,19 +826,24 @@ function optionId(index) {
 }
 
 // One option row: its icon (with the Bungie picture over it, where there is
-// one), its name with the matched part marked, and its small label. The
-// hidden comma makes screen readers pause between the name and the label.
+// one), its name with the matched part marked, and its small label, after
+// the exotic perk it was found by, if any. The hidden comma makes screen
+// readers pause between the name and the label.
 function optionHtml(suggestion, index, query, queryWords) {
   let pictureHtml = "";
   if (suggestion.picturePath) {
     pictureHtml = infobaseModule.bungieImageHtml(suggestion.picturePath, "topsuggest-picture");
+  }
+  let reasonHtml = "";
+  if (suggestion.reason) {
+    reasonHtml = `${markedNameHtml(suggestion.reason, query, queryWords)} · `;
   }
   return `
     <div class="topsuggest-option" role="option" id="${optionId(index)}" aria-selected="false" data-suggestion-index="${index}">
       <span class="topsuggest-icon" aria-hidden="true"><span data-icon="${escapeHtml(suggestion.iconName)}"></span>${pictureHtml}</span>
       <span class="topsuggest-text">
         <span class="topsuggest-name">${markedNameHtml(suggestion.name, query, queryWords)}</span><span class="visually-hidden">, </span>
-        <span class="topsuggest-label">${escapeHtml(suggestion.label)}</span>
+        <span class="topsuggest-label">${reasonHtml}${escapeHtml(suggestion.label)}</span>
       </span>
     </div>`;
 }

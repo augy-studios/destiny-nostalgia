@@ -816,7 +816,7 @@ async function runServerChecks(base) {
     assert.ok(withPicture.every((row) => { return /^~[A-Za-z0-9_-]{40,400}$/.test(row.bungie.d2.image); }));
     assert.ok(page.rows.some((row) => { return Array.isArray(row.aims); }));
     const version = JSON.parse((await get("/api/infobase?table=weapons&version=1")).text).version;
-    assert.match(version, /\/t1-[0-9a-f]{6}$/);
+    assert.match(version, /\/t2-[0-9a-f]{6}$/);
   });
 
   await serverCheck("the image route answers on the real handler", async () => {

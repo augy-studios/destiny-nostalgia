@@ -28,6 +28,7 @@ import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, shareOrCopy,
 import { mountWeeklyPage } from "./weekly.js";
 import { showPictures } from "./image-blob.js";
 import { showLibrary, stopLibrary } from "./soundtrack/library-view.js";
+import { exoticBlocksHtml, perkFoundBy, perkNamesOf, perkReason } from "./infobase-perks.js";
 
 // The category tabs: [table name, label shown on the tab].
 const CATEGORIES = [
@@ -729,8 +730,22 @@ function sourceTextsOf(row) {
   });
 }
 
+// A row's own searchable text, in lower case: name, summary, rarity, types,
+// aliases and sources. Its exotic perks and catalysts are searched as well,
+// but apart, so that the card can say when only they matched.
+function ownSearchText(row) {
+  let aliases = [];
+  if (!isMissing(row.aliases)) {
+    aliases = row.aliases;
+  }
+  return [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases, ...sourceTextsOf(row)]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+}
+
 // True when a row is in the chosen game and has every search word in its
-// searchable text (name, summary, rarity, types, aliases and sources).
+// own text or in the names of its exotic perks and catalysts.
 function matches(row, query, game) {
   let rowGames = [];
   if (!isMissing(row.games)) {
@@ -742,14 +757,10 @@ function matches(row, query, game) {
   if (!query) {
     return true;
   }
-  let aliases = [];
-  if (!isMissing(row.aliases)) {
-    aliases = row.aliases;
-  }
-  const searchableText = [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases, ...sourceTextsOf(row)]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
+  const perkNames = perkNamesOf(row).map((entry) => {
+    return entry.name;
+  });
+  const searchableText = `${ownSearchText(row)} ${perkNames.join(" ").toLowerCase()}`;
   return query.split(/\s+/).every((word) => {
     return searchableText.includes(word);
   });
@@ -832,6 +843,7 @@ function shellHtml() {
           <div class="ib-count-row">
             <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
           </div>
+          <div class="ib-perk-hits" data-ib="perkhits" hidden></div>
           <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
           <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
         </div>
@@ -1079,8 +1091,23 @@ function tileHtml(path, name) {
   return `<span class="ib-tile" aria-hidden="true">${tileContent}</span>`;
 }
 
+// The line on a card that was found by an exotic perk or catalyst: "Perk:
+// Memento Mori". Empty text when the row's own text matched.
+function foundByHtml(row) {
+  const query = state.query.trim().toLowerCase();
+  if (!query) {
+    return "";
+  }
+  const foundBy = perkFoundBy(row, query, ownSearchText(row));
+  if (foundBy === null) {
+    return "";
+  }
+  const reason = perkReason(foundBy);
+  return `<span class="ib-found-by">${escapeHtml(reason.charAt(0).toUpperCase() + reason.slice(1))}</span>`;
+}
+
 // One list card for a curated row: icon, name, game badges, up to three
-// extra facts and the summary.
+// extra facts, the exotic perk it was found by and the summary.
 function cardHtml(table, row) {
   let extraKeys = CARD_EXTRAS[table];
   if (isMissing(extraKeys)) {
@@ -1117,6 +1144,7 @@ function cardHtml(table, row) {
           <span class="ib-badges">${gameBadges(row.games)}</span>
         </span>
         ${extrasHtml}
+        ${foundByHtml(row)}
         ${summaryHtml}
       </span>
     </button>`;
@@ -1299,6 +1327,56 @@ function updateHead() {
   findPart("total").textContent = text;
 }
 
+// The most weapons and armour pieces offered above the Bungie data.
+const MAX_PERK_HITS = 6;
+
+// Above a search of the Bungie data: the weapons and armour whose exotic perk
+// or catalyst has that name. Bungie's data lists a perk as an entry of its
+// own that doesn't say which exotic it is on, so "Memento Mori" from the top
+// bar's search still leads to Ace of Spades. Draws what the lists hold now;
+// gearChanged draws it again when one of them arrives.
+function renderPerkHits() {
+  const slot = findPart("perkhits");
+  const query = state.query.trim().toLowerCase();
+  let hits = [];
+  if (state.category === BUNGIE_CATEGORY && query.length > 2) {
+    hits = [...GEAR_TABLES].flatMap((table) => {
+      return tableRows(table).flatMap((row) => {
+        const foundBy = perkNamesOf(row).find((entry) => {
+          return entry.name.toLowerCase().includes(query);
+        });
+        if (foundBy === undefined || (state.game !== "all" && !row.games.includes(state.game))) {
+          return [];
+        }
+        return [{ table, row, reason: perkReason(foundBy) }];
+      });
+    });
+  }
+  const hitsHtml = hits
+    .slice(0, MAX_PERK_HITS)
+    .map(({ table, row, reason }) => {
+      return `<button class="chip" type="button" data-perk-hit="${escapeHtml(`${table}:${row.slug}`)}"><strong>${escapeHtml(row.name)}</strong> (${escapeHtml(reason)})</button>`;
+    })
+    .join("");
+  slot.hidden = hits.length === 0;
+  // Left alone when nothing changed, so a button in use keeps its focus.
+  if (slot.dataset.drawn !== hitsHtml) {
+    slot.dataset.drawn = hitsHtml;
+    slot.innerHTML = hitsHtml;
+  }
+}
+
+// Fetches the weapons and armour lists when a search of the Bungie data needs
+// them for the buttons above it: on a first visit they may not be here yet.
+function loadGearForPerkHits() {
+  if (state.category !== BUNGIE_CATEGORY || state.query.trim().length <= 2) {
+    return;
+  }
+  for (const table of GEAR_TABLES) {
+    ensureGear(table);
+  }
+}
+
 // Fills the cards area for the current category: loading and error
 // messages, the page of cards with its pager, or an empty-state hint.
 function renderListBody() {
@@ -1307,6 +1385,8 @@ function renderListBody() {
   findPart("pager").innerHTML = "";
   findPart("sizewrap").hidden = true;
   cards.classList.remove("ib-busy");
+  renderPerkHits();
+  loadGearForPerkHits();
   if (state.category === BUNGIE_CATEGORY) {
     renderBungieList();
     return;
@@ -1504,7 +1584,9 @@ function renderFilters() {
 // Redraws everything: search hint, banner, tabs, filters, games and list.
 function renderAll() {
   let placeholderText = "Search names and summaries";
-  if (state.category === BUNGIE_CATEGORY) {
+  if (GEAR_TABLES.has(state.category)) {
+    placeholderText = "Search names, sources and exotic perks";
+  } else if (state.category === BUNGIE_CATEGORY) {
     placeholderText = "Search names and text";
   } else if (state.category === SOUNDTRACK_CATEGORY) {
     placeholderText = "Search songs, composers and places";
@@ -2451,18 +2533,21 @@ function sourceFact(row) {
 }
 
 // The free-form details shown under the facts: everything but the source,
-// which has its own fact.
-function detailsWithoutSource(details) {
+// which has its own fact, and the exotic perks and catalysts, which have
+// their own blocks.
+function otherDetailsOf(details) {
   if (isMissing(details) || typeof details !== "object" || Array.isArray(details)) {
     return details;
   }
   const otherDetails = { ...details };
   delete otherDetails.source;
+  delete otherDetails.perks;
+  delete otherDetails.catalysts;
   return otherDetails;
 }
 
-// Fills the detail panel with one curated row: its picture, summary, every
-// field, the free-form details, lore, sources and Bungie references.
+// Fills the detail panel with one curated row: its picture, summary, exotic
+// perks and catalysts, every field, the free-form details, lore, sources and Bungie references.
 function renderDetail(table, row) {
   const ownKeys = Object.keys(row).filter((key) => {
     return !CORE_KEYS.has(key) && key !== "created_at" && key !== "lore";
@@ -2535,8 +2620,9 @@ function renderDetail(table, row) {
     <p class="section-label">${escapeHtml(CATEGORY_LABELS[table])}</p>
     <div class="ib-badges">${gameBadges(row.games)}</div>
     ${summaryHtml}
+    ${exoticBlocksHtml(row, { pictureHtml: bungieImageHtml, copyHtml: copyButtonHtml })}
     ${factsHtml}
-    ${detailsTopHtml(detailsWithoutSource(row.details))}
+    ${detailsTopHtml(otherDetailsOf(row.details))}
     ${loreHtml}
     ${sourcesHtml}
     ${bungieReferencesHtml(row.bungie)}`;
@@ -2726,8 +2812,12 @@ function retryGear(table) {
   ensureGear(table);
 }
 
-// Redraws what depends on a gear list, when that list is the one on show.
+// Redraws what depends on a gear list: the buttons above a search of the
+// Bungie data, and the list itself when it is the one on show.
 function gearChanged(table) {
+  if (state.category === BUNGIE_CATEGORY && findPart("perkhits")) {
+    renderPerkHits();
+  }
   if (state.category !== table) {
     return;
   }
@@ -2960,6 +3050,13 @@ function bind() {
       }
       // Back to the top of the list, where the new page starts.
       findPart("count").scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+
+    const perkHit = event.target.closest("[data-perk-hit]");
+    if (perkHit) {
+      const [table, slug] = perkHit.dataset.perkHit.split(":");
+      openDetail(table, slug);
       return;
     }
 

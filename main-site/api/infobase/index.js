@@ -107,9 +107,48 @@ async function readColumns(tableName, read) {
   }
 }
 
+// A list of exotic perks (rows' details, see scripts/exotic-perks.mjs) with
+// each small picture's path made a picture token.
+function presentPerks(perks) {
+  if (!Array.isArray(perks)) {
+    return perks;
+  }
+  return perks.map((perk) => {
+    if (typeof perk.icon !== "string") {
+      return perk;
+    }
+    return { ...perk, icon: pictureToken(perk.icon) };
+  });
+}
+
+// A row's details with the picture paths in its exotic perks and catalysts
+// made picture tokens. Details without either come back as they are.
+function presentDetails(details) {
+  if (details === null || details === undefined || typeof details !== "object") {
+    return details;
+  }
+  const presented = { ...details };
+  if (details.perks) {
+    presented.perks = {};
+    for (const [game, perks] of Object.entries(details.perks)) {
+      presented.perks[game] = presentPerks(perks);
+    }
+  }
+  if (Array.isArray(details.catalysts)) {
+    presented.catalysts = details.catalysts.map((catalyst) => {
+      if (!catalyst.perks) {
+        return catalyst;
+      }
+      return { ...catalyst, perks: presentPerks(catalyst.perks) };
+    });
+  }
+  return presented;
+}
+
 // The rows of a curated table as the page may see them: every picture path in
-// the "bungie" column is a picture token (the page never learns where a
-// picture lives; /api/image turns a token back into the picture). Weapons
+// the "bungie" column and in weapons' and armour's exotic perks is a picture
+// token (the page never learns where a picture lives; /api/image turns a
+// token back into the picture). Weapons
 // rows also carry `aims`, where Close Up zooms in on that weapon's picture,
 // worked out here from the raw path, because the page only has the token.
 function presentRows(tableName, rows) {
@@ -118,6 +157,9 @@ function presentRows(tableName, rows) {
   }
   return rows.map((row) => {
     const presented = { ...row, bungie: tokenizeBungieReference(row.bungie) };
+    if (tableName === "weapons" || tableName === "armor") {
+      presented.details = presentDetails(row.details);
+    }
     if (tableName === "weapons" && row.bungie && row.bungie.d2 && typeof row.bungie.d2.image === "string") {
       const aims = storedAims(row.bungie.d2.image);
       if (aims !== null) {
@@ -153,7 +195,7 @@ async function fetchPage(tableName, page) {
 
 // The newest write and the highest id: the sync stamps every row it writes,
 // so this moves on each sync, and on any row added. The end of the version
-// ("t1-" and a stamp of the picture key) changes when the rows' format or
+// ("t2-" and a stamp of the picture key) changes when the rows' format or
 // the key does, so a saved copy holding raw paths or tokens of another key is
 // loaded again.
 async function pagedVersion(tableName) {
@@ -167,7 +209,7 @@ async function pagedVersion(tableName) {
   if (lastRows && lastRows[0] && lastRows[0].id !== null && lastRows[0].id !== undefined) {
     lastId = lastRows[0].id;
   }
-  return { table: tableName, version: `${newestStamp}/${lastId}/t1-${keyFingerprint()}` };
+  return { table: tableName, version: `${newestStamp}/${lastId}/t2-${keyFingerprint()}` };
 }
 
 // Every name in a paged table, and nothing else: small enough for one reply.
