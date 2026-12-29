@@ -12,7 +12,7 @@ index 6c1a2f5..b91cffb 100644
        spot("plaza", "Up on the white island", [40, 82, -30], 1.1, 0.05),
 diff --git a/main-site/js/explore/rooms/iatros-chest.js b/main-site/js/explore/rooms/iatros-chest.js
 new file mode 100644
-index 0000000..6baf0ec
+index 0000000..df231df
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-chest.js
 @@ -0,0 +1,178 @@
@@ -133,8 +133,8 @@ index 0000000..6baf0ec
 +  buildBoulder(kit, spot(15.4, -8.6, moss + 0.2), 2.7, [0.8, 0.95, 1.35, 0.1], [0.9, 1.5, 1]);
 +  buildBoulder(kit, spot(20.4, -9, moss + 0.8), 3.2, [0.8, 0.95, 1.35, 0.1], [0.9, 1.2, 1.1]);
 +  for (const [along, across, up, size] of [[13.4, -6.8, 2.2, 0.75], [12.8, -7.2, 3.4, 0.6], [14.4, -6.5, 1.2, 0.62], [15.6, -6.4, 3, 0.5], [14, -6.8, 4.4, 0.7], [16.6, -6.5, 1.3, 0.7], [13, -7.0, 1, 0.5]]) {
-+    buildBall(kit, SMOOTH, spot(along, across, moss + up), size, [2.7, 3, 1, 0], { sides: 24 });
-+    buildBall(kit, SMOOTH, spot(along - size * 0.5, across + size * 0.75, moss + up + size * 0.12), size * 0.24, [0.2, 0.26, 0.1, 0], { sides: 14 });
++    buildBall(kit, SMOOTH, spot(along, across + 0.4, moss + up), size, [2.7, 3, 1, 0], { sides: 24 });
++    buildBall(kit, SMOOTH, spot(along - size * 0.5, across + 0.4 + size * 0.75, moss + up + size * 0.12), size * 0.24, [0.2, 0.26, 0.1, 0], { sides: 14 });
 +  }
 +  buildRootWall(kit, ROOT, { across: 5, up: 6, thick: 0.42, tint: DARK_ROOT, missing: 0.25, placeAt(u, v) { return spot(mixed(12.4, 18.6, u), -6.4 - v * 1.2 + Math.sin(u * 5) * 0.4, moss - 0.6 + v * 13); } });
 +  // A mossy shelf with a ribbed edge that slopes down towards the low island.
@@ -188,9 +188,9 @@ index 0000000..6baf0ec
 +  buildTipUnderside(kit);
 +  // The small warm ball low behind the stone, and the glow round it.
 +  const ball = spot(36, 9.4, 8.6);
-+  buildBall(kit, FUNGUS, ball, 1.1, [3.4, 2, 1.1, 0], { sides: 18 });
++  buildBall(kit, FUNGUS, ball, 1.1, [6, 3.4, 2, 0], { sides: 18 });
 +  return { flares: [
-+    { at: ball, size: 4, colour: [2.3, 1.25, 0.8] },
++    { at: spot(34.5, 8.6, 8.6), size: 4, colour: [1.5, 0.82, 0.52] },
 +    { at: spot(38, 9, 8), size: 17, colour: [0.6, 0.29, 0.25] },
 +  ] };
 +}
@@ -905,7 +905,7 @@ index 0000000..8d50e73
 +  });
 +}
 diff --git a/main-site/js/explore/rooms/iatros-inside.js b/main-site/js/explore/rooms/iatros-inside.js
-index 20c179f..f9d6452 100644
+index 20c179f..91ce515 100644
 --- a/main-site/js/explore/rooms/iatros-inside.js
 +++ b/main-site/js/explore/rooms/iatros-inside.js
 @@ -1,9 +1,13 @@
@@ -933,8 +933,12 @@ index 20c179f..f9d6452 100644
  // The two broken bridges of the game: [from x, from z, to x, to z, half width].
  const OLD_BRIDGES = [[27, 3, 22, -22, 3.6], [13.5, 6, 9.5, -19, 3], [38, 2, 31, -26, 2.8]];
  
-@@ -42,13 +49,14 @@ function isIn([left, right, low, high, back, front], x, y, z) {
- const OLD_WORKS = [[33, 40, 12.5, 27, -6, 17], [39, 64, -9, 26, -38, 16], [31, 39.4, -1, 8.6, -16, -8], [37.6, 43, 1, 11, -33, -27], [1.6, 6.2, -4, 14, 18, 22.8], [-24, -1, -4, 16, -76, -63.4]];
+@@ -39,16 +46,17 @@ function isIn([left, right, low, high, back, front], x, y, z) {
+   return x > left && x < right && y > low && y < high && z > back && z < front;
+ }
+ // The game's dark works at the right and behind, and two of its stumps.
+-const OLD_WORKS = [[33, 40, 12.5, 27, -6, 17], [39, 64, -9, 26, -38, 16], [31, 39.4, -1, 8.6, -16, -8], [37.6, 43, 1, 11, -33, -27], [1.6, 6.2, -4, 14, 18, 22.8], [-24, -1, -4, 16, -76, -63.4]];
++const OLD_WORKS = [[33, 40, 9.6, 27, -6, 15.7], [39, 64, -9, 26, -38, 16], [31, 39.4, -1, 8.6, -16, -8], [37.6, 43, 1, 11, -33, -27], [1.6, 6.2, -4, 14, 18, 22.8], [-24, -1, -4, 16, -76, -63.4]];
  const OLD_ROOTS = [[-60, 0, -20, 21, -90, -43], [30, 50, -12, 30, -60, 32]];
  // The game's stack of boxes by the open cave is built anew (iatros-west.js).
 -// The one by the high island stood in the way of the view over the low one: it
@@ -958,7 +962,7 @@ index 20c179f..f9d6452 100644
  // The surfaces only the new parts have.
  function addSurfaces(kit) {
 -  kit.addSurface(MOSS, "ground", { shade: [0.012, 0.022, 0.014], pale: [0.22, 0.3, 0.17], cells: { metres: 1.4, vein: [0.24, 0.42, 0.48], isFlat: true }, shine: 0.3 });
-+  kit.addSurface(MOSS, "ground", { shade: [0.014, 0.022, 0.011], pale: [0.33, 0.38, 0.17], cells: { metres: 1.4, vein: [0.2, 0.36, 0.41], isFlat: true }, shine: 0.3 });
++  kit.addSurface(MOSS, "ground", { shade: [0.014, 0.022, 0.011], pale: [0.33, 0.38, 0.17], cells: { metres: 1.4, vein: [0.15, 0.27, 0.29], isFlat: true }, shine: 0.3 });
    kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
    // The middle floor glows evenly, and takes only a part of the falling light.
    kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
@@ -1643,12 +1647,19 @@ index b017faa..48920e0 100644
 +  }
  }
 diff --git a/main-site/js/explore/rooms/iatros.js b/main-site/js/explore/rooms/iatros.js
-index f346ae2..539ed85 100644
+index f346ae2..9b039e0 100644
 --- a/main-site/js/explore/rooms/iatros.js
 +++ b/main-site/js/explore/rooms/iatros.js
-@@ -8,7 +8,7 @@
- // cave), -under.js (the islands' undersides), -hollow.js
- // (the rock round it), -outside.js with -sky.js (the white
+@@ -4,11 +4,11 @@
+ // The fields of `room` are explained in ../room-world.js.
+ //
+ // Beside this file: iatros-ground.js (where you can stand), -kit.js (what the
+-// new parts are made with), -inside.js, -west.js, -middle.js and -east.js (the
+-// cave), -under.js (the islands' undersides), -hollow.js
+-// (the rock round it), -outside.js with -sky.js (the white
++// new parts are made with), -inside.js, -west.js, -high.js, -chest.js, -middle.js
++// and -east.js (the cave), -hourglass.js (the glass under the ring), -under.js
++// (the islands' undersides), -hollow.js (the rock round it), -outside.js with -sky.js (the white
  // island in the Periphery) and -pack.js (which makes it all smaller on the graphics card).
 -import { builtHeightAt, PIT, PLAZA_HEIGHT, plazaHeightAt, rimAt } from "./iatros-ground.js";
 +import { builtHeightAt, LANDS, landHeightAt, PIT, PLAZA_HEIGHT, plazaHeightAt, rimAt } from "./iatros-ground.js";

@@ -41,7 +41,7 @@ index 5bea94d..b4b9927 100644
  .wp-picture .wp-mate-letter { fill: #111729; font-size: 13px; }
  .wp-mate-plate { fill: #04211d; fill-opacity: 0.8; }
 diff --git a/main-site/js/games/warpriest-bots.js b/main-site/js/games/warpriest-bots.js
-index 072daec..29322e3 100644
+index 072daec..deff763 100644
 --- a/main-site/js/games/warpriest-bots.js
 +++ b/main-site/js/games/warpriest-bots.js
 @@ -9,13 +9,14 @@
@@ -82,7 +82,7 @@ index 072daec..29322e3 100644
 +const FETCH_GRAB_MILLISECONDS = 1000;
 +const FETCH_SPARE_MILLISECONDS = 4500;
 +// A bot next to the Claimer leaves it to a person until there's only this much left besides the run back.
-+const LEAVE_CLAIMER_MILLISECONDS = 6000;
++const LEAVE_CLAIMER_MILLISECONDS = 7000;
 +// A person next to the Blightguard or its Claimer is seeing to it as long as they did something this recently.
 +const PERSON_BUSY_MILLISECONDS = 3000;
 +// Only in runs saved under rules version 1: with this much left, a bot went when no person had.

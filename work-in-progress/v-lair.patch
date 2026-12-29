@@ -1027,7 +1027,7 @@ index 669b0fc..384f20d 100644
 +  sail(works, [tip, [40, 9.2, -65], [34, 9.6, -72], tip], 0.8, PURPLE, 53);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-cave.js b/main-site/js/explore/ponds/sunken-lair-around-cave.js
-index 2afa173..2384b8e 100644
+index 2afa173..95d663c 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-cave.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-cave.js
 @@ -5,7 +5,7 @@
@@ -1094,7 +1094,7 @@ index 2afa173..2384b8e 100644
    works.into("back");
    buildShelf(works, SHELVES.high, 13, like(EARTH, { a: 0.4, b: 0.75 }), { columns: 66, rows: 14 });
 -  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.2, b: 0.95 }), { columns: 104, rows: 15 });
-+  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.12, b: 0.62, tint: [1.42, 1.1, 0.82] }), { columns: 104, rows: 15 });
++  buildShelf(works, SHELVES.mossy, 21, like(EARTH, { a: 0.12, b: 0.8, tint: [1.2, 1.12, 0.74] }), { columns: 104, rows: 15 });
    // The island: a stack of slabs, each smaller than the one under it.
    works.into("island");
    const slabs = [[0, 0, 1, 1, 1.3], [1.5, -1.5, 0.82, 0.8, 3.3], [-5, -3.5, 0.56, 0.62, 5.7], [-7.5, -4.5, 0.42, 0.5, 7.6]];

@@ -422,7 +422,7 @@ index 4dbdb3f..915cc77 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..75aacb1
+index 0000000..3d75bee
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 @@ -0,0 +1,218 @@
@@ -540,7 +540,7 @@ index 0000000..75aacb1
 +  // [x, y, z, wide, high, deep, how dark].
 +  const boulders = [
 +    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [9, 8.5, 109.6, 6, 26, 5.6, 0.7], [-2.6, 17, 108.6, 4.4, 15, 4.6, 0.74], [1.6, 28.4, 108.8, 13, 8, 5.4, 0.8],
-+    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [8.8, 8, 101.4, 6, 24, 5, 0.76], [-3.4, 19, 102, 4.8, 15, 5, 0.8], [2.2, 28.2, 100.4, 14, 9, 5, 0.86], [1.4, 27, 96.4, 6, 3, 4, 0.9],
++    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [8.8, 8, 101.4, 6, 24, 5, 0.76], [-3.4, 19, 102, 4.8, 15, 5, 0.8], [2.2, 28.2, 100.4, 14, 9, 5, 0.86], [1.4, 22.1, 99.4, 6, 4, 4, 0.9],
 +  ];
 +  boulders.forEach(([x, y, z, wide, high, deep, dark], index) => {
 +    crag(works, [x, y, z], [wide * 1.12, high * 1.1, deep * 1.2], like(ROCK, { b: 0.1, tint: [dark, dark * 1.02, dark * 1.05], ao: 0.85 }), index * 1.7 + 901);
@@ -967,7 +967,7 @@ index 3cfb6b2..6cd143e 100644
  }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-gate.js b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
 new file mode 100644
-index 0000000..92d3881
+index 0000000..ff0dbd4
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
 @@ -0,0 +1,219 @@
@@ -1073,7 +1073,7 @@ index 0000000..92d3881
 +  works.into("gate");
 +  const golden = like(BROWN, { b: 0.42, tint: [1.02, 0.95, 0.84] });
 +  boxAt(works, [HALF, 5.6, 34.6, 38.3, 0, 10.4], 351, like(golden, { b: 0.16, tint: [0.84, 0.77, 0.68] }), { sides: ["front", "right", "left"], smallest: finest(works, 0.95), deepest: 0.24, bare: 0.05, dressing: 0.8 });
-+  boxAt(works, [HALF + 0.25, 5.5, 34.6, 38, 10.4, 15.4], 352, golden, { sides: ["front", "right", "left"], smallest: finest(works, 0.9), deepest: 0.28, bare: 0.05, dressing: 0.8 });
++  boxAt(works, [HALF + 0.25, 5.5, 34.6, 38, 10.4, 15.4], 372, golden, { sides: ["front", "right", "left"], smallest: finest(works, 0.9), deepest: 0.28, bare: 0.05, dressing: 0.8 });
 +  boxAt(works, [HALF - 0.05, 5.8, 34.4, 38.3, 15.4, 17.3], 353, golden, { sides: ["front", "right", "left", "top"], smallest: finest(works, 1.1), deepest: 0.24, bare: 0.04 });
 +  lightDashes(works, faceTo("south", [2.2, 7, 38.3]), 3.2, 10, 8, 354);
 +  // The block: dark below, brown above.

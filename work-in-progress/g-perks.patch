@@ -1,3 +1,862 @@
+diff --git a/main-site/README.md b/main-site/README.md
+index a09932a..d271b31 100644
+--- a/main-site/README.md
++++ b/main-site/README.md
+@@ -18,6 +18,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
+ | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
+ | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
+ | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
++| `js/infobase-perks.js` | Exotic perks and catalysts on weapon and armour pages: reads `details.perks` and `details.catalysts` (shape in `scripts/README.md`; a saved copy without them shows nothing extra), draws the blocks, and gives the names both searches find them by. |
+ | `js/search-suggest.js` | The top bar search box's drop-down suggestions (see Search suggestions below). |
+ | `js/smooth-caret.js` | Makes the text cursor slide along as somebody types, in every text box. It draws its own cursor as the focused box's background picture. Boxes must not be `type="email"` or `type="number"` (use `type="text"` with an `inputmode`), because those never say where their cursor is. Devices that ask for reduced motion keep the browser's own cursor. |
+ | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
+@@ -188,7 +189,7 @@ original address (the design is in `../docs/hide-images-spec.md`).
+   the `<img>` and revokes it when the element is redrawn or removed. No
+   `<img>` is given an http(s) picture address.
+ - The saved info base copies (weapons and armour in IndexedDB) carry a
+-  version ending in `t1-<key stamp>`, so copies made before tokens, or under
++  version ending in `t2-<key stamp>`, so copies made before tokens, or under
+   another key, are loaded again.
+ - **The site's own picture files** (`/DCT-192-v2.png`, `/images/ghost.png`, the
+   gallery art in `/images/games/`) are shown as `blob:` pictures too. Write
+@@ -1175,7 +1176,9 @@ groups: **Pages & games** (the site's views, the info base's tabs, every
+ game), **Info base** (the curated tables), **Weapons & armour** and
+ **Bungie data**. Click or tap a row, or move with the arrow keys and press
+ Enter, to go straight to that page; the last row, "Search everything for
+-...", does what Enter alone does (the Bungie data tab, every kind).
++...", does what Enter alone does (the Bungie data tab, every kind; above its
++results are the weapons and armour that have an exotic perk or catalyst of
++that name).
+ 
+ - **Where it comes from:** everything but Bungie data is read from the
+   device: the game registry and the info base's saved copy in IndexedDB
+@@ -1190,7 +1193,10 @@ Enter, to go straight to that page; the last row, "Search everything for
+   not repeated.
+ - **Order:** at least 2 characters. Whole name, then start of the name, then
+   start of a word, then anywhere in it (accents, case and curly apostrophes
+-  ignored); then shorter names first. Each group shows at most 3 or 4, and 10
++  ignored); then shorter names first. Weapons and armour are also found by
++  their exotic perks and catalysts, and the row says so ("perk: Memento
++  Mori"): a perk's whole name comes right after whole names, anything less
++  after every match in a name. Each group shows at most 3 or 4, and 10
+   in all: past that, the group with the weakest last row gives way first.
+ - **Pictures:** Bungie's icon where there is one; when it cannot load, the
+   site's own icon for that kind of row shows instead.
+diff --git a/main-site/api/infobase/index.js b/main-site/api/infobase/index.js
+index 994cdea..233fd92 100644
+--- a/main-site/api/infobase/index.js
++++ b/main-site/api/infobase/index.js
+@@ -107,9 +107,48 @@ async function readColumns(tableName, read) {
+   }
+ }
+ 
++// A list of exotic perks (rows' details, see scripts/exotic-perks.mjs) with
++// each small picture's path made a picture token.
++function presentPerks(perks) {
++  if (!Array.isArray(perks)) {
++    return perks;
++  }
++  return perks.map((perk) => {
++    if (typeof perk.icon !== "string") {
++      return perk;
++    }
++    return { ...perk, icon: pictureToken(perk.icon) };
++  });
++}
++
++// A row's details with the picture paths in its exotic perks and catalysts
++// made picture tokens. Details without either come back as they are.
++function presentDetails(details) {
++  if (details === null || details === undefined || typeof details !== "object") {
++    return details;
++  }
++  const presented = { ...details };
++  if (details.perks) {
++    presented.perks = {};
++    for (const [game, perks] of Object.entries(details.perks)) {
++      presented.perks[game] = presentPerks(perks);
++    }
++  }
++  if (Array.isArray(details.catalysts)) {
++    presented.catalysts = details.catalysts.map((catalyst) => {
++      if (!catalyst.perks) {
++        return catalyst;
++      }
++      return { ...catalyst, perks: presentPerks(catalyst.perks) };
++    });
++  }
++  return presented;
++}
++
+ // The rows of a curated table as the page may see them: every picture path in
+-// the "bungie" column is a picture token (the page never learns where a
+-// picture lives; /api/image turns a token back into the picture). Weapons
++// the "bungie" column and in weapons' and armour's exotic perks is a picture
++// token (the page never learns where a picture lives; /api/image turns a
++// token back into the picture). Weapons
+ // rows also carry `aims`, where Close Up zooms in on that weapon's picture,
+ // worked out here from the raw path, because the page only has the token.
+ function presentRows(tableName, rows) {
+@@ -118,6 +157,9 @@ function presentRows(tableName, rows) {
+   }
+   return rows.map((row) => {
+     const presented = { ...row, bungie: tokenizeBungieReference(row.bungie) };
++    if (tableName === "weapons" || tableName === "armor") {
++      presented.details = presentDetails(row.details);
++    }
+     if (tableName === "weapons" && row.bungie && row.bungie.d2 && typeof row.bungie.d2.image === "string") {
+       const aims = storedAims(row.bungie.d2.image);
+       if (aims !== null) {
+@@ -153,7 +195,7 @@ async function fetchPage(tableName, page) {
+ 
+ // The newest write and the highest id: the sync stamps every row it writes,
+ // so this moves on each sync, and on any row added. The end of the version
+-// ("t1-" and a stamp of the picture key) changes when the rows' format or
++// ("t2-" and a stamp of the picture key) changes when the rows' format or
+ // the key does, so a saved copy holding raw paths or tokens of another key is
+ // loaded again.
+ async function pagedVersion(tableName) {
+@@ -167,7 +209,7 @@ async function pagedVersion(tableName) {
+   if (lastRows && lastRows[0] && lastRows[0].id !== null && lastRows[0].id !== undefined) {
+     lastId = lastRows[0].id;
+   }
+-  return { table: tableName, version: `${newestStamp}/${lastId}/t1-${keyFingerprint()}` };
++  return { table: tableName, version: `${newestStamp}/${lastId}/t2-${keyFingerprint()}` };
+ }
+ 
+ // Every name in a paged table, and nothing else: small enough for one reply.
+diff --git a/main-site/css/infobase.css b/main-site/css/infobase.css
+index 6cb7f47..76f6646 100644
+--- a/main-site/css/infobase.css
++++ b/main-site/css/infobase.css
+@@ -366,6 +366,50 @@
+   border-radius: var(--radius);
+ }
+ 
++/* Exotic perks and catalysts: a block each, with the tier's colour down the
++   side and on the names. */
++.ib-exotic { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
++.ib-exotic h3, .ib-exotic h4, .ib-exotic p, .ib-exotic ul { margin: 0; }
++.ib-detail .ib-exotic .section-label { margin-top: 8px; }
++.ib-perk, .ib-catalyst {
++  padding: 10px 12px;
++  background: color-mix(in srgb, var(--tier) 7%, var(--surface-strong));
++  border: 1px solid var(--line);
++  border-left: 3px solid var(--tier);
++  border-radius: var(--radius);
++}
++.ib-catalyst { display: flex; flex-direction: column; gap: 10px; }
++.ib-catalyst .ib-perk { padding: 0; background: none; border: 0; }
++.ib-perk-body { display: flex; align-items: flex-start; gap: 10px; }
++.ib-perk-icon { flex: none; width: 40px; height: 40px; padding: 3px; object-fit: contain; border-radius: var(--radius); background: #2b2f3a; }
++.ib-perk-words { flex: 1; min-width: 0; }
++.ib-perk-name, .ib-catalyst-name { font-size: 1rem; font-weight: 700; line-height: 1.3; color: var(--tier-exotic-text); overflow-wrap: anywhere; }
++.ib-catalyst .ib-perk-name { font-size: 0.95rem; }
++.ib-perk-text { display: block; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
++.ib-perk-text kbd {
++  padding: 0 5px;
++  border: 1px solid var(--surface-border);
++  border-radius: 3px;
++  background: var(--surface-strong);
++  font-family: inherit;
++  font-size: 0.85em;
++  font-weight: 600;
++}
++.ib-perk-label { font-size: 0.8rem; font-weight: 700; color: var(--muted-strong); }
++.ib-perk-note { font-size: 0.85rem; }
++.ib-perk-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
++.ib-perk-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
++.ib-stats, .ib-goals { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
++.ib-stats li { padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--surface-border)); border-radius: 999px; font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; }
++.ib-goals { flex-direction: column; gap: 2px; font-size: 0.9rem; }
++.ib-how { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
++
++/* What a card or a Bungie data search was found by: "Perk: Memento Mori". */
++.ib-found-by { font-size: 0.84rem; font-weight: 600; color: var(--tier-exotic-text); overflow-wrap: anywhere; }
++.ib-perk-hits { display: flex; flex-wrap: wrap; gap: 6px; }
++.ib-perk-hits[hidden] { display: none; }
++.ib-perk-hits .chip { white-space: normal; text-align: left; }
++
+ /* A line in the detail panel, with a copy button at its end. */
+ .ib-line { display: flex; align-items: flex-start; gap: 6px; }
+ .ib-line > span:first-child { flex: 1; min-width: 0; }
+@@ -389,6 +433,7 @@
+   .ib-dl dt { padding-bottom: 2px; }
+   .ib-dl dd { border-top: 0; }
+   .ib-tile { width: 48px; height: 48px; }
++  .ib-perk-columns { grid-template-columns: minmax(0, 1fr); }
+ }
+ 
+ @media (prefers-reduced-motion: reduce) {
+diff --git a/main-site/js/infobase-perks.js b/main-site/js/infobase-perks.js
+new file mode 100644
+index 0000000..f412cb4
+--- /dev/null
++++ b/main-site/js/infobase-perks.js
+@@ -0,0 +1,318 @@
++// Exotic perks and exotic catalysts on the info base's weapon and armour
++// pages, and finding a weapon or armour piece by one of their names.
++//
++// The sync stores them in a row's details (scripts/exotic-perks.mjs says how
++// they are shaped):
++//
++//   details.perks     { d2: [{ name, text, icon, column }], d1: [...] }
++//   details.catalysts [{ name, perks, stats, how, goals }]
++//
++// A copy saved on the device before they existed has neither, and a row that
++// is not exotic never does. Everything here then gives empty lists and empty
++// text, so those pages look as they always did.
++//
++// js/infobase.js draws the blocks and searches with this file;
++// js/search-suggest.js uses the names. Nothing here touches the page itself, so
++// scripts/test-exotic-perks.mjs can check it.
++
++import { escapeHtml } from "./ui.js";
++
++// The games perks are shown for, in order, with their labels.
++const PERK_GAMES = [["d2", "Destiny 2"], ["d1", "Destiny 1"]];
++
++// The words in front of a name that says why a row was found.
++const KIND_LABELS = { perk: "perk", catalyst: "catalyst" };
++
++// The buttons a perk's text can name, in square brackets.
++const BUTTON_PATTERN = /\[([A-Z][A-Za-z ]+)\]/g;
++
++// ---------------------------------------------------------------------------
++// Reading a row
++// ---------------------------------------------------------------------------
++
++// True for text with something in it.
++function hasText(value) {
++  return typeof value === "string" && value.trim() !== "";
++}
++
++// A value that should be a list of objects: anything else gives an empty list.
++function objectsOf(value) {
++  if (!Array.isArray(value)) {
++    return [];
++  }
++  return value.filter((entry) => {
++    return entry !== null && typeof entry === "object";
++  });
++}
++
++// The perks in a stored list that have a name and a text.
++function readPerks(storedPerks) {
++  return objectsOf(storedPerks).filter((perk) => {
++    return hasText(perk.name) && hasText(perk.text);
++  });
++}
++
++// A row's details, or an empty object when it has none.
++function detailsOf(row) {
++  if (row.details === null || typeof row.details !== "object") {
++    return {};
++  }
++  return row.details;
++}
++
++// A row's exotic perks by game: { d2: [...], d1: [...] }, both always lists.
++export function perksByGameOf(row) {
++  const storedPerks = detailsOf(row).perks;
++  const perksByGame = { d2: [], d1: [] };
++  if (storedPerks === null || typeof storedPerks !== "object") {
++    return perksByGame;
++  }
++  for (const [game] of PERK_GAMES) {
++    perksByGame[game] = readPerks(storedPerks[game]);
++  }
++  return perksByGame;
++}
++
++// A row's exotic catalysts, each with every part there: { name, perks: [],
++// stats: [["Stability", 20]], how: "", goals: [] }.
++export function catalystsOf(row) {
++  return objectsOf(detailsOf(row).catalysts)
++    .filter((catalyst) => {
++      return hasText(catalyst.name);
++    })
++    .map((catalyst) => {
++      let stats = [];
++      if (catalyst.stats !== null && typeof catalyst.stats === "object") {
++        stats = Object.entries(catalyst.stats).filter(([, change]) => {
++          return Number.isFinite(change) && change !== 0;
++        });
++      }
++      let how = "";
++      if (hasText(catalyst.how)) {
++        how = catalyst.how;
++      }
++      const goals = objectsOf(catalyst.goals).filter((goal) => {
++        return hasText(goal.text) && Number.isFinite(goal.count);
++      });
++      return { name: catalyst.name, perks: readPerks(catalyst.perks), stats, how, goals };
++    });
++}
++
++// ---------------------------------------------------------------------------
++// Finding a row by a perk or catalyst
++// ---------------------------------------------------------------------------
++
++// Every perk and catalyst name of a row, once each: [{ kind, name }], kind
++// "perk" or "catalyst". The perks a catalyst gives count as "catalyst".
++export function perkNamesOf(row) {
++  const found = [];
++  const seenNames = new Set();
++  const add = (kind, name) => {
++    if (!seenNames.has(name)) {
++      seenNames.add(name);
++      found.push({ kind, name });
++    }
++  };
++  const perksByGame = perksByGameOf(row);
++  for (const [game] of PERK_GAMES) {
++    for (const perk of perksByGame[game]) {
++      add("perk", perk.name);
++    }
++  }
++  for (const catalyst of catalystsOf(row)) {
++    for (const perk of catalyst.perks) {
++      add("catalyst", perk.name);
++    }
++    add("catalyst", catalyst.name);
++  }
++  return found;
++}
++
++// Why a row was found: "perk: Memento Mori".
++export function perkReason({ kind, name }) {
++  return `${KIND_LABELS[kind]}: ${name}`;
++}
++
++// The perk or catalyst a search found a row by: the first with the whole
++// search in its name, else the first with one of the search's words that the
++// row's own text (its name, summary, type ...) does not have. null when that
++// text has every word, so the row needs no explaining. Both texts are in
++// lower case.
++export function perkFoundBy(row, query, ownText) {
++  const missingWords = query.split(/\s+/).filter((word) => {
++    return !ownText.includes(word);
++  });
++  if (!missingWords.length) {
++    return null;
++  }
++  const names = perkNamesOf(row);
++  let foundBy = names.find((entry) => {
++    return entry.name.toLowerCase().includes(query);
++  });
++  if (foundBy === undefined) {
++    foundBy = names.find((entry) => {
++      return missingWords.some((word) => {
++        return entry.name.toLowerCase().includes(word);
++      });
++    });
++  }
++  if (foundBy === undefined) {
++    return null;
++  }
++  return foundBy;
++}
++
++// ---------------------------------------------------------------------------
++// The blocks on a row's page
++// ---------------------------------------------------------------------------
++
++// A perk's text as html: its line breaks are kept by the style sheet, and the
++// buttons it names are drawn as keys.
++export function perkTextHtml(text) {
++  return escapeHtml(text).replace(BUTTON_PATTERN, "<kbd>$1</kbd>");
++}
++
++// One perk: its small picture, name and text. `tools` holds js/infobase.js's
++// own { pictureHtml(token, cssClass), copyHtml(text, label) }. Without
++// `showName` only the text (for a catalyst's perk named like the catalyst).
++function perkHtml(perk, tools, showName = true) {
++  let nameHtml = "";
++  let copiedText = perk.text;
++  if (showName) {
++    nameHtml = `<h4 class="ib-perk-name">${escapeHtml(perk.name)}</h4>`;
++    copiedText = `${perk.name}: ${perk.text}`;
++  }
++  return `
++    <div class="ib-perk ib-line">
++      <span class="ib-perk-body">
++        ${tools.pictureHtml(perk.icon, "ib-perk-icon")}
++        <span class="ib-perk-words">${nameHtml}<span class="ib-perk-text">${perkTextHtml(perk.text)}</span></span>
++      </span>
++      ${tools.copyHtml(copiedText, perk.name)}
++    </div>`;
++}
++
++// A list of perks as html. Perks that come in two columns (the exotic class
++// items) are shown column by column.
++function perkListHtml(perks, tools) {
++  const draw = (perk) => {
++    return perkHtml(perk, tools);
++  };
++  const hasColumns = perks.some((perk) => {
++    return perk.column === 2;
++  });
++  if (!hasColumns) {
++    return perks.map(draw).join("");
++  }
++  const columnsHtml = [[1, "First column"], [2, "Second column"]]
++    .map(([column, label]) => {
++      const columnPerks = perks.filter((perk) => {
++        return perk.column === column;
++      });
++      return `<div class="ib-perk-column"><p class="ib-perk-label">${label}</p>${columnPerks.map(draw).join("")}</div>`;
++    })
++    .join("");
++  return `<p class="muted ib-perk-note">Yours has one perk from each column.</p><div class="ib-perk-columns">${columnsHtml}</div>`;
++}
++
++// The "Exotic perk" block: every perk, each game apart when the item is in
++// both. Empty text when the row has none.
++function perksBlockHtml(row, tools) {
++  const perksByGame = perksByGameOf(row);
++  const gamesWithPerks = PERK_GAMES.filter(([game]) => {
++    return perksByGame[game].length > 0;
++  });
++  if (!gamesWithPerks.length) {
++    return "";
++  }
++  let isInBothGames = gamesWithPerks.length > 1;
++  if (Array.isArray(row.games) && row.games.length > 1) {
++    isInBothGames = true;
++  }
++  let perkCount = 0;
++  const gamesHtml = gamesWithPerks
++    .map(([game, label]) => {
++      perkCount += perksByGame[game].length;
++      let labelHtml = "";
++      if (isInBothGames) {
++        labelHtml = `<p class="ib-perk-label">${label}</p>`;
++      }
++      return labelHtml + perkListHtml(perksByGame[game], tools);
++    })
++    .join("");
++  let heading = "Exotic perk";
++  if (perkCount > 1) {
++    heading = "Exotic perks";
++  }
++  return `<section class="ib-exotic"><h3 class="section-label">${heading}</h3>${gamesHtml}</section>`;
++}
++
++// "+20 Stability" or "-100 Draw Time", with a real minus sign.
++function statChangeText([statName, change]) {
++  if (change < 0) {
++    return `\u2212${Math.abs(change)} ${statName}`;
++  }
++  return `+${change} ${statName}`;
++}
++
++// One catalyst: its name, what it gives and how to finish it.
++function catalystHtml(catalyst, tools) {
++  const perksHtml = catalyst.perks
++    .map((perk) => {
++      return perkHtml(perk, tools, perk.name !== catalyst.name);
++    })
++    .join("");
++  let statsHtml = "";
++  if (catalyst.stats.length) {
++    const chipsHtml = catalyst.stats
++      .map((stat) => {
++        return `<li>${escapeHtml(statChangeText(stat))}</li>`;
++      })
++      .join("");
++    statsHtml = `<ul class="ib-stats" aria-label="Stat bonuses">${chipsHtml}</ul>`;
++  }
++  let howHtml = "";
++  if (catalyst.how || catalyst.goals.length) {
++    let taskHtml = "";
++    if (catalyst.how) {
++      taskHtml = `<p class="ib-perk-text">${perkTextHtml(catalyst.how)}</p>`;
++    }
++    const goalsHtml = catalyst.goals
++      .map((goal) => {
++        return `<li>${escapeHtml(goal.text)}: <strong>${goal.count.toLocaleString("en-GB")}</strong></li>`;
++      })
++      .join("");
++    let goalListHtml = "";
++    if (goalsHtml) {
++      goalListHtml = `<ul class="ib-goals">${goalsHtml}</ul>`;
++    }
++    howHtml = `<div class="ib-how"><p class="ib-perk-label">How to finish it</p>${taskHtml}${goalListHtml}</div>`;
++  }
++  return `<div class="ib-catalyst"><h4 class="ib-catalyst-name">${escapeHtml(catalyst.name)}</h4>${perksHtml}${statsHtml}${howHtml}</div>`;
++}
++
++// The "Exotic catalyst" block, with every catalyst when there are several to
++// choose from. Empty text when the row has none.
++function catalystsBlockHtml(row, tools) {
++  const catalysts = catalystsOf(row);
++  if (!catalysts.length) {
++    return "";
++  }
++  let heading = "Exotic catalyst";
++  let noteHtml = "";
++  if (catalysts.length > 1) {
++    heading = "Exotic catalysts";
++    noteHtml = `<p class="muted ib-perk-note">There are ${catalysts.length} to pick from, one at a time.</p>`;
++  }
++  const catalystsHtml = catalysts
++    .map((catalyst) => {
++      return catalystHtml(catalyst, tools);
++    })
++    .join("");
++  return `<section class="ib-exotic"><h3 class="section-label">${heading}</h3>${noteHtml}${catalystsHtml}</section>`;
++}
++
++// Both blocks of a weapon's or armour piece's page, or empty text.
++export function exoticBlocksHtml(row, tools) {
++  return perksBlockHtml(row, tools) + catalystsBlockHtml(row, tools);
++}
+diff --git a/main-site/js/infobase.js b/main-site/js/infobase.js
+index 3fc7940..238eb41 100644
+--- a/main-site/js/infobase.js
++++ b/main-site/js/infobase.js
+@@ -28,6 +28,7 @@ import { escapeHtml, hydrateIcons, openModal, closeModal, copyText, shareOrCopy,
+ import { mountWeeklyPage } from "./weekly.js";
+ import { showPictures } from "./image-blob.js";
+ import { showLibrary, stopLibrary } from "./soundtrack/library-view.js";
++import { exoticBlocksHtml, perkFoundBy, perkNamesOf, perkReason } from "./infobase-perks.js";
+ 
+ // The category tabs: [table name, label shown on the tab].
+ const CATEGORIES = [
+@@ -729,8 +730,22 @@ function sourceTextsOf(row) {
+   });
+ }
+ 
++// A row's own searchable text, in lower case: name, summary, rarity, types,
++// aliases and sources. Its exotic perks and catalysts are searched as well,
++// but apart, so that the card can say when only they matched.
++function ownSearchText(row) {
++  let aliases = [];
++  if (!isMissing(row.aliases)) {
++    aliases = row.aliases;
++  }
++  return [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases, ...sourceTextsOf(row)]
++    .filter(Boolean)
++    .join(" ")
++    .toLowerCase();
++}
++
+ // True when a row is in the chosen game and has every search word in its
+-// searchable text (name, summary, rarity, types, aliases and sources).
++// own text or in the names of its exotic perks and catalysts.
+ function matches(row, query, game) {
+   let rowGames = [];
+   if (!isMissing(row.games)) {
+@@ -742,14 +757,10 @@ function matches(row, query, game) {
+   if (!query) {
+     return true;
+   }
+-  let aliases = [];
+-  if (!isMissing(row.aliases)) {
+-    aliases = row.aliases;
+-  }
+-  const searchableText = [row.name, row.summary, row.tier, row.weapon_type, row.armor_type, ...aliases, ...sourceTextsOf(row)]
+-    .filter(Boolean)
+-    .join(" ")
+-    .toLowerCase();
++  const perkNames = perkNamesOf(row).map((entry) => {
++    return entry.name;
++  });
++  const searchableText = `${ownSearchText(row)} ${perkNames.join(" ").toLowerCase()}`;
+   return query.split(/\s+/).every((word) => {
+     return searchableText.includes(word);
+   });
+@@ -832,6 +843,7 @@ function shellHtml() {
+           <div class="ib-count-row">
+             <p class="muted ib-count" data-ib="count" aria-live="polite"></p>
+           </div>
++          <div class="ib-perk-hits" data-ib="perkhits" hidden></div>
+           <div class="ib-cards" data-ib="cards" role="tabpanel"></div>
+           <nav class="ib-pager" data-ib="pager" aria-label="Pages"></nav>
+         </div>
+@@ -1079,8 +1091,23 @@ function tileHtml(path, name) {
+   return `<span class="ib-tile" aria-hidden="true">${tileContent}</span>`;
+ }
+ 
++// The line on a card that was found by an exotic perk or catalyst: "Perk:
++// Memento Mori". Empty text when the row's own text matched.
++function foundByHtml(row) {
++  const query = state.query.trim().toLowerCase();
++  if (!query) {
++    return "";
++  }
++  const foundBy = perkFoundBy(row, query, ownSearchText(row));
++  if (foundBy === null) {
++    return "";
++  }
++  const reason = perkReason(foundBy);
++  return `<span class="ib-found-by">${escapeHtml(reason.charAt(0).toUpperCase() + reason.slice(1))}</span>`;
++}
++
+ // One list card for a curated row: icon, name, game badges, up to three
+-// extra facts and the summary.
++// extra facts, the exotic perk it was found by and the summary.
+ function cardHtml(table, row) {
+   let extraKeys = CARD_EXTRAS[table];
+   if (isMissing(extraKeys)) {
+@@ -1117,6 +1144,7 @@ function cardHtml(table, row) {
+           <span class="ib-badges">${gameBadges(row.games)}</span>
+         </span>
+         ${extrasHtml}
++        ${foundByHtml(row)}
+         ${summaryHtml}
+       </span>
+     </button>`;
+@@ -1299,6 +1327,39 @@ function updateHead() {
+   findPart("total").textContent = text;
+ }
+ 
++// The most weapons and armour pieces offered above the Bungie data.
++const MAX_PERK_HITS = 6;
++
++// Above a search of the Bungie data: the weapons and armour whose exotic perk
++// or catalyst has that name. Bungie's data lists a perk as an entry of its
++// own that doesn't say which exotic it is on, so "Memento Mori" from the top
++// bar's search still leads to Ace of Spades.
++function renderPerkHits() {
++  const slot = findPart("perkhits");
++  const query = state.query.trim().toLowerCase();
++  let hits = [];
++  if (state.category === BUNGIE_CATEGORY && query.length > 2) {
++    hits = [...GEAR_TABLES].flatMap((table) => {
++      return tableRows(table).flatMap((row) => {
++        const foundBy = perkNamesOf(row).find((entry) => {
++          return entry.name.toLowerCase().includes(query);
++        });
++        if (foundBy === undefined || (state.game !== "all" && !row.games.includes(state.game))) {
++          return [];
++        }
++        return [{ table, row, reason: perkReason(foundBy) }];
++      });
++    });
++  }
++  slot.hidden = hits.length === 0;
++  slot.innerHTML = hits
++    .slice(0, MAX_PERK_HITS)
++    .map(({ table, row, reason }) => {
++      return `<button class="chip" type="button" data-perk-hit="${escapeHtml(`${table}:${row.slug}`)}"><strong>${escapeHtml(row.name)}</strong> (${escapeHtml(reason)})</button>`;
++    })
++    .join("");
++}
++
+ // Fills the cards area for the current category: loading and error
+ // messages, the page of cards with its pager, or an empty-state hint.
+ function renderListBody() {
+@@ -1307,6 +1368,7 @@ function renderListBody() {
+   findPart("pager").innerHTML = "";
+   findPart("sizewrap").hidden = true;
+   cards.classList.remove("ib-busy");
++  renderPerkHits();
+   if (state.category === BUNGIE_CATEGORY) {
+     renderBungieList();
+     return;
+@@ -1504,7 +1566,9 @@ function renderFilters() {
+ // Redraws everything: search hint, banner, tabs, filters, games and list.
+ function renderAll() {
+   let placeholderText = "Search names and summaries";
+-  if (state.category === BUNGIE_CATEGORY) {
++  if (GEAR_TABLES.has(state.category)) {
++    placeholderText = "Search names, sources and exotic perks";
++  } else if (state.category === BUNGIE_CATEGORY) {
+     placeholderText = "Search names and text";
+   } else if (state.category === SOUNDTRACK_CATEGORY) {
+     placeholderText = "Search songs, composers and places";
+@@ -2451,18 +2515,21 @@ function sourceFact(row) {
+ }
+ 
+ // The free-form details shown under the facts: everything but the source,
+-// which has its own fact.
+-function detailsWithoutSource(details) {
++// which has its own fact, and the exotic perks and catalysts, which have
++// their own blocks.
++function otherDetailsOf(details) {
+   if (isMissing(details) || typeof details !== "object" || Array.isArray(details)) {
+     return details;
+   }
+   const otherDetails = { ...details };
+   delete otherDetails.source;
++  delete otherDetails.perks;
++  delete otherDetails.catalysts;
+   return otherDetails;
+ }
+ 
+-// Fills the detail panel with one curated row: its picture, summary, every
+-// field, the free-form details, lore, sources and Bungie references.
++// Fills the detail panel with one curated row: its picture, summary, exotic
++// perks and catalysts, every field, the free-form details, lore, sources and Bungie references.
+ function renderDetail(table, row) {
+   const ownKeys = Object.keys(row).filter((key) => {
+     return !CORE_KEYS.has(key) && key !== "created_at" && key !== "lore";
+@@ -2535,8 +2602,9 @@ function renderDetail(table, row) {
+     <p class="section-label">${escapeHtml(CATEGORY_LABELS[table])}</p>
+     <div class="ib-badges">${gameBadges(row.games)}</div>
+     ${summaryHtml}
++    ${exoticBlocksHtml(row, { pictureHtml: bungieImageHtml, copyHtml: copyButtonHtml })}
+     ${factsHtml}
+-    ${detailsTopHtml(detailsWithoutSource(row.details))}
++    ${detailsTopHtml(otherDetailsOf(row.details))}
+     ${loreHtml}
+     ${sourcesHtml}
+     ${bungieReferencesHtml(row.bungie)}`;
+@@ -2963,6 +3031,13 @@ function bind() {
+       return;
+     }
+ 
++    const perkHit = event.target.closest("[data-perk-hit]");
++    if (perkHit) {
++      const [table, slug] = perkHit.dataset.perkHit.split(":");
++      openDetail(table, slug);
++      return;
++    }
++
+     const card = event.target.closest(".ib-card");
+     if (card) {
+       if (card.dataset.bd) {
+diff --git a/main-site/js/search-suggest.js b/main-site/js/search-suggest.js
+index e973c9f..41f2061 100644
+--- a/main-site/js/search-suggest.js
++++ b/main-site/js/search-suggest.js
+@@ -17,6 +17,7 @@ import { call } from "./api.js";
+ import { escapeHtml, hydrateIcons } from "./ui.js";
+ import { navigate, onRoute, pathForView } from "./router.js";
+ import { showPictures } from "./image-blob.js";
++import { perkNamesOf, perkReason } from "./infobase-perks.js";
+ 
+ // Fewer characters than this give no suggestions: one letter matches almost
+ // everything, so the list would be noise.
+@@ -99,6 +100,11 @@ const MATCH_WORD_START = 2;
+ const MATCH_INSIDE = 3;
+ const MATCH_ALL_WORDS = 4;
+ const NO_MATCH = -1;
++// A weapon or armour piece found by the name of its exotic perk or catalyst:
++// the whole name comes right after whole names of entries, anything less
++// after every match in an entry's own name.
++const PERK_MATCH_EXACT = 0.5;
++const PERK_MATCH_OFFSET = 5;
+ 
+ // Characters that only differ in style, and should match their plain
+ // versions: curly apostrophes and quotes, and long dashes. Accents are
+@@ -236,6 +242,45 @@ function entryStrength(entry, query, queryWords) {
+   return bestStrength;
+ }
+ 
++// The exotic perk or catalyst of an entry that matches best, as { strength,
++// reason }, or null when none does.
++function perkMatch(entry, query, queryWords) {
++  let bestMatch = null;
++  for (const perk of entry.perks) {
++    const nameStrength = matchStrength(perk.foldedName, query, queryWords);
++    if (nameStrength === NO_MATCH) {
++      continue;
++    }
++    let strength = nameStrength + PERK_MATCH_OFFSET;
++    if (nameStrength === MATCH_EXACT) {
++      strength = PERK_MATCH_EXACT;
++    }
++    if (bestMatch === null || strength < bestMatch.strength) {
++      bestMatch = { strength, reason: perk.reason };
++    }
++  }
++  return bestMatch;
++}
++
++// How an entry matches what was typed: { strength, foldedName, entry }, or
++// null when it does not. One found by an exotic perk or catalyst comes back
++// as a copy whose `reason` says so ("perk: Memento Mori").
++function matchOfEntry(entry, query, queryWords) {
++  const strength = entryStrength(entry, query, queryWords);
++  const foundByPerk = perkMatch(entry, query, queryWords);
++  if (foundByPerk !== null && (strength === NO_MATCH || foundByPerk.strength < strength)) {
++    return {
++      strength: foundByPerk.strength,
++      foldedName: entry.foldedName,
++      entry: { ...entry, reason: foundByPerk.reason },
++    };
++  }
++  if (strength === NO_MATCH) {
++    return null;
++  }
++  return { strength, foldedName: entry.foldedName, entry };
++}
++
+ // Sorts matches best first: the stronger match, then the shorter name, then
+ // the alphabet.
+ function compareMatches(first, second) {
+@@ -341,13 +386,17 @@ function markedNameHtml(name, query, queryWords) {
+ // One thing that can be suggested. group is a GROUPS id; label is the small
+ // line under the name; iconName is a js/icons.js icon, shown when there is
+ // no picture or it cannot load; picturePath is a picture token or null.
+-function makeEntry({ group, name, aliases = [], label, path, iconName, picturePath = null }) {
++// perkNames are its exotic perks and catalysts, as perkNamesOf gives them.
++function makeEntry({ group, name, aliases = [], label, path, iconName, picturePath = null, perkNames = [] }) {
+   const foldedAliases = aliases
+     .filter((alias) => {
+       return typeof alias === "string" && alias !== "";
+     })
+     .map(foldQuery);
+-  return { group, name, foldedName: foldQuery(name), foldedAliases, label, path, iconName, picturePath };
++  const perks = perkNames.map((perkName) => {
++    return { foldedName: foldQuery(perkName.name), reason: perkReason(perkName) };
++  });
++  return { group, name, foldedName: foldQuery(name), foldedAliases, label, path, iconName, picturePath, perks, reason: null };
+ }
+ 
+ // Text with its first letter made a capital: "hunter" gives "Hunter".
+@@ -502,6 +551,7 @@ async function addGearEntries(entries) {
+         path: infobaseModule.buildTablePath(table, row.slug),
+         iconName,
+         picturePath: infobaseModule.referencePictures(row.bungie).icon,
++        perkNames: perkNamesOf(row),
+       }));
+     }
+   }
+@@ -711,9 +761,9 @@ function chooseSuggestions(query) {
+   }
+   if (suggestionIndex !== null) {
+     for (const entry of suggestionIndex.entries) {
+-      const strength = entryStrength(entry, query, queryWords);
+-      if (strength !== NO_MATCH) {
+-        matchesByGroup[entry.group].push({ strength, foldedName: entry.foldedName, entry });
++      const match = matchOfEntry(entry, query, queryWords);
++      if (match !== null) {
++        matchesByGroup[entry.group].push(match);
+       }
+     }
+   }
+@@ -776,19 +826,24 @@ function optionId(index) {
+ }
+ 
+ // One option row: its icon (with the Bungie picture over it, where there is
+-// one), its name with the matched part marked, and its small label. The
+-// hidden comma makes screen readers pause between the name and the label.
++// one), its name with the matched part marked, and its small label, after
++// the exotic perk it was found by, if any. The hidden comma makes screen
++// readers pause between the name and the label.
+ function optionHtml(suggestion, index, query, queryWords) {
+   let pictureHtml = "";
+   if (suggestion.picturePath) {
+     pictureHtml = infobaseModule.bungieImageHtml(suggestion.picturePath, "topsuggest-picture");
+   }
++  let reasonHtml = "";
++  if (suggestion.reason) {
++    reasonHtml = `${markedNameHtml(suggestion.reason, query, queryWords)} · `;
++  }
+   return `
+     <div class="topsuggest-option" role="option" id="${optionId(index)}" aria-selected="false" data-suggestion-index="${index}">
+       <span class="topsuggest-icon" aria-hidden="true"><span data-icon="${escapeHtml(suggestion.iconName)}"></span>${pictureHtml}</span>
+       <span class="topsuggest-text">
+         <span class="topsuggest-name">${markedNameHtml(suggestion.name, query, queryWords)}</span><span class="visually-hidden">, </span>
+-        <span class="topsuggest-label">${escapeHtml(suggestion.label)}</span>
++        <span class="topsuggest-label">${reasonHtml}${escapeHtml(suggestion.label)}</span>
+       </span>
+     </div>`;
+ }
 diff --git a/migrations/019_destinycorridors_exotic_perks.sql b/migrations/019_destinycorridors_exotic_perks.sql
 new file mode 100644
 index 0000000..836d3ac
@@ -395,6 +1254,59 @@ index 0000000..836d3ac
 +  and gear.details is distinct from gear.details || exotic.value;
 +
 +commit;
+diff --git a/migrations/README.md b/migrations/README.md
+index 9cd2b3d..a3b0983 100644
+--- a/migrations/README.md
++++ b/migrations/README.md
+@@ -27,6 +27,7 @@ with the next number.
+ | `016_destinycorridors_soundtrack.sql` | The Soundtrack game's uploaded MP3s: a private bucket (`destinycorridors-soundtrack`, MP3 only, 40 MB a file) and a table of what is in it, with where each second starts in the file and how loud it is, so the API can send 5 second clips (and, since Destinillion plays them, the orbit tracks whole). Row level security on, no policies, no grants to the browser roles. Without it, no track counts as uploaded and the admin upload page says to run it. Applied | Yes |
+ | `017_destinycorridors_soundtrack_additions.sql` | Songs, releases and composers an admin adds to the Soundtrack game's list on the upload page, on top of the list that ships with the site. One table, one row for each addition. Row level security on, no policies, no grants to the browser roles. Without it the game and the uploads work, and the upload page says to run it. Applied | Yes |
+ | `018_destinycorridors_soundtrack_in_game.sql` | One column, `is_in_game`, on the uploaded soundtracks: an admin can untick a song so new Soundtrack games don't ask about it. Songs that were there already are ticked; the API saves new ones unticked. Without it the ticks don't show and every song is asked. Applied | Yes |
++| `019_destinycorridors_exotic_perks.sql` | Exotic perks and exotic catalysts for every exotic weapon and armour piece in the info base, as `perks` and `catalysts` in each row's `details` (nothing else in it changes), and a new `updated_at` so browsers fetch the lists again. Made from Bungie's manifests by `scripts/sync-bungie.mjs --dry-run --exotics-file`; every later sync writes the same keys. No schema changes. Without it (and without a new sync) the pages look as before. Not applied yet | Yes |
+ 
+ ## After 001: make yourself an admin
+ 
+diff --git a/scripts/README.md b/scripts/README.md
+index 6126333..797ed00 100644
+--- a/scripts/README.md
++++ b/scripts/README.md
+@@ -96,6 +96,28 @@ weapon have none). Variants such as "(Adept)" fold into the base item. Run
+ `migrations/003_destinycorridors_gear.sql` and
+ `migrations/006_destinycorridors_weapon_foundry.sql` once first.
+ 
++Every **exotic** also gets its exotic perks and, for Destiny 2 weapons, its
++catalysts, in the row's `details` (`scripts/exotic-perks.mjs` holds the rules
++and is checked by `scripts/test-exotic-perks.mjs`):
++
++- `details.perks` is `{ d2: [...], d1: [...] }`, a game left out when it has
++  none. A perk is `{ name, text, icon, column }`; `column` (1 or 2) is only on
++  the exotic class items, whose perks are rolled.
++- `details.catalysts` is a list of `{ name, perks, stats, how, goals }`, empty
++  parts left out: `stats` is `{ "Stability": 20 }`, `goals` is
++  `[{ text: "Targets defeated", count: 500 }]`. Exotics with several catalysts
++  to pick from list them all.
++- Destiny 2 perks come from the item's sockets, leaving out any trait that
++  three or more ordinary items can have. Destiny 1 perks come from the talent
++  grid: the steps no legendary or lower item has. Bungie marks neither, so
++  after a big update look over the new exotics.
++- Names, texts and numbers are the game's own. Pictures inside a text, numbers
++  the game fills in while you play, empty catalyst sockets, kill trackers and
++  copies are taken out; the names of buttons stay, in square brackets.
++- `--exotics-file <path>` also writes them to a JSON file (with `--dry-run`
++  nothing else is written). `migrations/019_destinycorridors_exotic_perks.sql`
++  puts the same data into the rows without a sync.
++
+ The info base's **Bungie data** tab shows everything this script stores in
+ `destinycorridors_manifest`, searched and paged by the server. A curated row's
+ "Bungie manifest" line links to its entry there.
+@@ -274,6 +296,7 @@ Node 20 or newer, no packages. Run from the repository root:
+ | `node scripts/test-explore.mjs` | Explore: the maps (ids, starts, music that can be had, no game's name in anything players read), the orb's flight, the view from far away, following others, the messages, the water shader's wake, and the code style. Each part is a file in `scripts/explore-tests/`. |
+ | `node scripts/test-explore-live.mjs` | Who sees whom on a map, with a pretend Realtime service and a pretend party: seats and copies, how few messages are sent, idle players, and the host taking the party to another map or leaving. |
+ | `node scripts/test-weekly.mjs` | The weekly reset parser, against `fixtures/weekly-sheet.csv`. |
++| `node scripts/test-exotic-perks.mjs` | The info base's exotic perks and catalysts: cleaning their texts, and shaping them from a few real manifest entries (`fixtures/exotic-manifest.json`): ordinary traits left out, a weapon's versions merged, old catalysts told in three plugs, several catalysts, stat bonuses, the class items' two columns, Destiny 1's talent grids. Also how the page reads and draws them, with old saved rows, and the names a search finds them by. |
+ | `node scripts/test-manifest-dedupe.mjs` | The Bungie data duplicate rule, on a throwaway local Postgres 16 database it makes and drops (never the live one; the server in `/home/pgtest` on port 55432 by default, started if it is down, or set `DEDUPE_TEST_PGHOST`, `DEDUPE_TEST_PGPORT`, `DEDUPE_TEST_PGUSER`): migration 014 and the dry run queries against a hand-made manifest (a referenced copy, two referenced copies, null and empty text and pictures, trimmed names, other pictures, other games, placeholders, rows with no kind, data lengths with emoji, escapes and big numbers, moved hashes, a vendor screen's parents left alone, running it twice, copies an earlier run left that lose to the copy Bungie still has), that the dry run's safety check (c) is empty and can fail, `scripts/manifest-dedupe.mjs` keeping exactly the same rows, and `sync-bungie.mjs` itself against a fake Bungie and database (what it upserts, deletes and links, nothing written on a dry run, and nothing left for 014 to delete). |
+ | `node scripts/test-patch-notes.mjs` | The patch notes: that `PATCHNOTES.md` is in the right format, that `main-site/patch-notes.json` matches it and holds no date, that `sw.js` and `vercel.json` never serve an old copy of it, that versions and dates fall, and that the `VERSION` in `sw.js` has its entry. |
+ | `node scripts/test-fame.mjs` | The wiki fame score in `sync-fame.mjs`, without asking any wiki or database: the formula on made-up answers (log scale, each kind on its own, Destinypedia first and Fandom alone at half weight, no page), the titles an answer is looked up under (accented spellings, places before "of the"), pages that are about something else (a bracketed note, a Crucible map, an emblem, a noted version beside a plain page), a malformed source link, the requests `--write` sends (upserts, then deleting rows it did not write), that answers with no page are not stored, and the User-Agent's public contact. |
 diff --git a/scripts/exotic-perks.mjs b/scripts/exotic-perks.mjs
 new file mode 100644
 index 0000000..b595805
@@ -1131,6 +2043,260 @@ index 0000000..b595805
 +    return step.nodeStepName.trim() === "Infuse";
 +  });
 +}
+diff --git a/scripts/fixtures/exotic-manifest.json b/scripts/fixtures/exotic-manifest.json
+new file mode 100644
+index 0000000..da6408a
+--- /dev/null
++++ b/scripts/fixtures/exotic-manifest.json
+@@ -0,0 +1,248 @@
++{"note":"A few real entries of Bungie's manifests, cut down to the parts scripts/exotic-perks.mjs reads. For scripts/test-exotic-perks.mjs.",
++"destiny2":{"items":{"877384":{"hash":877384,"itemType":3,"displayProperties":{"name":"The Martlet"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3824105627}]}},
++"2307365":{"hash":2307365,"itemType":3,"displayProperties":{"name":"The Inquisitor (Adept)"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3142289711}]}},
++"5159537":{"hash":5159537,"itemType":3,"displayProperties":{"name":"Senuna SI6"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":1561002382}]}},
++"6857689":{"hash":6857689,"itemType":3,"displayProperties":{"name":"Annual Skate"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":1561002382}]}},
++"8293111":{"hash":8293111,"itemType":3,"displayProperties":{"name":"Long Arm"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":1561002382}]}},
++"14929251":{"hash":14929251,"itemType":3,"displayProperties":{"name":"Long Arm"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3142289711}]}},
++"20025671":{"hash":20025671,"itemType":3,"displayProperties":{"name":"Tango-45 XK5094"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3142289711}]}},
++"20935540":{"hash":20935540,"itemType":3,"displayProperties":{"name":"Arctic Haze"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3513791699}]}},
++"52683113":{"hash":52683113,"itemType":3,"displayProperties":{"name":"Blast Furnace"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3824105627}]}},
++"93253474":{"hash":93253474,"itemType":3,"displayProperties":{"name":"The Ringing Nail"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3513791699}]}},
++"147444292":{"hash":147444292,"itemType":3,"displayProperties":{"name":"Omniscient Eye"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3513791699}]}},
++"183430246":{"hash":183430246,"itemType":19,"displayProperties":{"name":"Spirit of the Swarm","description":"Destroying a Tangle spawns Threadlings.","icon":"/common/destiny2_content/icons/2c51c7358ab1de58c11edc89b5573e84.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1553686810},{"perkHash":1003602927}]},
++"183430247":{"hash":183430247,"itemType":19,"displayProperties":{"name":"Spirit of the Claw","description":"Gain an additional melee charge.","icon":"/common/destiny2_content/icons/569a1a4cbdd7a014159ebdf304c8a9b5.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1553686811},{"perkHash":1003602927}]},
++"183430248":{"hash":183430248,"itemType":19,"displayProperties":{"name":"Spirit of the Stag","description":"Your Rift provides damage reduction to allies standing in it.","icon":"/common/destiny2_content/icons/c4f95301370c59ab4d7ce34825e83305.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":392767087,"value":30},{"statTypeHash":1943323491,"value":25}],"perks":[{"perkHash":1553686804},{"perkHash":1003602927}]},
++"183430249":{"hash":183430249,"itemType":19,"displayProperties":{"name":"Spirit of Starfire","description":"Grenades recharge from empowered weapon damage, with empowered weapon final blows granting more energy.","icon":"/common/destiny2_content/icons/18c3e0503b1c9cd823dde3ded3680f8d.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1553686805},{"perkHash":1003602927}]},
++"183430250":{"hash":183430250,"itemType":19,"displayProperties":{"name":"Spirit of Apotheosis","description":"Temporarily gain greatly increased melee and grenade regeneration after your Super ends.","icon":"/common/destiny2_content/icons/5ca9d0fa8f6c97999ac5927c679401af.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":144602215,"value":30},{"statTypeHash":4244567218,"value":25}],"perks":[{"perkHash":1553686806},{"perkHash":1003602927}]},
++"183430251":{"hash":183430251,"itemType":19,"displayProperties":{"name":"Spirit of Vesper","description":"Rifts periodically release Arc shockwaves.","icon":"/common/destiny2_content/icons/ff55cfecf4c70924d0894b1d8a442a18.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1553686807},{"perkHash":1003602927}]},
++"183430252":{"hash":183430252,"itemType":19,"displayProperties":{"name":"Spirit of the Necrotic","description":"Damaging a target with a melee inflicts potent corruption. Defeating targets afflicted by corruption spreads the condition.","icon":"/common/destiny2_content/icons/4c1a349c2723d3aa84598da98c7a8805.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":4244567218,"value":30},{"statTypeHash":392767087,"value":25}],"perks":[{"perkHash":1553686800},{"perkHash":1003602927},{"perkHash":3912075059}]},
++"183430253":{"hash":183430253,"itemType":19,"displayProperties":{"name":"Spirit of Osmiomancy","description":"Your grenades recharge quicker on hits. The seeker spawned from Coldsnap grenades travels farther.","icon":"/common/destiny2_content/icons/81b6412d2d6784891dd7ddad764891cc.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1735777505,"value":30},{"statTypeHash":144602215,"value":25}],"perks":[{"perkHash":1553686801},{"perkHash":1003602927}]},
++"183430254":{"hash":183430254,"itemType":19,"displayProperties":{"name":"Spirit of Harmony","description":"Final blows with weapons that have a damage type matching your Super's element grant you Super energy.","icon":"/common/destiny2_content/icons/675540240cef9fc9e047d9f9d20a0722.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1553686802},{"perkHash":1003602927}]},
++"183430255":{"hash":183430255,"itemType":19,"displayProperties":{"name":"Spirit of the Filaments","description":"Casting an Empowering Rift will grant you Devour. Defeating a target while Devour is active grants class ability energy.","icon":"/common/destiny2_content/icons/1d4c0be6150c4ca71bc7add447c5d86c.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1943323491,"value":30},{"statTypeHash":2996146975,"value":25}],"perks":[{"perkHash":1553686803},{"perkHash":1003602927},{"perkHash":1823420964}]},
++"205225492":{"hash":205225492,"itemType":3,"displayProperties":{"name":"Hung Jury SR4"},"inventory":{"tierTypeName":"Legendary"},"sockets":{"socketEntries":[{"singleInitialItemHash":3824105627}]}},
++"266021826":{"hash":266021826,"itemType":2,"displayProperties":{"name":"Stoicism"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":2024015888},{"singleInitialItemHash":3573490509},{"singleInitialItemHash":3573490504}]},
++"stats":{"statGroupHash":3128068143},"investmentStats":[]},
++"281315705":{"hash":281315705,"itemType":19,"displayProperties":{"name":"White Nail","description":"Higher base precision damage. Rapidly landing three precision hits will refill the magazine.","icon":"/common/destiny2_content/icons/493f849c2ab78a52a049b3cfc3c222d7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2896783797},{"perkHash":4602482},{"perkHash":3469621377}]},
++"302488496":{"hash":302488496,"itemType":19,"displayProperties":{"name":"Spirit of Competition","description":"During Guardian Games 2020, completing Crucible matches, Gambit matches, Vanguard strikes, patrols, adventures, and forges grants additional Glimmer and XP rewards.","icon":"/common/destiny2_content/icons/b1b53c6b42b83236e65309a60a32e310.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1220808716}]},
++"347366834":{"hash":347366834,"itemType":3,"displayProperties":{"name":"Ace of Spades"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":647617635,"reusablePlugSetHash":1430},{"singleInitialItemHash":4090651448},{"singleInitialItemHash":1561002382},{"singleInitialItemHash":1561789734},{"singleInitialItemHash":3326204863},{"singleInitialItemHash":1498917124,"reusablePlugItems":[{"plugItemHash":3708505013}],"reusablePlugSetHash":84}]},
++"stats":{"statGroupHash":1099468801},"investmentStats":[{"statTypeHash":3555269338,"value":14},{"statTypeHash":4284893193,"value":60},{"statTypeHash":4043523819,"value":40},{"statTypeHash":1240592695,"value":75},{"statTypeHash":155624089,"value":40},{"statTypeHash":3871231066,"value":90},{"statTypeHash":4188031367,"value":42},{"statTypeHash":1931675084,"value":56},{"statTypeHash":943549884,"value":40},{"statTypeHash":1345609583,"value":70},{"statTypeHash":2715839340,"value":100},{"statTypeHash":2714457168,"value":14}]},
++"529188544":{"hash":529188544,"itemType":19,"displayProperties":{"name":"Izanagi's Burden Catalyst","description":"Upgrades this weapon to a Masterwork. Once upgraded, the weapon will obtain enhanced capabilities, such as increased stats and/or additional perks.\n\nDefeat targets using this weapon to unlock this upgrade.","icon":"/common/destiny2_content/icons/d9373b83e799a2d4035d82526ac362f3.jpg"},"plug":{"plugCategoryIdentifier":"v410.new.sniper_rifle0.masterwork"},"perks":[{"perkHash":3469836202},{"perkHash":578483750}],
++"objectives":{"objectiveHashes":[485787117]}},
++"544137184":{"hash":544137184,"itemType":20,"displayProperties":{"name":"Coldheart Catalyst","description":"Upgrades this weapon to a Masterwork. Once upgraded, the weapon will obtain enhanced capabilities, such as increased stats and/or additional perks.","icon":"/common/destiny2_content/icons/46ebd791f692b682691416beea7ac4c5.jpg"},"plug":{"plugCategoryIdentifier":"v300_new_auto_rifle0_masterwork"}},
++"647617635":{"hash":647617635,"itemType":19,"displayProperties":{"name":"Memento Mori","description":"Reloading after a kill loads magazine with a few extra-damage bullets. Grants radar while aiming down sights.","icon":"/common/destiny2_content/icons/e52c148b184269c02a7c67cace4284ff.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":1909621469},{"perkHash":2826965883},{"perkHash":3057879380},{"perkHash":3469621377}]},
++"747033132":{"hash":747033132,"itemType":19,"displayProperties":{"name":"Upgrade Masterwork","description":"Defeat enemies using Coldheart to unlock this upgrade.","icon":"/common/destiny2_content/icons/171c66ca05570c05c95b262ac24d761f.jpg"},"plug":{"plugCategoryIdentifier":"v300_new_auto_rifle0_masterwork"},"investmentStats":[{"statTypeHash":155624089,"value":20},{"statTypeHash":4188031367,"value":20}],
++"objectives":{"objectiveHashes":[4048413169]}},
++"990298390":{"hash":990298390,"itemType":19,"displayProperties":{"name":"Hand-Laid Stock","description":"This weapon is optimized for recoil control.\n  •  Increases stability","icon":"/common/destiny2_content/icons/11fe23229c61287c89916f094b26652f.png"},"plug":{"plugCategoryIdentifier":"stocks"},"investmentStats":[{"statTypeHash":155624089,"value":10}]},
++"1036269296":{"hash":1036269296,"itemType":19,"displayProperties":{"name":"Cold Fusion","description":"This weapon shoots a steady cold-fusion-powered Arc laser, dealing more damage the longer it remains on a target.","icon":"/common/destiny2_content/icons/94cfe5855682f84c7a42118b8335dcaf.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":3544889160},{"perkHash":128516240},{"perkHash":2349040841},{"perkHash":3469621377}]},
++"1067908860":{"hash":1067908860,"itemType":19,"displayProperties":{"name":"Short-Action Stock","description":"This weapon is especially easy to grip.\n  •  Greatly increases handling speed","icon":"/common/destiny2_content/icons/47f90d3f25a517166933f2b4eb38e9aa.png"},"plug":{"plugCategoryIdentifier":"stocks"},"investmentStats":[{"statTypeHash":943549884,"value":15}]},
++"1070100196":{"hash":1070100196,"itemType":19,"displayProperties":{"name":"Honed Edge","description":"[Alternate Weapon Action]  : Consume the magazine and load a round with additional range and damage.","icon":"/common/destiny2_content/icons/0ae92c1e38b1d8fdfef5764be1649cb8.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2409900926},{"perkHash":2962302002},{"perkHash":3722626947},{"perkHash":3469621377}]},
++"1219897208":{"hash":1219897208,"itemType":19,"displayProperties":{"name":"Empty Frames Socket","description":"No perk currently selected.\n\nMore perks become available as the weapon level increases.","icon":"/common/destiny2_content/icons/da47af2350d7ff4449f88e7c2f930118.png"},"plug":{"plugCategoryIdentifier":"crafting.recipes.empty_socket"}},
++"1277486053":{"hash":1277486053,"itemType":19,"displayProperties":{"name":"Upgrade Masterwork","description":"Defeat targets with Whisper of the Worm.","icon":"/common/destiny2_content/icons/171c66ca05570c05c95b262ac24d761f.jpg"},"plug":{"plugCategoryIdentifier":"v320_repackage_sniper_rifle0_masterwork"},"investmentStats":[{"statTypeHash":4188031367,"value":30}],
++"objectives":{"objectiveHashes":[2776779630]}},
++"1340292993":{"hash":1340292993,"itemType":20,"displayProperties":{"name":"Whisper Catalyst","description":"Upgrades this weapon to a Masterwork. Once upgraded, the weapon will obtain enhanced capabilities, such as increased stats and/or additional perks.","icon":"/common/destiny2_content/icons/b760b737519af909e26f21009d6a1487.jpg"},"plug":{"plugCategoryIdentifier":"v320_repackage_sniper_rifle0_masterwork"}},
++"1345867571":{"hash":1345867571,"itemType":3,"displayProperties":{"name":"Coldheart"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":1036269296,"reusablePlugSetHash":49},{"singleInitialItemHash":1467527085},{"singleInitialItemHash":2680121939},{"singleInitialItemHash":2482418662},{"singleInitialItemHash":990298390},{"singleInitialItemHash":3886232477,"reusablePlugItems":[{"plugItemHash":544137184},{"plugItemHash":747033132}],"reusablePlugSetHash":844}]},
++"stats":{"statGroupHash":2599662769},"investmentStats":[{"statTypeHash":3555269338,"value":16},{"statTypeHash":4284893193,"value":100},{"statTypeHash":1240592695,"value":60},{"statTypeHash":155624089,"value":60},{"statTypeHash":3871231066,"value":70},{"statTypeHash":4188031367,"value":30},{"statTypeHash":1931675084,"value":60},{"statTypeHash":943549884,"value":35},{"statTypeHash":1345609583,"value":100},{"statTypeHash":2715839340,"value":90},{"statTypeHash":2714457168,"value":14}]},
++"1363886209":{"hash":1363886209,"itemType":3,"displayProperties":{"name":"Gjallarhorn"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":2962361451,"reusablePlugSetHash":312},{"singleInitialItemHash":1478423395},{"singleInitialItemHash":2985827016},{"singleInitialItemHash":3874977694},{"singleInitialItemHash":1067908860},{"singleInitialItemHash":1498917124,"reusablePlugItems":[{"plugItemHash":2526801077}],"reusablePlugSetHash":84}]},
++"stats":{"statGroupHash":3658346844},"investmentStats":[{"statTypeHash":3555269338,"value":20},{"statTypeHash":4284893193,"value":40},{"statTypeHash":3614673599,"value":90},{"statTypeHash":2523465841,"value":45},{"statTypeHash":155624089,"value":64},{"statTypeHash":3871231066,"value":20},{"statTypeHash":4188031367,"value":37},{"statTypeHash":1931675084,"value":50},{"statTypeHash":943549884,"value":66},{"statTypeHash":1345609583,"value":76},{"statTypeHash":2715839340,"value":49},{"statTypeHash":2714457168,"value":6}]},
++"1392496348":{"hash":1392496348,"itemType":19,"displayProperties":{"name":"Polygonal Rifling","description":"Barrel optimized for recoil reduction.\n  •  Increases stability","icon":"/common/destiny2_content/icons/7d7aaccee29cf450d4057a9de871cdc8.png"},"plug":{"plugCategoryIdentifier":"barrels"},"investmentStats":[{"statTypeHash":155624089,"value":10}]},
++"1467527085":{"hash":1467527085,"itemType":19,"displayProperties":{"name":"Extended Barrel","description":"Weighty barrel extension.\n  •  Increases range\n  •  Decreases handling speed\n  •  Moderately controls recoil","icon":"/common/destiny2_content/icons/d9e5e8fa07a84c29252b78b0e7b3106d.png"},"plug":{"plugCategoryIdentifier":"barrels"},"investmentStats":[{"statTypeHash":943549884,"value":-10},{"statTypeHash":1240592695,"value":10},{"statTypeHash":2715839340,"value":10}]},
++"1476923952":{"hash":1476923952,"itemType":19,"displayProperties":{"name":"Spirit of the Assassin","description":"Finishers and powered melee final blows grant invisibility.","icon":"/common/destiny2_content/icons/961559205e83e96cd590b34c28efadb7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":4244567218,"value":30},{"statTypeHash":392767087,"value":25}],"perks":[{"perkHash":3465434116},{"perkHash":1003602927}]},
++"1476923953":{"hash":1476923953,"itemType":19,"displayProperties":{"name":"Spirit of Inmost Light","description":"Using an ability empowers the other two abilities, granting them improved energy regeneration.","icon":"/common/destiny2_content/icons/51756fc7603bd72a83d1859d8c33f0b9.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":144602215,"value":30},{"statTypeHash":4244567218,"value":25}],"perks":[{"perkHash":3465434117},{"perkHash":1003602927}]},
++"1476923954":{"hash":1476923954,"itemType":19,"displayProperties":{"name":"Spirit of the Ophidian","description":"Weapons ready very quickly.","icon":"/common/destiny2_content/icons/3945ff76d8e7ec70991cb0f6601c6797.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":2996146975,"value":30},{"statTypeHash":1735777505,"value":25}],"perks":[{"perkHash":3465434118},{"perkHash":1003602927}]},
++"1476923955":{"hash":1476923955,"itemType":19,"displayProperties":{"name":"Spirit of the Star-Eater","description":"While your Super energy is full, picking up an Orb of Power overcharges your Super, granting it bonus damage.","icon":"/common/destiny2_content/icons/b29ab6e87ec85bac4563f3d3a432c451.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":3465434119},{"perkHash":1003602927}]},
++"1476923956":{"hash":1476923956,"itemType":19,"displayProperties":{"name":"Spirit of Synthoceps","description":"Improves melee damage when you're surrounded.","icon":"/common/destiny2_content/icons/640d76fb6ab52e290116455379194b07.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":3465434112},{"perkHash":1003602927}]},
++"1476923957":{"hash":1476923957,"itemType":19,"displayProperties":{"name":"Spirit of Verity","description":"Weapon final blows with a damage type matching your grenade grant a stacking grenade damage bonus and improved grenade regeneration.","icon":"/common/destiny2_content/icons/9732f284c71054229671287ab43444b7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":3465434113},{"perkHash":1003602927}]},
++"1478423395":{"hash":1478423395,"itemType":19,"displayProperties":{"name":"Volatile Launch","description":"This weapon is optimized for an especially explosive payload.\n  •  Greatly increases blast radius\n  •  Slightly decreases handling speed\n  •  Slightly decreases projectile speed","icon":"/common/destiny2_content/icons/d255c9140cf640cfc820f995d1c1e96a.png"},"plug":{"plugCategoryIdentifier":"tubes"},"investmentStats":[{"statTypeHash":3614673599,"value":15},{"statTypeHash":2523465841,"value":-5},{"statTypeHash":943549884,"value":-5}]},
++"1481594633":{"hash":1481594633,"itemType":3,"displayProperties":{"name":"Barrow-Dyad"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":4127881474,"reusablePlugItems":[{"plugItemHash":4127881474}],"randomizedPlugSetHash":1245587448},{"singleInitialItemHash":3250034553},{"singleInitialItemHash":3230963543},{"singleInitialItemHash":3471414563},{"singleInitialItemHash":3917450714},{"randomizedPlugSetHash":2604110183}]},
++"stats":{"statGroupHash":2447032493},"investmentStats":[{"statTypeHash":3555269338,"value":15},{"statTypeHash":4284893193,"value":70},{"statTypeHash":4043523819,"value":30},{"statTypeHash":1240592695,"value":53},{"statTypeHash":155624089,"value":28},{"statTypeHash":3871231066,"value":70},{"statTypeHash":4188031367,"value":18},{"statTypeHash":1931675084,"value":32},{"statTypeHash":943549884,"value":48},{"statTypeHash":1345609583,"value":50},{"statTypeHash":2715839340,"value":89},{"statTypeHash":2714457168,"value":29}]},
++"1498917124":{"hash":1498917124,"itemType":19,"displayProperties":{"name":"Empty Catalyst Socket","description":"An Exotic catalyst can be inserted into this socket.\n\nCheck the Exotic catalysts section in Triumphs to learn where the catalyst can be obtained.","icon":"/common/destiny2_content/icons/62890cb9e33bbed6a3587a1064dc860e.png"},"plug":{"plugCategoryIdentifier":"v400.empty.exotic.masterwork"}},
++"1561002382":{"hash":1561002382,"itemType":19,"displayProperties":{"name":"High-Caliber Rounds","description":"Shots from this weapon knock the target back farther.\n  •  Slightly increases range","icon":"/common/destiny2_content/icons/9d1c49edb2d2b24c74067742c09fd5a5.png"},"plug":{"plugCategoryIdentifier":"magazines"},"investmentStats":[{"statTypeHash":1240592695,"value":5}]},
++"1561789734":{"hash":1561789734,"itemType":19,"displayProperties":{"name":"Firefly","description":"Precision kills with this weapon increase reload speed and cause the target to explode, dealing Solar damage to nearby enemies.","icon":"/common/destiny2_content/icons/27f84cef4d4ab2aa73fa5692792831e2.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"1649663920":{"hash":1649663920,"itemType":19,"displayProperties":{"name":"Empty Catalyst Socket","description":"No perk currently selected.\n\nMore perks become available as the weapon level increases."},"plug":{"plugCategoryIdentifier":"v400.empty.exotic.masterwork"}},
++"1891561814":{"hash":1891561814,"itemType":3,"displayProperties":{"name":"Whisper of the Worm"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":281315705,"reusablePlugSetHash":60},{"singleInitialItemHash":1392496348},{"singleInitialItemHash":3142289711},{"singleInitialItemHash":3337692349},{"singleInitialItemHash":4259401308},{"singleInitialItemHash":3373365218,"reusablePlugItems":[{"plugItemHash":1340292993},{"plugItemHash":1277486053}],"reusablePlugSetHash":66}]},
++"stats":{"statGroupHash":756359734},"investmentStats":[{"statTypeHash":3555269338,"value":40},{"statTypeHash":4043523819,"value":100},{"statTypeHash":1240592695,"value":75},{"statTypeHash":155624089,"value":15},{"statTypeHash":3871231066,"value":10},{"statTypeHash":4188031367,"value":36},{"statTypeHash":1931675084,"value":50},{"statTypeHash":943549884,"value":28},{"statTypeHash":1345609583,"value":39},{"statTypeHash":2715839340,"value":74},{"statTypeHash":2714457168,"value":80}]},
++"1963279224":{"hash":1963279224,"itemType":19,"displayProperties":{"name":"Panic Response IV","description":"This weapon generates blight as it deals damage. While not firing, blight depletes, and the magazine is gradually refilled. Reload the weapon to convert stored blight into Blighted Seekers.","icon":"/common/destiny2_content/icons/d02faa21a7ae68b53b155a2f9f07a7ca.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1345609583,"value":10},{"statTypeHash":155624089,"value":5},{"statTypeHash":4188031367,"value":15},{"statTypeHash":943549884,"value":15}],"perks":[{"perkHash":4284064530},{"perkHash":3129086990},{"perkHash":296395863},{"perkHash":472686235}]},
++"1963279225":{"hash":1963279225,"itemType":19,"displayProperties":{"name":"Panic Response V","description":"This weapon generates blight as it deals damage. While not firing, blight depletes, and the magazine is gradually refilled. Reload the weapon to convert stored blight into Blighted Seekers.","icon":"/common/destiny2_content/icons/d02faa21a7ae68b53b155a2f9f07a7ca.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1240592695,"value":2},{"statTypeHash":155624089,"value":7},{"statTypeHash":943549884,"value":17},{"statTypeHash":4188031367,"value":17},{"statTypeHash":1345609583,"value":12}],"perks":[{"perkHash":4284064530},{"perkHash":3129086990},{"perkHash":296395863},{"perkHash":472686235}]},
++"1963279230":{"hash":1963279230,"itemType":19,"displayProperties":{"name":"Panic Response II","description":"This weapon generates blight as it deals damage. While not firing, blight depletes, and the magazine is gradually refilled. Reload the weapon to convert stored blight into Blighted Seekers.","icon":"/common/destiny2_content/icons/d02faa21a7ae68b53b155a2f9f07a7ca.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":943549884,"value":5},{"statTypeHash":4188031367,"value":10}],"perks":[{"perkHash":4284064530},{"perkHash":3129086990},{"perkHash":296395863},{"perkHash":472686235}]},
++"1963279231":{"hash":1963279231,"itemType":19,"displayProperties":{"name":"Panic Response III","description":"This weapon generates blight as it deals damage. While not firing, blight depletes, and the magazine is gradually refilled. Reload the weapon to convert stored blight into Blighted Seekers.","icon":"/common/destiny2_content/icons/d02faa21a7ae68b53b155a2f9f07a7ca.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1345609583,"value":10},{"statTypeHash":155624089,"value":5},{"statTypeHash":943549884,"value":5},{"statTypeHash":4188031367,"value":10}],"perks":[{"perkHash":4284064530},{"perkHash":3129086990},{"perkHash":296395863},{"perkHash":472686235}]},
++"1983149589":{"hash":1983149589,"itemType":3,"displayProperties":{"name":"Whisper of the Worm"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":281315705,"reusablePlugItems":[{"plugItemHash":281315705}],"randomizedPlugSetHash":1076842480},{"singleInitialItemHash":1392496348},{"singleInitialItemHash":3142289711},{"singleInitialItemHash":3337692349},{"singleInitialItemHash":4259401308},{"randomizedPlugSetHash":1246131465}]},
++"stats":{"statGroupHash":756359734},"investmentStats":[{"statTypeHash":3555269338,"value":40},{"statTypeHash":4043523819,"value":100},{"statTypeHash":1240592695,"value":75},{"statTypeHash":155624089,"value":15},{"statTypeHash":3871231066,"value":10},{"statTypeHash":4188031367,"value":36},{"statTypeHash":1931675084,"value":50},{"statTypeHash":943549884,"value":28},{"statTypeHash":1345609583,"value":39},{"statTypeHash":2715839340,"value":74},{"statTypeHash":2714457168,"value":80}]},
++"2024015888":{"hash":2024015888,"itemType":19,"displayProperties":{"name":"Upgrade Armor","description":"Upgrade this armor to improve its 3 lowest stats by 1, up to a maximum of 5 in each when upgraded to a Masterwork.","icon":"/common/destiny2_content/icons/171c66ca05570c05c95b262ac24d761f.jpg"},"plug":{"plugCategoryIdentifier":"v460.plugs.armor.masterworks"},"investmentStats":[{"statTypeHash":16120457,"value":10}]},
++"2273643087":{"hash":2273643087,"itemType":2,"displayProperties":{"name":"Solipsism"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":2024015888},{"singleInitialItemHash":183430252},{"singleInitialItemHash":183430246}]},
++"stats":{"statGroupHash":3128068143},"investmentStats":[]},
++"2482418662":{"hash":2482418662,"itemType":19,"displayProperties":{"name":"Longest Winter","description":"Periodically generates Ionic Traces while in its high-damage state.","icon":"/common/destiny2_content/icons/dc14d2cc3f34c60b114955332a733d56.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"2526801077":{"hash":2526801077,"itemType":19,"displayProperties":{"name":"Gjallarhorn Catalyst","description":"Upgrades this weapon to a Masterwork. Once upgraded, the weapon will obtain enhanced capabilities, such as increased stats and/or additional perks.\n\nDefeat targets using this weapon to unlock this upgrade.","icon":"/common/destiny2_content/icons/cb7b28517f147274efe68112a637bc94.jpg"},"plug":{"plugCategoryIdentifier":"v540.repackage.rocket_launcher0.masterwork"},"investmentStats":[{"statTypeHash":3871231066,"value":20}],"perks":[{"perkHash":3469836202},{"perkHash":4254727062},{"perkHash":4231674790}],
++"objectives":{"objectiveHashes":[56878078]}},
++"2680121939":{"hash":2680121939,"itemType":19,"displayProperties":{"name":"Enhanced Battery","description":"Strong battery life.\n  •  Increases magazine size","icon":"/common/destiny2_content/icons/0ee59b61e99c52c85c2ea18ab705f700.png"},"plug":{"plugCategoryIdentifier":"batteries"},"investmentStats":[{"statTypeHash":3871231066,"value":20}]},
++"2809120022":{"hash":2809120022,"itemType":2,"displayProperties":{"name":"Relativism"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":2024015888},{"singleInitialItemHash":3751917999},{"singleInitialItemHash":3751917994}]},
++"stats":{"statGroupHash":3128068143},"investmentStats":[]},
++"2866798147":{"hash":2866798147,"itemType":19,"displayProperties":{"name":"No Distractions","description":"Aiming this weapon for a short period reduces flinch.","icon":"/common/destiny2_content/icons/3f6534e7fd934e0ecfeb1cac9da9c97f.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"2962361451":{"hash":2962361451,"itemType":19,"displayProperties":{"name":"Wolfpack Rounds","description":"Rounds fired split into tracking micro-missiles upon detonation.","icon":"/common/destiny2_content/icons/9581a5329d9eff75cb770180cc644ced.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2447763556},{"perkHash":3620970280},{"perkHash":3469621377}]},
++"2985827016":{"hash":2985827016,"itemType":19,"displayProperties":{"name":"Alloy Casing","description":"Reduces weight for faster reloads.\n  •  Greatly increases reload speed\n  •  Decreases stability","icon":"/common/destiny2_content/icons/e02a542e5162c002112c21b6fdf2e86b.png"},"plug":{"plugCategoryIdentifier":"magazines_gl"},"investmentStats":[{"statTypeHash":155624089,"value":-10},{"statTypeHash":4188031367,"value":30}]},
++"3142289711":{"hash":3142289711,"itemType":19,"displayProperties":{"name":"Accurized Rounds","description":"This weapon can fire longer distances.\n  •  Increases range","icon":"/common/destiny2_content/icons/d85024478504205359c7fb52dbc4f6b6.png"},"plug":{"plugCategoryIdentifier":"magazines"},"investmentStats":[{"statTypeHash":1240592695,"value":10}]},
++"3211806999":{"hash":3211806999,"itemType":3,"displayProperties":{"name":"Izanagi's Burden"},"inventory":{"tierTypeName":"Exotic"},"sockets":{"socketEntries":[{"singleInitialItemHash":1070100196,"reusablePlugSetHash":1468},{"singleInitialItemHash":3661387068},{"singleInitialItemHash":3142289711},{"singleInitialItemHash":2866798147},{"singleInitialItemHash":3465198467},{"singleInitialItemHash":1498917124,"reusablePlugItems":[{"plugItemHash":529188544}],"reusablePlugSetHash":84}]},
++"stats":{"statGroupHash":1069606838},"investmentStats":[{"statTypeHash":3555269338,"value":45},{"statTypeHash":4284893193,"value":50},{"statTypeHash":4043523819,"value":50},{"statTypeHash":1240592695,"value":48},{"statTypeHash":155624089,"value":41},{"statTypeHash":3871231066,"value":50},{"statTypeHash":4188031367,"value":40},{"statTypeHash":1931675084,"value":60},{"statTypeHash":943549884,"value":47},{"statTypeHash":1345609583,"value":62},{"statTypeHash":2715839340,"value":73},{"statTypeHash":2714457168,"value":6}]},
++"3230963543":{"hash":3230963543,"itemType":19,"displayProperties":{"name":"Flared Magwell","description":"Optimized for fast reloading.\n  •  Slightly increases stability\n  •  Greatly increases reload speed","icon":"/common/destiny2_content/icons/f95e67e4ff37466505d66d3fa1030782.png"},"plug":{"plugCategoryIdentifier":"magazines"},"investmentStats":[{"statTypeHash":4188031367,"value":15},{"statTypeHash":155624089,"value":5}]},
++"3250034553":{"hash":3250034553,"itemType":19,"displayProperties":{"name":"Hammer-Forged Rifling","description":"Durable ranged barrel.\n  •  Increases range","icon":"/common/destiny2_content/icons/2b9eb6d4489cffc18c10223279198bcc.png"},"plug":{"plugCategoryIdentifier":"barrels"},"investmentStats":[{"statTypeHash":1240592695,"value":10}]},
++"3326204863":{"hash":3326204863,"itemType":19,"displayProperties":{"name":"Smooth Grip","description":"This weapon is slightly easier to hold and aim.\n  •  Slightly increases stability\n  •  Slightly increases handling speed","icon":"/common/destiny2_content/icons/438cbb2a46dda1ec4412a77d01d8dcd2.png"},"plug":{"plugCategoryIdentifier":"grips"},"investmentStats":[{"statTypeHash":155624089,"value":5},{"statTypeHash":943549884,"value":5}]},
++"3337692349":{"hash":3337692349,"itemType":19,"displayProperties":{"name":"Mulligan","description":"Missing a shot has a chance to return ammo directly to the magazine.","icon":"/common/destiny2_content/icons/8ca9b9caef4c4c5c0c19d3be25be3755.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"3373365218":{"hash":3373365218,"itemType":20,"displayProperties":{"name":"Whisper Catalyst","description":"An Exotic catalyst can be inserted into this socket.\n\nCheck the Exotic catalysts section in Triumphs to learn where the catalyst can be obtained.","icon":"/common/destiny2_content/icons/62890cb9e33bbed6a3587a1064dc860e.png"},"plug":{"plugCategoryIdentifier":"v320_repackage_sniper_rifle0_masterwork"}},
++"3465198467":{"hash":3465198467,"itemType":19,"displayProperties":{"name":"Composite Stock","description":"This weapon has a versatile dual-purpose stock.\n  •  Slightly increases stability\n  •  Slightly increases handling speed","icon":"/common/destiny2_content/icons/7c616b3d2d0e97bf8948b1371b3007bb.png"},"plug":{"plugCategoryIdentifier":"stocks"},"investmentStats":[{"statTypeHash":155624089,"value":5},{"statTypeHash":943549884,"value":5}]},
++"3471414563":{"hash":3471414563,"itemType":19,"displayProperties":{"name":"Taken Divergence","description":"This weapon resonates with your choices.","icon":"/common/destiny2_content/icons/f4c3cc291d95c0d0b7adbdb353a49ebb.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"3513791699":{"hash":3513791699,"itemType":19,"displayProperties":{"name":"Mulligan","description":"Missing a shot has a chance to return ammo directly to the magazine.","icon":"/common/destiny2_content/icons/8ca9b9caef4c4c5c0c19d3be25be3755.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"3573490500":{"hash":3573490500,"itemType":19,"displayProperties":{"name":"Spirit of the Armamentarium","description":"Gain an additional grenade charge.","icon":"/common/destiny2_content/icons/87ed6eb97c923d6a8d0e14639f4b7791.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2810944072},{"perkHash":1003602927}]},
++"3573490501":{"hash":3573490501,"itemType":19,"displayProperties":{"name":"Spirit of Alpha Lupi","description":"Creates a healing pulse when your class ability is activated. Healing allies provides class ability energy.","icon":"/common/destiny2_content/icons/a5c5979f3630735a03bee7f2d32e9043.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2810944073},{"perkHash":1003602927},{"perkHash":1888451481}]},
++"3573490504":{"hash":3573490504,"itemType":19,"displayProperties":{"name":"Spirit of Contact","description":"Damaging a target with a powered melee causes all nearby targets to suffer lightning strikes and become jolted.","icon":"/common/destiny2_content/icons/a4ead8e3316d22dbb9fc48e6c643dde3.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2810944068},{"perkHash":1003602927}]},
++"3573490505":{"hash":3573490505,"itemType":19,"displayProperties":{"name":"Spirit of the Bear","description":"Move faster while guarding with the Unbreakable shield. Damage blocked with Unbreakable is converted to grenade energy.","icon":"/common/destiny2_content/icons/c792f09ce9d03c03064724af10be0349.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1735777505,"value":30},{"statTypeHash":144602215,"value":25}],"perks":[{"perkHash":2810944069},{"perkHash":1003602927}]},
++"3573490506":{"hash":3573490506,"itemType":19,"displayProperties":{"name":"Spirit of the Horn","description":"Your class ability unleashes waves of Solar energy that damage and scorch nearby targets. Combatants damaged and Guardians defeated by these waves are enveloped in a Sunspot.","icon":"/common/destiny2_content/icons/784bd1d46cc9bd60e1d510e915aedb04.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2810944070},{"perkHash":1003602927}]},
++"3573490507":{"hash":3573490507,"itemType":19,"displayProperties":{"name":"Spirit of Scars","description":"Final blows with weapons that have a damage type matching your Super's element create a burst of healing around you that grants allies restoration.","icon":"/common/destiny2_content/icons/811e014f935edafdc52042602ca2429d.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2810944071},{"perkHash":1003602927}]},
++"3573490508":{"hash":3573490508,"itemType":19,"displayProperties":{"name":"Spirit of Hoarfrost","description":"Your Barricade becomes a wall of Stasis crystals that slows nearby targets when created. Activating Thruster creates Stasis crystals.","icon":"/common/destiny2_content/icons/f093d552bec2248e94fed1a960d62dde.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1943323491,"value":30},{"statTypeHash":2996146975,"value":25}],"perks":[{"perkHash":2810944064},{"perkHash":1003602927}]},
++"3573490509":{"hash":3573490509,"itemType":19,"displayProperties":{"name":"Spirit of Severance","description":"Powered melee or finisher final blows unleash a damaging explosion.","icon":"/common/destiny2_content/icons/baed176aaf20399a3abb8b287790747a.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":4244567218,"value":30},{"statTypeHash":392767087,"value":25}],"perks":[{"perkHash":2810944065},{"perkHash":1003602927}]},
++"3573490510":{"hash":3573490510,"itemType":19,"displayProperties":{"name":"Spirit of the Abeyant","description":"Improves Drengr's Lash. Drengr's Lash projectiles track targets more aggressively and travel farther.","icon":"/common/destiny2_content/icons/245108de9d46cabc0ca3f16c665321dd.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1943323491,"value":30},{"statTypeHash":2996146975,"value":25}],"perks":[{"perkHash":2810944066},{"perkHash":1003602927}]},
++"3573490511":{"hash":3573490511,"itemType":19,"displayProperties":{"name":"Spirit of the Eternal Warrior","description":"Gain bonus damage for weapons matching your Super's element when your Super ends.","icon":"/common/destiny2_content/icons/abaff19620ec578f1f379a359de7134c.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":144602215,"value":30},{"statTypeHash":4244567218,"value":25}],"perks":[{"perkHash":2810944067},{"perkHash":1003602927}]},
++"3661387068":{"hash":3661387068,"itemType":19,"displayProperties":{"name":"Chambered Compensator","description":"Stable barrel attachment.\n  •  Increases stability\n  •  Moderately controls recoil\n  •  Slightly decreases handling speed","icon":"/common/destiny2_content/icons/0b451cbccc7f11f6aec9c153e59474cb.png"},"plug":{"plugCategoryIdentifier":"barrels"},"investmentStats":[{"statTypeHash":155624089,"value":10},{"statTypeHash":2715839340,"value":10},{"statTypeHash":943549884,"value":-5}]},
++"3708505013":{"hash":3708505013,"itemType":19,"displayProperties":{"name":"Ace of Spades Catalyst","description":"Upgrades this weapon to a Masterwork. Once upgraded, the weapon will obtain enhanced capabilities, such as increased stats and/or additional perks.\n\nDefeat targets using this weapon to unlock this upgrade.","icon":"/common/destiny2_content/icons/8e54c8921ee2947dc378088725197f22.jpg"},"plug":{"plugCategoryIdentifier":"v400.repackage.hand_cannon0.masterwork"},"perks":[{"perkHash":3469836202},{"perkHash":113389597},{"perkHash":1338903817}],
++"objectives":{"objectiveHashes":[943151358]}},
++"3732232161":{"hash":3732232161,"itemType":19,"displayProperties":{"name":"Whispered Breathing","description":"Aiming this weapon without firing for a brief moment grants bonus range and precision damage while it remains zoomed.","icon":"/common/destiny2_content/icons/ef9c0dbddcb4c51fe5d3768e26b73746.png"},"plug":{"plugCategoryIdentifier":"catalysts"},"investmentStats":[{"statTypeHash":4188031367,"value":30}],"perks":[{"perkHash":3469836202},{"perkHash":1047565392}]},
++"3751917990":{"hash":3751917990,"itemType":19,"displayProperties":{"name":"Spirit of the Coyote","description":"Gain an additional class ability charge.","icon":"/common/destiny2_content/icons/aa2934eb8a1990f6a1e76402ba12f26a.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2644022234},{"perkHash":1003602927}]},
++"3751917991":{"hash":3751917991,"itemType":19,"displayProperties":{"name":"Spirit of the Wormhusk","description":"Activating your class ability grants Cure. Rapidly defeating combatants grants Burning Souls that increase the potency of healing when using Dodge and spread the healing to nearby allies.","icon":"/common/destiny2_content/icons/16f43c6fbb972bdc24764a59aacc8161.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2644022235},{"perkHash":1003602927},{"perkHash":4153970611}]},
++"3751917992":{"hash":3751917992,"itemType":19,"displayProperties":{"name":"Spirit of the Liar","description":"Dealing damage with a powered melee or being hit by a melee attack will allow you to follow up with an extremely powerful Arc melee counterpunch.","icon":"/common/destiny2_content/icons/71a75146e38ba257b7379af0efacd61f.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2644022228},{"perkHash":1003602927}]},
++"3751917993":{"hash":3751917993,"itemType":19,"displayProperties":{"name":"Spirit of the Gyrfalcon","description":"Your Void weapons gain volatile rounds after you emerge from being invisible.","icon":"/common/destiny2_content/icons/bd7a131851dd9dad2da3e9f198f67f6e.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2644022229},{"perkHash":1003602927}]},
++"3751917994":{"hash":3751917994,"itemType":19,"displayProperties":{"name":"Spirit of the Cyrtarachne","description":"Gain Woven Mail when you use your grenade.","icon":"/common/destiny2_content/icons/358bc75bc96bdadc33cc25d864848de4.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2644022230},{"perkHash":1003602927}]},
++"3751917995":{"hash":3751917995,"itemType":19,"displayProperties":{"name":"Spirit of Renewal","description":"Allies inside the Duskfield grenade field gain Frost Armor and targets inside the field deal reduced damage.","icon":"/common/destiny2_content/icons/47fd782cc9b993709e25ca66035d13b8.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1735777505,"value":30},{"statTypeHash":144602215,"value":25}],"perks":[{"perkHash":2644022231},{"perkHash":1003602927}]},
++"3751917996":{"hash":3751917996,"itemType":19,"displayProperties":{"name":"Spirit of Caliban","description":"Powered melee final blows trigger an ignition.","icon":"/common/destiny2_content/icons/cd66bbfb633d559d5c42c6c85e1d6873.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":4244567218,"value":30},{"statTypeHash":392767087,"value":25}],"perks":[{"perkHash":2644022224},{"perkHash":1003602927}]},
++"3751917997":{"hash":3751917997,"itemType":19,"displayProperties":{"name":"Spirit of the Foetracer","description":"Damaging a powerful combatant or Guardian with an ability grants you a temporary damage bonus for weapons matching that ability's element.","icon":"/common/destiny2_content/icons/c156b7906217d8b61e7573f9c9cc2dc7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":2996146975,"value":30},{"statTypeHash":1735777505,"value":25}],"perks":[{"perkHash":2644022225},{"perkHash":1003602927}]},
++"3751917998":{"hash":3751917998,"itemType":19,"displayProperties":{"name":"Spirit of Galanor","description":"Hits and final blows with your Super will return Super energy after it ends.","icon":"/common/destiny2_content/icons/467f441de1568bd8c6ad437a76671b5f.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":144602215,"value":30},{"statTypeHash":4244567218,"value":25}],"perks":[{"perkHash":2644022226},{"perkHash":1003602927}]},
++"3751917999":{"hash":3751917999,"itemType":19,"displayProperties":{"name":"Spirit of the Dragon","description":"Your weapons ready quicker and are more stable. Using your class ability temporarily increases this benefit and reloads your equipped weapon from reserves.","icon":"/common/destiny2_content/icons/100cd6b35af5fb3f979807d68ad57380.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"investmentStats":[{"statTypeHash":1943323491,"value":30},{"statTypeHash":2996146975,"value":25}],"perks":[{"perkHash":2644022227},{"perkHash":1003602927}]},
++"3824105627":{"hash":3824105627,"itemType":19,"displayProperties":{"name":"Firefly","description":"Precision kills with this weapon increase reload speed and cause the target to explode, dealing Solar damage to nearby enemies.","icon":"/common/destiny2_content/icons/629e225e6f8214326bc1eb0a911a6f6d.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"3874977694":{"hash":3874977694,"itemType":19,"displayProperties":{"name":"Pack Hunter","description":"Gain increased handling and reload speed when standing near allies. Firing this weapon also grants Wolfpack Rounds to nearby allies wielding non-Exotic Rocket Launchers.","icon":"/common/destiny2_content/icons/5e8be152a38c4acd61b2a9e56671cc83.png"},"plug":{"plugCategoryIdentifier":"frames"}},
++"3886232477":{"hash":3886232477,"itemType":20,"displayProperties":{"name":"Coldheart Catalyst","description":"An Exotic catalyst can be inserted into this socket.\n\nCheck the Exotic catalysts section in Triumphs to learn where the catalyst can be obtained.","icon":"/common/destiny2_content/icons/62890cb9e33bbed6a3587a1064dc860e.png"},"plug":{"plugCategoryIdentifier":"v300_new_auto_rifle0_masterwork"}},
++"3917450714":{"hash":3917450714,"itemType":19,"displayProperties":{"name":"Textured Grip","description":"The friction on this weapon's grip is particularly strong.\n  •  Greatly increases handling speed\n  •  Slightly decreases stability","icon":"/common/destiny2_content/icons/f1a31e1710aac5b4fb1715d174093199.png"},"plug":{"plugCategoryIdentifier":"grips"},"investmentStats":[{"statTypeHash":155624089,"value":-5},{"statTypeHash":943549884,"value":15}]},
++"4090651448":{"hash":4090651448,"itemType":19,"displayProperties":{"name":"Corkscrew Rifling","description":"Balanced barrel. \n  •  Slightly increases range and stability\n  •  Slightly increases handling speed","icon":"/common/destiny2_content/icons/7730e1732ed7ef91afce50277639c493.png"},"plug":{"plugCategoryIdentifier":"barrels"},"investmentStats":[{"statTypeHash":155624089,"value":5},{"statTypeHash":1240592695,"value":5},{"statTypeHash":943549884,"value":5}]},
++"4127881474":{"hash":4127881474,"itemType":19,"displayProperties":{"name":"Panic Response","description":"This weapon generates blight as it deals damage. While not firing, blight depletes, and the magazine is gradually refilled. Reload the weapon to convert stored blight into Blighted Seekers.","icon":"/common/destiny2_content/icons/d02faa21a7ae68b53b155a2f9f07a7ca.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":4284064530},{"perkHash":3129086990},{"perkHash":296395863},{"perkHash":472686235}]},
++"4204405032":{"hash":4204405032,"itemType":19,"displayProperties":{"name":"Target Lock Refit","description":"Damage increases the longer this weapon remains on a target.","icon":"/common/destiny2_content/icons/72be46e05195a95ae1307a684f68456b.png"},"plug":{"plugCategoryIdentifier":"catalysts"},"perks":[{"perkHash":1981262976}]},
++"4204405033":{"hash":4204405033,"itemType":19,"displayProperties":{"name":"One for All Refit","description":"Hitting three separate targets increases damage for a moderate duration.","icon":"/common/destiny2_content/icons/b1bce269c3cd21393131b4f5cffae692.png"},"plug":{"plugCategoryIdentifier":"catalysts"},"perks":[{"perkHash":1314569399}]},
++"4204405034":{"hash":4204405034,"itemType":19,"displayProperties":{"name":"Hatchling Refit","description":"Precision final blows or rapidly defeating targets with this weapon spawns a Threadling at the target's location.","icon":"/common/destiny2_content/icons/2f7e898e2231900ac968ffb2080fc02b.png"},"plug":{"plugCategoryIdentifier":"catalysts"},"perks":[{"perkHash":1845216242}]},
++"4204405035":{"hash":4204405035,"itemType":19,"displayProperties":{"name":"High-Impact Reserves Refit","description":"Rounds at the end of the magazine deal more damage.","icon":"/common/destiny2_content/icons/33ed859a08f2ccf643a1ac3c7f201966.png"},"plug":{"plugCategoryIdentifier":"catalysts"},"perks":[{"perkHash":1312726537}]},
++"4259401308":{"hash":4259401308,"itemType":19,"displayProperties":{"name":"Fitted Stock","description":"This stock makes the weapon stable but heavy\n  •  Increases stability\n  •  Moderately controls recoil\n  •  Slightly decreases handling speed","icon":"/common/destiny2_content/icons/a23363ab49857b303f2cfa238fe5045c.png"},"plug":{"plugCategoryIdentifier":"stocks"},"investmentStats":[{"statTypeHash":155624089,"value":10},{"statTypeHash":943549884,"value":-5},{"statTypeHash":2715839340,"value":20}]},
++"4285971291":{"hash":4285971291,"itemType":19,"displayProperties":{"name":"White Nail IV","description":"Higher base precision damage. Rapidly landing three precision hits will refill the magazine.","icon":"/common/destiny2_content/icons/493f849c2ab78a52a049b3cfc3c222d7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2896783797},{"perkHash":4602482},{"perkHash":3469621377}]},
++"4285971292":{"hash":4285971292,"itemType":19,"displayProperties":{"name":"White Nail III","description":"Higher base precision damage. Rapidly landing three precision hits will refill the magazine.","icon":"/common/destiny2_content/icons/493f849c2ab78a52a049b3cfc3c222d7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2896783797},{"perkHash":4602482},{"perkHash":3469621377}]},
++"4285971293":{"hash":4285971293,"itemType":19,"displayProperties":{"name":"White Nail II","description":"Higher base precision damage. Rapidly landing three precision hits will refill the magazine.","icon":"/common/destiny2_content/icons/493f849c2ab78a52a049b3cfc3c222d7.png"},"plug":{"plugCategoryIdentifier":"intrinsics"},"perks":[{"perkHash":2896783797},{"perkHash":4602482},{"perkHash":3469621377}]}},
++"plugSets":{"49":{"reusablePlugItems":[{"plugItemHash":1036269296}]},
++"60":{"reusablePlugItems":[{"plugItemHash":281315705}]},
++"66":{"reusablePlugItems":[{"plugItemHash":3373365218}]},
++"84":{"reusablePlugItems":[{"plugItemHash":1498917124}]},
++"312":{"reusablePlugItems":[{"plugItemHash":2962361451}]},
++"844":{"reusablePlugItems":[{"plugItemHash":3886232477}]},
++"1430":{"reusablePlugItems":[{"plugItemHash":647617635}]},
++"1468":{"reusablePlugItems":[{"plugItemHash":1070100196}]},
++"1076842480":{"reusablePlugItems":[{"plugItemHash":281315705},{"plugItemHash":4285971293},{"plugItemHash":4285971292},{"plugItemHash":4285971291},{"plugItemHash":1219897208}]},
++"1245587448":{"reusablePlugItems":[{"plugItemHash":4127881474},{"plugItemHash":1963279230},{"plugItemHash":1963279231},{"plugItemHash":1963279224},{"plugItemHash":1963279225},{"plugItemHash":1219897208}]},
++"1246131465":{"reusablePlugItems":[{"plugItemHash":1649663920},{"plugItemHash":3732232161}]},
++"2604110183":{"reusablePlugItems":[{"plugItemHash":1649663920},{"plugItemHash":4204405035},{"plugItemHash":4204405034},{"plugItemHash":4204405033},{"plugItemHash":4204405032}]}},
++"objectives":{"56878078":{"progressDescription":"Targets defeated","completionValue":400},
++"485787117":{"progressDescription":"Enemies defeated","completionValue":500},
++"943151358":{"progressDescription":"Targets defeated","completionValue":500},
++"2776779630":{"progressDescription":"Targets defeated","completionValue":500},
++"4048413169":{"progressDescription":"Enemies Defeated","completionValue":500}},
++"stats":{"144602215":{"displayProperties":{"name":"Super"}},
++"155624089":{"displayProperties":{"name":"Stability"}},
++"392767087":{"displayProperties":{"name":"Health"}},
++"943549884":{"displayProperties":{"name":"Handling"}},
++"1240592695":{"displayProperties":{"name":"Range"}},
++"1345609583":{"displayProperties":{"name":"Aim Assistance"}},
++"1735777505":{"displayProperties":{"name":"Grenade"}},
++"1931675084":{"displayProperties":{"name":"Ammo Generation"}},
++"1943323491":{"displayProperties":{"name":"Class"}},
++"2523465841":{"displayProperties":{"name":"Velocity"}},
++"2714457168":{"displayProperties":{"name":"Airborne Effectiveness"}},
++"2715839340":{"displayProperties":{"name":"Recoil Direction"}},
++"2996146975":{"displayProperties":{"name":"Weapons"}},
++"3555269338":{"displayProperties":{"name":"Zoom"}},
++"3614673599":{"displayProperties":{"name":"Blast Radius"}},
++"3871231066":{"displayProperties":{"name":"Magazine"}},
++"4043523819":{"displayProperties":{"name":"Impact"}},
++"4188031367":{"displayProperties":{"name":"Reload Speed"}},
++"4244567218":{"displayProperties":{"name":"Melee"}},
++"4284893193":{"displayProperties":{"name":"Rounds Per Minute"}}},
++"statGroups":{"756359734":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":72},{"value":10,"weight":72},{"value":50,"weight":72},{"value":90,"weight":120},{"value":100,"weight":140}]},{"statHash":4043523819,"displayAsNumeric":false},{"statHash":1240592695,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":1},{"value":10,"weight":3},{"value":20,"weight":3},{"value":30,"weight":4},{"value":60,"weight":4},{"value":70,"weight":5},{"value":90,"weight":5},{"value":100,"weight":7}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]},
++"1069606838":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":60},{"value":10,"weight":72},{"value":50,"weight":90},{"value":90,"weight":120},{"value":100,"weight":140}]},{"statHash":4043523819,"displayAsNumeric":false},{"statHash":1240592695,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":1},{"value":9,"weight":1},{"value":10,"weight":3},{"value":19,"weight":3},{"value":20,"weight":4},{"value":29,"weight":4},{"value":30,"weight":4},{"value":59,"weight":4},{"value":60,"weight":5},{"value":69,"weight":5},{"value":70,"weight":5},{"value":89,"weight":5},{"value":90,"weight":6},{"value":99,"weight":6},{"value":100,"weight":7}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]},
++"1099468801":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":90},{"value":10,"weight":100},{"value":20,"weight":120},{"value":60,"weight":140},{"value":90,"weight":150},{"value":100,"weight":180}]},{"statHash":4043523819,"displayAsNumeric":false},{"statHash":1240592695,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":4},{"value":9,"weight":4},{"value":10,"weight":5},{"value":19,"weight":5},{"value":20,"weight":6},{"value":29,"weight":6},{"value":30,"weight":7},{"value":39,"weight":7},{"value":40,"weight":8},{"value":49,"weight":8},{"value":50,"weight":9},{"value":59,"weight":9},{"value":60,"weight":10},{"value":69,"weight":10},{"value":70,"weight":11},{"value":79,"weight":11},{"value":80,"weight":12},{"value":89,"weight":12},{"value":90,"weight":13},{"value":99,"weight":13},{"value":100,"weight":14}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]},
++"2447032493":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":600},{"value":50,"weight":600},{"value":60,"weight":600},{"value":70,"weight":720},{"value":90,"weight":900},{"value":100,"weight":900}]},{"statHash":4043523819,"displayAsNumeric":false},{"statHash":1240592695,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":27},{"value":9,"weight":28},{"value":10,"weight":28},{"value":19,"weight":29},{"value":20,"weight":29},{"value":29,"weight":30},{"value":30,"weight":30},{"value":39,"weight":32},{"value":40,"weight":32},{"value":49,"weight":33},{"value":50,"weight":33},{"value":59,"weight":34},{"value":60,"weight":34},{"value":69,"weight":35},{"value":70,"weight":35},{"value":79,"weight":37},{"value":80,"weight":37},{"value":89,"weight":38},{"value":90,"weight":38},{"value":99,"weight":39},{"value":100,"weight":39}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]},
++"2599662769":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":1000},{"value":100,"weight":1000}]},{"statHash":4043523819,"displayAsNumeric":false},{"statHash":1240592695,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":74},{"value":100,"weight":104}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]},
++"3128068143":{"scaledStats":[{"statHash":392767087,"displayAsNumeric":false},{"statHash":4244567218,"displayAsNumeric":false},{"statHash":1735777505,"displayAsNumeric":false},{"statHash":144602215,"displayAsNumeric":false},{"statHash":1943323491,"displayAsNumeric":false},{"statHash":2996146975,"displayAsNumeric":false}]},
++"3658346844":{"scaledStats":[{"statHash":4284893193,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":1},{"value":10,"weight":5},{"value":20,"weight":10},{"value":30,"weight":15},{"value":40,"weight":15},{"value":50,"weight":20},{"value":60,"weight":25},{"value":70,"weight":30},{"value":80,"weight":35},{"value":90,"weight":40},{"value":100,"weight":60}]},{"statHash":3614673599,"displayAsNumeric":false},{"statHash":2523465841,"displayAsNumeric":false},{"statHash":155624089,"displayAsNumeric":false},{"statHash":943549884,"displayAsNumeric":false},{"statHash":4188031367,"displayAsNumeric":false},{"statHash":3871231066,"displayAsNumeric":true,"displayInterpolation":[{"value":20,"weight":1},{"value":40,"weight":2}]},{"statHash":1345609583,"displayAsNumeric":false},{"statHash":3555269338,"displayAsNumeric":false},{"statHash":2715839340,"displayAsNumeric":true,"displayInterpolation":[{"value":0,"weight":0},{"value":100,"weight":100}]},{"statHash":2714457168,"displayAsNumeric":false},{"statHash":1931675084,"displayAsNumeric":false}]}},
++"sandboxPerks":{"4602482":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"113389597":{"displayProperties":{"name":"Funeral Pyre","description":"Firefly deals more damage while Memento Mori is active.","icon":"/common/destiny2_content/icons/5cd388676d9be296e0cbc9541ff625cf.png"},"isDisplayable":true},
++"128516240":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"296395863":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"472686235":{"displayProperties":{"name":"[Disruption] Overload","description":"","icon":"/common/destiny2_content/icons/3c360aff0b37034db4e81e1b8dd06b47.png"},"isDisplayable":true},
++"578483750":{"displayProperties":{"name":"Peerless Edge","description":"Increases the damage bonus of Honed Edge when four bullets are consumed.","icon":"/common/destiny2_content/icons/83e5bab47b90a640e020124dd0caf2d4.png"},"isDisplayable":true},
++"1003602927":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"1047565392":{"displayProperties":{"name":"Whispered Breathing","description":"Aiming this weapon without firing for a brief moment grants bonus range and precision damage while it remains zoomed.","icon":"/common/destiny2_content/icons/ef9c0dbddcb4c51fe5d3768e26b73746.png"},"isDisplayable":true},
++"1220808716":{"displayProperties":{"name":"Friendly Competition","description":"Generate Laurels by defeating enemies with abilities during the Guardian Games.","icon":"/common/destiny2_content/icons/b1b53c6b42b83236e65309a60a32e310.png"},"isDisplayable":true},
++"1312726537":{"displayProperties":{"name":"High-Impact Reserves","description":"Rounds at the end of the magazine deal more damage.","icon":"/common/destiny2_content/icons/33ed859a08f2ccf643a1ac3c7f201966.png"},"isDisplayable":true},
++"1314569399":{"displayProperties":{"name":"One for All","description":"Hitting three separate targets increases damage for a moderate duration.","icon":"/common/destiny2_content/icons/b1bce269c3cd21393131b4f5cffae692.png"},"isDisplayable":true},
++"1338903817":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"1553686800":{"displayProperties":{"name":"Spirit of the Necrotic","description":"Melee hits inflict potent corruption.","icon":"/common/destiny2_content/icons/4c1a349c2723d3aa84598da98c7a8805.png"},"isDisplayable":true},
++"1553686801":{"displayProperties":{"name":"Spirit of Osmiomancy","description":"Improves grenades.","icon":"/common/destiny2_content/icons/81b6412d2d6784891dd7ddad764891cc.png"},"isDisplayable":true},
++"1553686802":{"displayProperties":{"name":"Spirit of Harmony","description":"Weapon final blows grant Super energy.","icon":"/common/destiny2_content/icons/675540240cef9fc9e047d9f9d20a0722.png"},"isDisplayable":true},
++"1553686803":{"displayProperties":{"name":"Spirit of the Filaments","description":"Empowering Rifts grant you Devour. Defeating a target while Devour is active grants class ability energy.","icon":"/common/destiny2_content/icons/1d4c0be6150c4ca71bc7add447c5d86c.png"},"isDisplayable":true},
++"1553686804":{"displayProperties":{"name":"Spirit of the Stag","description":"Rifts provides damage reduction.","icon":"/common/destiny2_content/icons/c4f95301370c59ab4d7ce34825e83305.png"},"isDisplayable":true},
++"1553686805":{"displayProperties":{"name":"Spirit of Starfire","description":"Empowered weapon damage recharges grenades.","icon":"/common/destiny2_content/icons/18c3e0503b1c9cd823dde3ded3680f8d.png"},"isDisplayable":true},
++"1553686806":{"displayProperties":{"name":"Spirit of Apotheosis","description":"Gain melee and grenade regeneration after your Super ends.","icon":"/common/destiny2_content/icons/5ca9d0fa8f6c97999ac5927c679401af.png"},"isDisplayable":true},
++"1553686807":{"displayProperties":{"name":"Spirit of Vesper","description":"Rifts periodically release Arc shockwaves.","icon":"/common/destiny2_content/icons/ff55cfecf4c70924d0894b1d8a442a18.png"},"isDisplayable":true},
++"1553686810":{"displayProperties":{"name":"Spirit of the Swarm","description":"Tangles spawn Threadlings.","icon":"/common/destiny2_content/icons/2c51c7358ab1de58c11edc89b5573e84.png"},"isDisplayable":true},
++"1553686811":{"displayProperties":{"name":"Spirit of the Claw","description":"Gain an additional melee charge.","icon":"/common/destiny2_content/icons/569a1a4cbdd7a014159ebdf304c8a9b5.png"},"isDisplayable":true},
++"1823420964":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"1845216242":{"displayProperties":{"name":"Hatchling","description":"Precision final blows or rapidly defeating targets with this weapon spawns a Threadling at the target's location.","icon":"/common/destiny2_content/icons/2f7e898e2231900ac968ffb2080fc02b.png"},"isDisplayable":true},
++"1888451481":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"1909621469":{"displayProperties":{"name":"Memento Mori","description":"Grants radar while aiming down sights. Bonus damage after kill-reload.","icon":"/common/destiny2_content/icons/e52c148b184269c02a7c67cace4284ff.png"},"isDisplayable":true},
++"1981262976":{"displayProperties":{"name":"Target Lock","description":"Damage increases the longer this weapon remains on a target.","icon":"/common/destiny2_content/icons/72be46e05195a95ae1307a684f68456b.png"},"isDisplayable":true},
++"2349040841":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"2409900926":{"displayProperties":{"name":"Honed Edge","description":"[Alternate Weapon Action]  : Consume the magazine and load a more powerful round.","icon":"/common/destiny2_content/icons/0ae92c1e38b1d8fdfef5764be1649cb8.png"},"isDisplayable":true},
++"2447763556":{"displayProperties":{"name":"Wolfpack Rounds","description":"Creates tracking micro-missiles on impact.","icon":"/common/destiny2_content/icons/9581a5329d9eff75cb770180cc644ced.png"},"isDisplayable":true},
++"2644022224":{"displayProperties":{"name":"Spirit of Caliban","description":"Powered melee final blows trigger an ignition.","icon":"/common/destiny2_content/icons/cd66bbfb633d559d5c42c6c85e1d6873.png"},"isDisplayable":true},
++"2644022225":{"displayProperties":{"name":"Spirit of the Foetracer","description":"Abilities grant bonus weapon damage.","icon":"/common/destiny2_content/icons/c156b7906217d8b61e7573f9c9cc2dc7.png"},"isDisplayable":true},
++"2644022226":{"displayProperties":{"name":"Spirit of Galanor","description":"Super hits return Super energy.","icon":"/common/destiny2_content/icons/467f441de1568bd8c6ad437a76671b5f.png"},"isDisplayable":true},
++"2644022227":{"displayProperties":{"name":"Spirit of the Dragon","description":"Your weapons ready quicker and are more stable. Class ability increases this benefit.","icon":"/common/destiny2_content/icons/100cd6b35af5fb3f979807d68ad57380.png"},"isDisplayable":true},
++"2644022228":{"displayProperties":{"name":"Spirit of the Liar","description":"Counterpunch deals extra damage.","icon":"/common/destiny2_content/icons/71a75146e38ba257b7379af0efacd61f.png"},"isDisplayable":true},
++"2644022229":{"displayProperties":{"name":"Spirit of the Gyrfalcon","description":"Gain volatile rounds after being invisible.","icon":"/common/destiny2_content/icons/bd7a131851dd9dad2da3e9f198f67f6e.png"},"isDisplayable":true},
++"2644022230":{"displayProperties":{"name":"Spirit of the Cyrtarachne","description":"Grenades grant Woven Mail.","icon":"/common/destiny2_content/icons/358bc75bc96bdadc33cc25d864848de4.png"},"isDisplayable":true},
++"2644022231":{"displayProperties":{"name":"Spirit of Renewal","description":"Improves Duskfield grenades.","icon":"/common/destiny2_content/icons/47fd782cc9b993709e25ca66035d13b8.png"},"isDisplayable":true},
++"2644022234":{"displayProperties":{"name":"Spirit of the Coyote","description":"Gain an additional class ability charge.","icon":"/common/destiny2_content/icons/aa2934eb8a1990f6a1e76402ba12f26a.png"},"isDisplayable":true},
++"2644022235":{"displayProperties":{"name":"Spirit of the Wormhusk","description":"Dodging heals you.","icon":"/common/destiny2_content/icons/16f43c6fbb972bdc24764a59aacc8161.png"},"isDisplayable":true},
++"2810944064":{"displayProperties":{"name":"Spirit of Hoarfrost","description":"Replace Barricade with a wall of Stasis crystals.","icon":"/common/destiny2_content/icons/f093d552bec2248e94fed1a960d62dde.png"},"isDisplayable":true},
++"2810944065":{"displayProperties":{"name":"Spirit of Severance","description":"Powered melee final blows and finishers unleash explosions.","icon":"/common/destiny2_content/icons/baed176aaf20399a3abb8b287790747a.png"},"isDisplayable":true},
++"2810944066":{"displayProperties":{"name":"Spirit of the Abeyant","description":"Improves Drengr's Lash.","icon":"/common/destiny2_content/icons/245108de9d46cabc0ca3f16c665321dd.png"},"isDisplayable":true},
++"2810944067":{"displayProperties":{"name":"Spirit of the Eternal Warrior","description":"Gain bonus weapon damage when your Super ends.","icon":"/common/destiny2_content/icons/abaff19620ec578f1f379a359de7134c.png"},"isDisplayable":true},
++"2810944068":{"displayProperties":{"name":"Spirit of Contact","description":"Powered melee damage causes lightning strikes.","icon":"/common/destiny2_content/icons/a4ead8e3316d22dbb9fc48e6c643dde3.png"},"isDisplayable":true},
++"2810944069":{"displayProperties":{"name":"Spirit of the Bear","description":"Improves Unbreakable.","icon":"/common/destiny2_content/icons/c792f09ce9d03c03064724af10be0349.png"},"isDisplayable":true},
++"2810944070":{"displayProperties":{"name":"Spirit of the Horn","description":"Class abilities unleash a Solar blast.","icon":"/common/destiny2_content/icons/784bd1d46cc9bd60e1d510e915aedb04.png"},"isDisplayable":true},
++"2810944071":{"displayProperties":{"name":"Spirit of Scars","description":"Weapon final blows heal allies.","icon":"/common/destiny2_content/icons/811e014f935edafdc52042602ca2429d.png"},"isDisplayable":true},
++"2810944072":{"displayProperties":{"name":"Spirit of the Armamentarium","description":"Gain an additional grenade charge.","icon":"/common/destiny2_content/icons/87ed6eb97c923d6a8d0e14639f4b7791.png"},"isDisplayable":true},
++"2810944073":{"displayProperties":{"name":"Spirit of Alpha Lupi","description":"Casting your class ability heals you and nearby allies.","icon":"/common/destiny2_content/icons/a5c5979f3630735a03bee7f2d32e9043.png"},"isDisplayable":true},
++"2826965883":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"2896783797":{"displayProperties":{"name":"White Nail","description":"Higher base precision damage. Rapidly landing three precision hits will refill the magazine.","icon":"/common/destiny2_content/icons/493f849c2ab78a52a049b3cfc3c222d7.png"},"isDisplayable":true},
++"2962302002":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3057879380":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3129086990":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3465434112":{"displayProperties":{"name":"Spirit of Synthoceps","description":"Improves melee damage when you're surrounded.","icon":"/common/destiny2_content/icons/640d76fb6ab52e290116455379194b07.png"},"isDisplayable":true},
++"3465434113":{"displayProperties":{"name":"Spirit of Verity","description":"Weapon final blows grant grenade damage.","icon":"/common/destiny2_content/icons/9732f284c71054229671287ab43444b7.png"},"isDisplayable":true},
++"3465434116":{"displayProperties":{"name":"Spirit of the Assassin","description":"Finishers and powered melee final blows grant invisibility.","icon":"/common/destiny2_content/icons/961559205e83e96cd590b34c28efadb7.png"},"isDisplayable":true},
++"3465434117":{"displayProperties":{"name":"Spirit of Inmost Light","description":"Using an ability empowers the other two abilities.","icon":"/common/destiny2_content/icons/51756fc7603bd72a83d1859d8c33f0b9.png"},"isDisplayable":true},
++"3465434118":{"displayProperties":{"name":"Spirit of the Ophidian","description":"Weapons ready very quickly.","icon":"/common/destiny2_content/icons/3945ff76d8e7ec70991cb0f6601c6797.png"},"isDisplayable":true},
++"3465434119":{"displayProperties":{"name":"Spirit of the Star-Eater","description":"Orbs of Power overcharge your Super.","icon":"/common/destiny2_content/icons/b29ab6e87ec85bac4563f3d3a432c451.png"},"isDisplayable":true},
++"3469621377":{"displayProperties":{"name":"[Shield-Piercing] Barrier","description":"","icon":"/common/destiny2_content/icons/fcbf6c81f645985e21a2cc7a904c5a20.png"},"isDisplayable":true},
++"3469836202":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3544889160":{"displayProperties":{"name":"Cold Fusion","description":"Shoots a cold fusion-powered laser.","icon":"/common/destiny2_content/icons/94cfe5855682f84c7a42118b8335dcaf.png"},"isDisplayable":true},
++"3620970280":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3722626947":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"3912075059":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"4153970611":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"4231674790":{"displayProperties":{"name":"","description":""},"isDisplayable":false},
++"4254727062":{"displayProperties":{"name":"More Wolves","description":"Increases magazine size. Final blows with Wolfpack Rounds spawn a faster, more powerful micro-missile at the target's location.","icon":"/common/destiny2_content/icons/056d763213c2f2ceb68cfb697c8f7917.png"},"isDisplayable":true},
++"4284064530":{"displayProperties":{"name":"Panic Response","description":"Build up blight to fire Seekers.","icon":"/common/destiny2_content/icons/f4c3cc291d95c0d0b7adbdb353a49ebb.png"},"isDisplayable":true}}},
++"destiny1":{"items":[{"itemName":"Twilight Garrison","itemType":2,"tierTypeName":"Exotic","talentGridHash":4252925374},{"itemName":"Bad Juju","itemType":3,"tierTypeName":"Exotic","talentGridHash":1393344715},{"itemName":"Ace of Spades","itemType":3,"tierTypeName":"Exotic","talentGridHash":3421457034},{"itemName":"Bad Juju","itemType":3,"tierTypeName":"Exotic","talentGridHash":932175511},{"itemName":"Vision of Confluence","itemType":3,"tierTypeName":"Legendary","talentGridHash":2836478578}],
++"grids":[{"gridHash":4252925374,"nodes":[{"steps":[{"nodeStepName":"Tactical Air Support","nodeStepDescription":"Press ,  while airborne to evade.","icon":"/common/destiny_content/icons/901b6735154062eed3c3a41d2a4682a3.png"}]},{"steps":[{"nodeStepName":"Arc Recovery","nodeStepDescription":"Increased Recovery for 5 seconds after taking Arc splash damage.","icon":"/common/destiny_content/icons/1f8c5700d2bc3c97b57031556bda48bf.png"},{"nodeStepName":"Solar Recovery","nodeStepDescription":"Increased Recovery for 5 seconds after taking Solar splash damage.","icon":"/common/destiny_content/icons/7a38f0db252c6d46afd311bfa8e62683.png"},{"nodeStepName":"Void Recovery","nodeStepDescription":"Increased Recovery for 5 seconds after taking Void splash damage.","icon":"/common/destiny_content/icons/d3bcef024c7bbe13bcc5b9e4d0b06e8e.png"}]},{"steps":[{"nodeStepName":"Arc Armor","nodeStepDescription":"Increased Armor when using an Arc-based subclass.","icon":"/common/destiny_content/icons/79f7ae134ffb4c111bc7c718492cbfb9.png"},{"nodeStepName":"Solar Armor","nodeStepDescription":"Increased Armor when using a Solar-based subclass.","icon":"/common/destiny_content/icons/2e19a05c2f17cae04b82e24539fd0cdb.png"},{"nodeStepName":"Void Armor","nodeStepDescription":"Increased Armor when using a Void-based subclass.","icon":"/common/destiny_content/icons/4f9482649cb6ed6b063a2d2056db6b75.png"}]},{"steps":[{"nodeStepName":"Increase Discipline","nodeStepDescription":"Increase the Discipline bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/78db6c9b3441183e62c19aab20538c40.png"},{"nodeStepName":"Increase Intellect","nodeStepDescription":"Increase the Intellect bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/f6a697b2892104efe520ce89eb060ece.png"},{"nodeStepName":"Increase Intellect","nodeStepDescription":"Increase the Intellect bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/f6a697b2892104efe520ce89eb060ece.png"}]},{"steps":[{"nodeStepName":"Increase Strength","nodeStepDescription":"Increase the Strength bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/ce5d1c002a0fd384c20d962acdbddb33.png"},{"nodeStepName":"Increase Strength","nodeStepDescription":"Increase the Strength bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/ce5d1c002a0fd384c20d962acdbddb33.png"},{"nodeStepName":"Increase Discipline","nodeStepDescription":"Increase the Discipline bonus provided by this piece of gear.","icon":"/common/destiny_content/icons/78db6c9b3441183e62c19aab20538c40.png"}]},{"steps":[{"nodeStepName":"Infuse","nodeStepDescription":"Consume a more powerful piece of Armor to boost the Defense value of this Armor.","icon":"/common/destiny_content/icons/9137cf34cfdc94906ad2d56c7e1afac5.png"}]},{"steps":[{"nodeStepName":"Twist Fate","nodeStepDescription":"Changes the stats and upgrades available on this Armor.","icon":"/common/destiny_content/icons/8e331b5ce1cb76c34fe831a9a8f217bd.png"}]},{"steps":[{"nodeStepName":"Special Ammo","nodeStepDescription":"Carry more ammo for Special Weapons.","icon":"/common/destiny_content/icons/acef574f8e8a6eedf5dfb5f98eb3c53d.png"}]},{"steps":[{"nodeStepName":"Heavy Ammo","nodeStepDescription":"Carry more ammo for Heavy Weapons.","icon":"/common/destiny_content/icons/1e128977861f97568188df47a6ebd013.png"}]}]},{"gridHash":1393344715,"nodes":[{"steps":[{"nodeStepName":"String of Curses","nodeStepDescription":"After each kill, this weapon will reload instantly and increase damage for a short time. Kills will help charge your super.","icon":"/common/destiny_content/icons/33642f211f47cddcc025e0d38ec8b81f.png"}]},{"steps":[{"nodeStepName":"Full Auto","nodeStepDescription":"This weapon can be fired in full auto mode.","icon":"/common/destiny_content/icons/aaffa1716d1bd35177be472209e914de.png"}]},{"steps":[{"nodeStepName":"Hip Fire","nodeStepDescription":"This weapon has bonus accuracy while firing from the hip.","icon":"/common/destiny_content/icons/c97aebd9e96bc116e9707bcc4c2ed95d.png"}]},{"steps":[{"nodeStepName":"Kinetic Damage","nodeStepDescription":"This weapon causes kinetic damage.","icon":"/common/destiny_content/icons/a54e3d3abc367ef0550ab90b9a289b54.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Perfect Balance","nodeStepDescription":"This weapon has extremely low recoil.","icon":"/common/destiny_content/icons/2f10869fa6923cbac7ac8a45be9e90be.png"}]},{"steps":[{"nodeStepName":"Armor Piercing Rounds","nodeStepDescription":"These iridium-core rounds overpenetrate targets.\nTheir mass slows down weapon handling.","icon":"/common/destiny_content/icons/9ec01998cad4cae87f0806217ae2182a.png"}]},{"steps":[{"nodeStepName":"Send It","nodeStepDescription":"Increases range and accuracy.\nHarder to handle.\n Decreases carried Ammo capacity.","icon":"/common/destiny_content/icons/f9874ae45a41868a31e0c82ce26ef245.png"}]},{"steps":[{"nodeStepName":"Soft Ballistics","nodeStepDescription":"Less recoil. \nPenalty to Impact.","icon":"/common/destiny_content/icons/f881d7d4bbd56615cf4da00d1f18da33.png"}]},{"steps":[{"nodeStepName":"Smooth Ballistics","nodeStepDescription":"Increased recoil. \nBoost to range.","icon":"/common/destiny_content/icons/72b227f96ca5f1f2f76e4a86ebb200ef.png"}]},{"steps":[{"nodeStepName":"Smart Drift Control","nodeStepDescription":"Predictable and controllable recoil.\nPenalty to range.","icon":"/common/destiny_content/icons/86034ab4c813ebcf125ebf48420d1c31.png"}]},{"steps":[{"nodeStepName":"Ascend","nodeStepDescription":"Increases the Attack value of this weapon to the highest available in Year 1.","icon":"/common/destiny_content/icons/552029a33f72bd1e20552ac41e71c41b.png"}]}]},{"gridHash":3421457034,"nodes":[{"steps":[{"nodeStepName":"Kinetic Damage","nodeStepDescription":"This weapon causes kinetic damage.","icon":"/common/destiny_content/icons/a54e3d3abc367ef0550ab90b9a289b54.png"}]},{"steps":[{"nodeStepName":"Third Eye","nodeStepDescription":"Radar stays active while aiming down this weapon's sights.","icon":"/common/destiny_content/icons/83a644c7c7d105d82703d5e915482787.png"}]},{"steps":[{"nodeStepName":"Infuse","nodeStepDescription":"Consume a more powerful Weapon to boost the Attack value of this Weapon.","icon":"/common/destiny_content/icons/64b39b37d71a368a6c1e762281696ec0.png"}]},{"steps":[{"nodeStepName":"SteadyHand IS","nodeStepDescription":"Stable sight. \nOptimized for excellent recoil control.","icon":"/common/destiny_content/icons/c689788a505eeb91b9be526b357aacff.png"}]},{"steps":[{"nodeStepName":"QuickDraw IS","nodeStepDescription":"Agile sight. \nLightning-fast handling.","icon":"/common/destiny_content/icons/c689788a505eeb91b9be526b357aacff.png"}]},{"steps":[{"nodeStepName":"TrueSight IS","nodeStepDescription":"Flexible sight. \nLight, with good recoil control.\nStrong target acquisition.","icon":"/common/destiny_content/icons/c689788a505eeb91b9be526b357aacff.png"}]},{"steps":[{"nodeStepName":"Maverick","nodeStepDescription":"Precision kills move one round from your ammo reserves into the magazine.","icon":"/common/destiny_content/icons/36b8fe5f2a8a1e5b76dec98ed721f39c.png"}]},{"steps":[{"nodeStepName":"Firefly","nodeStepDescription":"Precision kills with this weapon cause the target to explode.","icon":"/common/destiny_content/icons/3c8c7d651352359ebfc665c9fa87d096.png"}]},{"steps":[{"nodeStepName":"Reinforced Barrel","nodeStepDescription":"Increased Range \nReduced Stability","icon":"/common/destiny_content/icons/14b0aef5422f395ae0d139db72ffb45b.png"}]},{"steps":[{"nodeStepName":"High Caliber Rounds","nodeStepDescription":"Oversize rounds built to stagger targets and leave them reeling.\nTheir mass makes a weapon harder to handle.","icon":"/common/destiny_content/icons/51ba4dc1124dd6651d38c26af8665bb6.png"}]},{"steps":[{"nodeStepName":"Perfect Balance","nodeStepDescription":"This weapon has extremely low recoil.","icon":"/common/destiny_content/icons/2f10869fa6923cbac7ac8a45be9e90be.png"}]}]},{"gridHash":932175511,"nodes":[{"steps":[{"nodeStepName":"String of Curses","nodeStepDescription":"After each kill, this weapon will reload instantly and increase damage for a short time. Kills will help charge your super.","icon":"/common/destiny_content/icons/33642f211f47cddcc025e0d38ec8b81f.png"}]},{"steps":[{"nodeStepName":"Full Auto","nodeStepDescription":"This weapon can be fired in full auto mode.","icon":"/common/destiny_content/icons/aaffa1716d1bd35177be472209e914de.png"}]},{"steps":[{"nodeStepName":"Hip Fire","nodeStepDescription":"This weapon has bonus accuracy while firing from the hip.","icon":"/common/destiny_content/icons/c97aebd9e96bc116e9707bcc4c2ed95d.png"}]},{"steps":[{"nodeStepName":"Kinetic Damage","nodeStepDescription":"This weapon causes kinetic damage.","icon":"/common/destiny_content/icons/a54e3d3abc367ef0550ab90b9a289b54.png"}]},{"steps":[{"nodeStepName":"Perfect Balance","nodeStepDescription":"This weapon has extremely low recoil.","icon":"/common/destiny_content/icons/2f10869fa6923cbac7ac8a45be9e90be.png"}]},{"steps":[{"nodeStepName":"Armor Piercing Rounds","nodeStepDescription":"These iridium-core rounds overpenetrate targets.\nTheir mass slows down weapon handling.","icon":"/common/destiny_content/icons/9ec01998cad4cae87f0806217ae2182a.png"}]},{"steps":[{"nodeStepName":"Send It","nodeStepDescription":"Increases range and accuracy.\nHarder to handle.\n Decreases carried Ammo capacity.","icon":"/common/destiny_content/icons/f9874ae45a41868a31e0c82ce26ef245.png"}]},{"steps":[{"nodeStepName":"Soft Ballistics","nodeStepDescription":"Less recoil. \nPenalty to Impact.","icon":"/common/destiny_content/icons/f881d7d4bbd56615cf4da00d1f18da33.png"}]},{"steps":[{"nodeStepName":"Smooth Ballistics","nodeStepDescription":"Increased recoil. \nBoost to range.","icon":"/common/destiny_content/icons/72b227f96ca5f1f2f76e4a86ebb200ef.png"}]},{"steps":[{"nodeStepName":"Smart Drift Control","nodeStepDescription":"Predictable and controllable recoil.\nPenalty to range.","icon":"/common/destiny_content/icons/86034ab4c813ebcf125ebf48420d1c31.png"}]},{"steps":[{"nodeStepName":"Infuse","nodeStepDescription":"Consume a more powerful Weapon to boost the Attack value of this Weapon.","icon":"/common/destiny_content/icons/64b39b37d71a368a6c1e762281696ec0.png"}]},{"steps":[{"nodeStepName":"Dragonsbane","nodeStepDescription":"Adorn your weapons with elaborate new designs.","icon":"/common/destiny_content/icons/603df2ae78be6a7f241934f0011ec596.png"}]},{"steps":[{"nodeStepName":"Dragonsbane","nodeStepDescription":"Applies an Ornament to this weapon.","icon":"/common/destiny_content/icons/603df2ae78be6a7f241934f0011ec596.png"}]},{"steps":[{"nodeStepName":"Hoodoom","nodeStepDescription":"Adorn your weapons with elaborate new designs.","icon":"/common/destiny_content/icons/603df2ae78be6a7f241934f0011ec596.png"}]},{"steps":[{"nodeStepName":"Hoodoom","nodeStepDescription":"Applies an Ornament to this weapon.","icon":"/common/destiny_content/icons/603df2ae78be6a7f241934f0011ec596.png"}]}]},{"gridHash":2836478578,"nodes":[{"steps":[{"nodeStepName":"Solar Damage","nodeStepDescription":"This weapon causes Solar Damage.","icon":"/common/destiny_content/icons/a0f8b93308b43fe8449e4baad15ddb23.png"}]},{"steps":[{"nodeStepName":"Full Auto","nodeStepDescription":"This weapon can be fired in full auto mode.","icon":"/common/destiny_content/icons/aaffa1716d1bd35177be472209e914de.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Zen Moment","nodeStepDescription":"Causing damage with this weapon increases its stability.","icon":"/common/destiny_content/icons/8f4ca79fda5f1fede4b5035f21a52b32.png"}]},{"steps":[{"nodeStepName":"Ranged Lens RLS3","nodeStepDescription":"Mid-range scope. \nGood effective range and recoil control. \nHeavy and slow.","icon":"/common/destiny_content/icons/4e6c60b2fb7fff1b345da506d578e519.png"}]},{"steps":[{"nodeStepName":"SureShot IS","nodeStepDescription":"Snapshot sight. \nExcellent handling.\nSuperb target acquisition.","icon":"/common/destiny_content/icons/c689788a505eeb91b9be526b357aacff.png"}]},{"steps":[{"nodeStepName":"Red Dot-OES","nodeStepDescription":"Agile sight. \nFor smooth engagement in close quarters.","icon":"/common/destiny_content/icons/7796c7ca4ef9b75a7bbbf5384130d185.png"}]},{"steps":[{"nodeStepName":"Oracle Disruptor","nodeStepDescription":"This weapon deals bonus damage to Oracles in the Vault of Glass.","icon":"/common/destiny_content/icons/f28edf83725061c6c1defe99ae65ebc9.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Field Scout","nodeStepDescription":"Increases carried Ammo capacity.","icon":"/common/destiny_content/icons/311a7833dcea6364147b4ba1cb7777ec.png"}]},{"steps":[{"nodeStepName":"Single Point Sling","nodeStepDescription":"Switch weapons faster. Move quicker while aiming.","icon":"/common/destiny_content/icons/97573d1e47ae1164b9af42be66a1c093.png"}]},{"steps":[{"nodeStepName":"Perfect Balance","nodeStepDescription":"This weapon has extremely low recoil.","icon":"/common/destiny_content/icons/2f10869fa6923cbac7ac8a45be9e90be.png"}]},{"steps":[{"nodeStepName":"Upgrade Damage","nodeStepDescription":"Increases Attack Power, allowing this weapon to cause more damage.","icon":"/common/destiny_content/icons/1ac64441d7a458c2a3dd9a525e0361b0.png"}]},{"steps":[{"nodeStepName":"Ascend","nodeStepDescription":"Increases the Attack value of this weapon to the highest available in Year 1.","icon":"/common/destiny_content/icons/552029a33f72bd1e20552ac41e71c41b.png"}]}]}]}}
 diff --git a/scripts/sync-bungie.mjs b/scripts/sync-bungie.mjs
 index 18706bb..e842267 100644
 --- a/scripts/sync-bungie.mjs
@@ -1408,3 +2574,222 @@ index 18706bb..e842267 100644
  }
  
  // ---------------------------------------------------------------------------
+diff --git a/scripts/test-exotic-perks.mjs b/scripts/test-exotic-perks.mjs
+new file mode 100644
+index 0000000..b9fd417
+--- /dev/null
++++ b/scripts/test-exotic-perks.mjs
+@@ -0,0 +1,200 @@
++// Checks the info base's exotic perks and catalysts: how the sync cleans
++// their texts and shapes them (scripts/exotic-perks.mjs), against a few real
++// manifest entries (scripts/fixtures/exotic-manifest.json), and how the page
++// reads and draws them (main-site/js/infobase-perks.js).
++// Run: node scripts/test-exotic-perks.mjs
++
++import { readFileSync } from "node:fs";
++import { fileURLToPath } from "node:url";
++import {
++  cleanDestiny1Text,
++  cleanDestiny2Text,
++  countOrdinaryPlugNames,
++  destiny1ExoticStepNames,
++  destiny1PerksOf,
++  destiny2ExoticDetails,
++} from "./exotic-perks.mjs";
++import {
++  catalystsOf,
++  exoticBlocksHtml,
++  perkFoundBy,
++  perkNamesOf,
++  perkReason,
++  perksByGameOf,
++  perkTextHtml,
++} from "../main-site/js/infobase-perks.js";
++
++const fixturePath = fileURLToPath(new URL("./fixtures/exotic-manifest.json", import.meta.url));
++const manifest = JSON.parse(readFileSync(fixturePath, "utf8"));
++
++let passedCount = 0;
++let failedCount = 0;
++
++// Records one check: prints it and counts it.
++function check(description, isTrue) {
++  if (isTrue) {
++    passedCount += 1;
++    console.log(`ok   ${description}`);
++  } else {
++    failedCount += 1;
++    console.log(`FAIL ${description}`);
++  }
++}
++
++// Records a check that two values are the same, and shows both when not.
++function checkSame(description, actual, expected) {
++  const isSame = JSON.stringify(actual) === JSON.stringify(expected);
++  check(description, isSame);
++  if (!isSame) {
++    console.log(`       got      ${JSON.stringify(actual)}\n       expected ${JSON.stringify(expected)}`);
++  }
++}
++
++// The names in a list of perks or catalysts.
++function namesOf(entries) {
++  return entries.map((entry) => {
++    return entry.name;
++  });
++}
++
++// ---- texts ----
++
++checkSame(
++  "weapon and effect pictures are taken out, with their spaces",
++  cleanDestiny2Text("Strong against [Shield-Piercing] Barrier Champions. [Rocket Launcher] kills [Stagger] stun ."),
++  "Strong against Barrier Champions. kills stun.",
++);
++checkSame("a picture stuck to a word goes too", cleanDestiny2Text("Create [Solar]Firesprites."), "Create Firesprites.");
++checkSame(
++  "buttons stay, evenly spaced",
++  cleanDestiny2Text("[Alternate Weapon Action]  : Swap modes.\r\nHold[Reload]to vent."),
++  "[Alternate Weapon Action]: Swap modes.\nHold [Reload] to vent.",
++);
++checkSame("an element that starts a bullet stays as a word", cleanDestiny2Text("Effects:\n  •  [Arc] Blinds targets."), "Effects:\n• Arc: Blinds targets.");
++checkSame("the game's own brackets stay", cleanDestiny2Text("This [weapon|instrument|topology] adapts."), "This [weapon|instrument|topology] adapts.");
++checkSame("a number the game fills in goes with its brackets", cleanDestiny2Text("Kills heal you (up to {var:12} times). Ends."), "Kills heal you. Ends.");
++checkSame("or with its sentence", cleanDestiny2Text("Kills heal you. Lasts {var:12} seconds. Ends."), "Kills heal you. Ends.");
++checkSame("a missing text is empty", [cleanDestiny2Text(undefined), cleanDestiny2Text(null), cleanDestiny1Text(undefined)], ["", "", ""]);
++checkSame("Destiny 1's lost buttons leave a whole sentence", cleanDestiny1Text("Use  to guard."), "Guard.");
++checkSame("also in the middle", cleanDestiny1Text("Press ,  while airborne to evade."), "Press while airborne to evade.");
++
++// ---- Destiny 2 ----
++
++const { items, plugSets, objectives, stats, statGroups, sandboxPerks } = manifest.destiny2;
++const tables = { items, plugSets, objectives, stats, statGroups, sandboxPerks, ordinaryNames: countOrdinaryPlugNames(items, plugSets) };
++
++// An exotic's perks and catalysts, from every version of it in the fixture.
++function detailsOfExotic(name) {
++  const versions = Object.values(items).filter((item) => {
++    return item.displayProperties.name === name && item.inventory !== undefined && item.inventory.tierTypeName === "Exotic";
++  });
++  return destiny2ExoticDetails(versions, tables);
++}
++
++const ace = detailsOfExotic("Ace of Spades");
++checkSame("Ace of Spades has Memento Mori, and not Firefly, which ordinary guns roll", namesOf(ace.perks), ["Memento Mori"]);
++check("with the game's text and a picture", ace.perks[0].text.startsWith("Reloading after a kill loads magazine") && ace.perks[0].icon.endsWith(".png"));
++checkSame("its catalyst gives Funeral Pyre", namesOf(ace.catalysts[0].perks), ["Funeral Pyre"]);
++checkSame("and says how to finish it", [ace.catalysts[0].how, ace.catalysts[0].goals], [
++  "Defeat targets using this weapon to unlock this upgrade.",
++  [{ text: "Targets defeated", count: 500 }],
++]);
++check("the empty socket and the kill trackers are not catalysts", ace.catalysts.length === 1);
++check("empty parts are not stored", !("stats" in ace.catalysts[0]));
++
++const whisper = detailsOfExotic("Whisper of the Worm");
++checkSame("Whisper of the Worm's versions give one White Nail", namesOf(whisper.perks), ["White Nail"]);
++checkSame("and one catalyst, Whispered Breathing", [namesOf(whisper.catalysts), namesOf(whisper.catalysts[0].perks)], [["Whisper Catalyst"], ["Whispered Breathing"]]);
++checkSame("with its stat bonus", whisper.catalysts[0].stats, { "Reload Speed": 30 });
++
++const coldheart = detailsOfExotic("Coldheart");
++checkSame("an old catalyst told in three plugs is one", [namesOf(coldheart.catalysts), coldheart.catalysts[0].stats], [["Coldheart Catalyst"], { Stability: 20, "Reload Speed": 20 }]);
++check("a catalyst with stats alone has no perks", !("perks" in coldheart.catalysts[0]));
++checkSame("Gjallarhorn's magazine bonus is the number the game shows", detailsOfExotic("Gjallarhorn").catalysts[0].stats, { Magazine: 1 });
++check("Izanagi's Burden keeps Honed Edge", namesOf(detailsOfExotic("Izanagi's Burden").perks).includes("Honed Edge"));
++const barrow = detailsOfExotic("Barrow-Dyad");
++checkSame("Barrow-Dyad lists all its catalysts", namesOf(barrow.catalysts), ["High-Impact Reserves Refit", "Hatchling Refit", "One for All Refit", "Target Lock Refit"]);
++
++for (const [classItem, ownPerk, otherPerk] of [
++  ["Relativism", "Spirit of Galanor", "Spirit of the Stag"],
++  ["Solipsism", "Spirit of the Stag", "Spirit of Hoarfrost"],
++  ["Stoicism", "Spirit of Hoarfrost", "Spirit of Galanor"],
++]) {
++  const perks = detailsOfExotic(classItem).perks;
++  const columnSizes = [1, 2].map((column) => {
++    return perks.filter((perk) => {
++      return perk.column === column;
++    }).length;
++  });
++  checkSame(`${classItem} can roll eight perks in each column`, columnSizes, [8, 8]);
++  check(`${classItem} has its own class's perks and the shared ones`, namesOf(perks).includes(ownPerk) && namesOf(perks).includes("Spirit of Verity") && !namesOf(perks).includes(otherPerk));
++}
++checkSame("without the plug, stat and perk definitions nothing breaks", destiny2ExoticDetails([Object.values(items)[0]], {
++  items: {}, plugSets: {}, objectives: {}, stats: {}, statGroups: {}, sandboxPerks: {}, ordinaryNames: new Map(),
++}), { perks: [], catalysts: [] });
++
++// ---- Destiny 1 ----
++
++const grids = new Map(manifest.destiny1.grids.map((grid) => {
++  return [grid.gridHash, grid];
++}));
++const stepNames = destiny1ExoticStepNames(manifest.destiny1.items, grids);
++
++// The Destiny 1 perks of an exotic in the fixture.
++function destiny1PerksNamed(name) {
++  const versions = manifest.destiny1.items.filter((item) => {
++    return item.itemName === name;
++  });
++  return destiny1PerksOf(versions, grids, stepNames);
++}
++
++check("Destiny 1's Ace of Spades has Maverick", namesOf(destiny1PerksNamed("Ace of Spades")).includes("Maverick"));
++check("Bad Juju's two versions give one String of Curses", namesOf(destiny1PerksNamed("Bad Juju")).filter((name) => {
++  return name === "String of Curses";
++}).length === 1);
++check("Twilight Garrison's lost button reads right", destiny1PerksNamed("Twilight Garrison").some((perk) => {
++  return perk.text === "Press while airborne to evade.";
++}));
++checkSame("an item without a talent grid has no perks", destiny1PerksOf([{ talentGridHash: 1 }], grids, stepNames), []);
++
++// ---- the page ----
++
++const tools = {
++  // Stands in for the info base's picture and copy button.
++  pictureHtml: (token) => {
++    if (token) {
++      return `<img data-picture="${token}">`;
++    }
++    return "";
++  },
++  copyHtml: (text) => {
++    return `<button data-copy="${text.length}"></button>`;
++  },
++};
++const row = { name: "Ace of Spades", games: ["d1", "d2"], details: { perks: { d2: ace.perks, d1: [{ name: "Maverick", text: "Precision kills <b>" }] }, catalysts: ace.catalysts } };
++const html = exoticBlocksHtml(row, tools);
++check("both games are shown apart, Destiny 2 first", html.indexOf(">Destiny 2<") > 0 && html.indexOf(">Destiny 1<") > html.indexOf("Memento Mori"));
++check("the catalyst comes after the perks, with its goal", html.indexOf("Funeral Pyre") > html.indexOf("Maverick") && html.includes("Targets defeated: <strong>500</strong>"));
++check("the manifest's text is escaped", html.includes("&lt;b&gt;") && !html.includes("<b>"));
++check("stat bonuses show with their sign", exoticBlocksHtml({ details: { catalysts: [{ name: "C", stats: { "Draw Time": -100, Range: 20 } }] } }, tools).includes("\u2212100 Draw Time</li><li>+20 Range"));
++check("a class item shows its two columns", exoticBlocksHtml({ games: ["d2"], details: { perks: { d2: detailsOfExotic("Relativism").perks } } }, tools).includes("Second column"));
++check("buttons are drawn as keys", perkTextHtml("[Reload] to vent") === "<kbd>Reload</kbd> to vent");
++for (const [description, oldRow] of [
++  ["no details", { details: null }],
++  ["details from before", { details: { source: { d2: ["Somewhere"] } } }],
++  ["details without the key at all", {}],
++  ["details of another shape", { details: { perks: "x", catalysts: { a: 1 } } }],
++  ["broken perks", { details: { perks: { d2: [null, { name: "x" }] }, catalysts: [null, {}] } }],
++]) {
++  check(`a row with ${description} shows nothing and finds nothing`, exoticBlocksHtml(oldRow, tools) === "" && perkNamesOf(oldRow).length === 0);
++}
++checkSame("reading gives every part", [perksByGameOf(row).d1.length, catalystsOf(row)[0].stats], [1, []]);
++checkSame("the names to search by", perkNamesOf(row).map(perkReason), ["perk: Memento Mori", "perk: Maverick", "catalyst: Funeral Pyre", "catalyst: Ace of Spades Catalyst"]);
++checkSame("a search in the row's own text needs no reason", perkFoundBy(row, "ace spades", "ace of spades hand cannon"), null);
++checkSame("one that only a perk has names it", perkFoundBy(row, "memento mori", "ace of spades hand cannon"), { kind: "perk", name: "Memento Mori" });
++checkSame("also when mixed with the row's own words", perkFoundBy(row, "ace pyre", "ace of spades hand cannon"), { kind: "catalyst", name: "Funeral Pyre" });
++
++console.log(`\n${passedCount} checks passed, ${failedCount} failed`);
++if (failedCount > 0) {
++  process.exit(1);
++}
+diff --git a/scripts/test-images.mjs b/scripts/test-images.mjs
+index f724035..2d1d6b7 100644
+--- a/scripts/test-images.mjs
++++ b/scripts/test-images.mjs
+@@ -816,7 +816,7 @@ async function runServerChecks(base) {
+     assert.ok(withPicture.every((row) => { return /^~[A-Za-z0-9_-]{40,400}$/.test(row.bungie.d2.image); }));
+     assert.ok(page.rows.some((row) => { return Array.isArray(row.aims); }));
+     const version = JSON.parse((await get("/api/infobase?table=weapons&version=1")).text).version;
+-    assert.match(version, /\/t1-[0-9a-f]{6}$/);
++    assert.match(version, /\/t2-[0-9a-f]{6}$/);
+   });
+ 
+   await serverCheck("the image route answers on the real handler", async () => {

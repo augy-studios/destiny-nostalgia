@@ -703,7 +703,7 @@ index 4fd611f..547d3e9 100644
        return;
      }
 diff --git a/scripts/test-reestablish-power.mjs b/scripts/test-reestablish-power.mjs
-index b1751c1..f189e44 100644
+index b1751c1..2b008c9 100644
 --- a/scripts/test-reestablish-power.mjs
 +++ b/scripts/test-reestablish-power.mjs
 @@ -20,7 +20,7 @@ import {
@@ -773,7 +773,15 @@ index b1751c1..f189e44 100644
      const { spot } = viewFor(session.state, 0, 0).minotaurs[0];
      act({ k: "walk", a: spot });
      box.now += travelTime(EDGE, spot);
-@@ -1272,19 +1272,88 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
+@@ -1263,6 +1263,7 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
+   for (const kind of reestablishPower.coop.allowedKinds) {
+     assert.deepEqual(cleanIntent({ k: kind, n: 2, a: 1, t: 5, g: 3 }), { k: kind, n: 2, a: 1 });
+   }
++  assert.deepEqual(cleanIntent({ k: "go", v: PACE }), { k: "go", v: PACE }, "a guest may start the game too");
+   assert.ok(!reestablishPower.coop.allowedKinds.includes("w") && !reestablishPower.coop.allowedKinds.includes("bot"));
+   assert.deepEqual(reestablishPower.coop.sharedContext(party("Ana", "Ben")), { h: 2 });
+   const moves = [{ k: "walk", a: 2 }, { k: "shoot", n: 1 }, { k: "pool" }, { k: "node", n: 19 }, { k: "w" }, { k: "go" }, { k: "bot", h: 1 }];
+@@ -1272,19 +1273,88 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
    assert.equal(describeAction({ k: "node", n: 19 }), "Shot node 6 of the bottom right circuit");
  });
  
@@ -868,7 +876,7 @@ index b1751c1..f189e44 100644
        spot = walk.next;
        if (spot === goal) {
          walk = null;
-@@ -1295,15 +1364,27 @@ function followWalk(from, goal) {
+@@ -1295,15 +1365,27 @@ function followWalk(from, goal) {
      }
      let wanted = still;
      if (walk === null) {
@@ -900,7 +908,7 @@ index b1751c1..f189e44 100644
      seen.tilted += Math.abs(eye.pitch - before.pitch);
      if (Math.abs(eye.tiltSpeed) > 0.03) {
        if (direction !== 0 && Math.sign(eye.tiltSpeed) !== direction) {
-@@ -1323,7 +1404,8 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
+@@ -1323,7 +1405,8 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
        if (from !== to) {
          const seen = followWalk(from, to);
          const name = `${from} to ${to}: ${JSON.stringify(seen)}`;
@@ -910,7 +918,7 @@ index b1751c1..f189e44 100644
          assert.ok(seen.nods <= 4 && seen.tilted < 0.7, name);
          assert.ok(seen.away < 0.05 && seen.turnAway < 0.02, name);
        }
-@@ -1331,4 +1413,15 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
+@@ -1331,4 +1414,15 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
    }
  });
  

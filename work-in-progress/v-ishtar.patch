@@ -2003,7 +2003,7 @@ index c299b8b..6ea7f9c 100644
        shaper.use("spire", WORN);
        shaper.box([0, 0, 0], [24, 5, 14]);
 diff --git a/main-site/js/explore/rooms/reestablish-power-townside.js b/main-site/js/explore/rooms/reestablish-power-townside.js
-index 4a30608..5be91fa 100644
+index 4a30608..a44a23b 100644
 --- a/main-site/js/explore/rooms/reestablish-power-townside.js
 +++ b/main-site/js/explore/rooms/reestablish-power-townside.js
 @@ -1,20 +1,12 @@
@@ -2225,10 +2225,14 @@ index 4a30608..5be91fa 100644
  // The low deck of dark steel at the Spire end, with its steps and a cabinet (05, 07).
  function buildSpireDeck(shaper) {
    const top = 1.35;
-@@ -332,100 +140,6 @@ function buildLipThings(shaper) {
-   scatter(shaper, random, [-34, 36, -34, -20], { stones: 60, plants: 34 }, place, isFree);
- }
- 
+@@ -328,102 +136,8 @@ function buildLipThings(shaper) {
+     crate(shaper, [x, groundAt(x, z) - 0.1 + up, z], { yaw, foil, sand: 0.04 });
+   }
+   const isFree = (x, z) => { return place(x, z) > -2 && lipGroundAt(x, Math.min(z, LIP_START - 0.2)) !== null && !(x < -3.5 && x > -23 && z > -27); };
+-  scatter(shaper, random, [7, 25, -33, -25], { stones: 70, plants: 34 }, place, isFree);
+-  scatter(shaper, random, [-34, 36, -34, -20], { stones: 60, plants: 34 }, place, isFree);
+-}
+-
 -// Crates under a dark green sheet that hangs to the ground in folds (01, 06).
 -function buildSheet(shaper, [x, z], [wide, long, high], yaw) {
 -  const steps = Math.round(20 + 28 * shaper.detail);
@@ -2321,11 +2325,11 @@ index 4a30608..5be91fa 100644
 -  for (const [x, z, size, yaw] of [[-5.4, 51, 3, 24], [7.6, 56.4, 3.4, 38], [-15, 60.5, 2.8, 8]]) {
 -    buildFallenPlate(shaper, [x, z], size, yaw);
 -  }
--}
--
++  scatter(shaper, random, [7, 25, -33, -25], { stones: 38, plants: 30 }, place, isFree);
++  scatter(shaper, random, [-34, 36, -34, -20], { stones: 30, plants: 30 }, place, isFree);
+ }
+ 
  // Builds it all with the town's own paints.
- export function buildTownside(shaper) {
-   buildBack(shaper, BUILDINGS.leftSpire, [[9, 15]]);
 @@ -433,26 +147,6 @@ export function buildTownside(shaper) {
    buildBack(shaper, BUILDINGS.rightSpire, []);
    buildBack(shaper, BUILDINGS.rightCanyon, []);
