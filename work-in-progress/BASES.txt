@@ -1,9 +1,7 @@
 v-chambers a828487
-v-docks e5059b8
 v-dominion 587768b
 v-drowned a828487
 v-esila 587768b
-v-farm e5059b8
 v-ishtar a828487
 v-lair a828487
 v-miasma a828487
