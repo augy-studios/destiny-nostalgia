@@ -251,10 +251,10 @@ index f73a5cd..37bd1a6 100644
    }
  `;
 diff --git a/main-site/js/explore/rooms/galaxy-pools-plan.js b/main-site/js/explore/rooms/galaxy-pools-plan.js
-index df5468e..f9b42b8 100644
+index df5468e..5bbfb79 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-plan.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-plan.js
-@@ -1,14 +1,18 @@
+@@ -1,14 +1,20 @@
  // Explore: the measures of the Galaxy Pools, and how high the stone is under any
  // place. Pure sums, so the tests can read them too. Lengths are in metres, the
 -// middle of the pool is 0, 0, and the floor of the channels is height 0.
@@ -263,11 +263,14 @@ index df5468e..f9b42b8 100644
  // The platform is a star that looks the same after every quarter turn. Eight
 -// sunk channels run out from the middle, one every 45 degrees. The four straight
 -// ones, along x and z, have the stairs; the four diagonal ones end below a blade.
+-// "Out" is the way along a channel, "aside" the way across it.
 +// sunk channels run out from the middle, one every 45 degrees, each with a flight
 +// of stairs at its head. The four straight ones, along x and z, lead on up to the
 +// pool; the four diagonal ones end at a stone prow below a blade. Between the
 +// arms lie dark fields of fallen slabs, and a ring of huge slabs holds it all.
- // "Out" is the way along a channel, "aside" the way across it.
++// "Out" is the way along a channel, "aside" the way across it. The loose rock out
++// there has its own lists, in galaxy-pools-slabs.js.
++import { LEDGES, RIM, rockHeightAt } from "./galaxy-pools-slabs.js";
  
 -export const CHANNEL_HALF = 2.25;
 -export const ARM_END = 44;
@@ -278,7 +281,7 @@ index df5468e..f9b42b8 100644
  export const STEP_RISE = 0.235;
  
  // The lowest flight, sunk in its channel, from the deck down to the floor.
-@@ -21,31 +25,62 @@ export const UPPER_STAIRS = { from: 8.6, run: 0.42, count: 9 };
+@@ -21,31 +27,48 @@ export const UPPER_STAIRS = { from: 8.6, run: 0.42, count: 9 };
  export const LANDING_HEIGHT = TERRACE_HEIGHT + STEP_RISE * UPPER_STAIRS.count;
  export const DAIS_HEIGHT = LANDING_HEIGHT + 0.3;
  export const DAIS_EDGE = 9.3;
@@ -331,29 +334,15 @@ index df5468e..f9b42b8 100644
  export const NOTCH_OUT = 19.6;
  
 +// The floor of a channel falls from the foot of the stairs to the end of the
-+// arms, and goes on in broad low ledges, [out where it ends, height], to the rim.
++// arms, and goes on in broad low ledges to the rim.
 +export const FLOOR = { from: 22, slope: 7 / 36 };
-+export const LEDGES = [[61.5, -7.4], [65.5, -8.3], [69, -9.2]];
-+// The ring of great slabs: how far out their fronts stand, and their upper and
-+// lower side.
-+export const RIM = { out: 75, top: -10, bottom: -15, inner: 61 };
-+// The two cut blocks at the mouth of each channel, as [out, aside] of the
-+// corners of their level top and of their foot.
-+export const GATE = {
-+  top: 1.5,
-+  bottom: -11,
-+  upper: [[57.2, 8.5], [72.6, 15.2], [72.4, 18.6], [58.4, 20.4]],
-+  lower: [[57.9, 5.6], [73.4, 6.9], [73.2, 18.9], [58.4, 20.6]],
-+};
-+// The dark fields between the arms: their height at the notch, and how they fall.
-+export const FIELD = { from: 22, top: 0.6, slope: 0.2 };
 +// The body of stone under it all closes to a blunt point down here.
 +export const KEEL_TIP = -156;
 +
  // The beam of light high over the pool, and how one gets home: through the
  // beam, or through the middle of the pool.
  export const BEAM = { bottom: 42, top: 460, radius: 3.5 };
-@@ -74,19 +109,87 @@ export function channelPlace(x, z) {
+@@ -74,19 +97,71 @@ export function channelPlace(x, z) {
    return { out: (out + aside) * Math.SQRT1_2, aside: (out - aside) * Math.SQRT1_2, isStraight: false };
  }
  
@@ -427,26 +416,10 @@ index df5468e..f9b42b8 100644
 +    share = ((aside - CHANNEL_HALF) / (crease - CHANNEL_HALF)) * CREASE.up;
 +  }
 +  return Math.max(ground, floor + (DECK_HEIGHT - floor) * share);
-+}
-+
-+// The height between the gates and on the rim, outside of the arms.
-+function outerHeightAt(out, aside) {
-+  if (out > RIM.out) {
-+    return null;
-+  }
-+  const inner = 4.5 + (out - 57.6) * 0.09;
-+  if (out > 73 || aside < inner) {
-+    return floorAt(out);
-+  }
-+  const upper = 8.5 + (out - 57.2) * 0.435;
-+  if (aside > 19) {
-+    return Math.max(RIM.top, GATE.top - (out - 57.6) * 0.6);
-+  }
-+  return Math.min(GATE.top, RIM.top + ((aside - inner) / (upper - inner)) * (GATE.top - RIM.top));
  }
  
  // The height of the stone, or null beside it. Stairs count as slopes, so that
-@@ -94,13 +197,17 @@ export function armEdgeAt(out) {
+@@ -94,13 +169,17 @@ export function armEdgeAt(out) {
  export function stoneHeightAt(x, z) {
    const out = Math.max(Math.abs(x), Math.abs(z));
    const aside = Math.min(Math.abs(x), Math.abs(z));
@@ -466,7 +439,7 @@ index df5468e..f9b42b8 100644
    // Which of the eight-sided rings this is on.
    const { from, run, count, half, spread } = RING_STAIRS;
    const ring = Math.max(out, (out + aside - half + from * spread) / (1 + spread));
-@@ -108,24 +215,18 @@ export function stoneHeightAt(x, z) {
+@@ -108,24 +187,19 @@ export function stoneHeightAt(x, z) {
      if (isOnAxis) {
        return LANDING_HEIGHT - ((out - UPPER_STAIRS.from) / UPPER_STAIRS.run) * STEP_RISE;
      }
@@ -487,28 +460,31 @@ index df5468e..f9b42b8 100644
 -      return Math.max(0, DECK_HEIGHT - ((place.out - LOWER_STAIRS.from) / LOWER_STAIRS.run) * STEP_RISE);
 -    }
 -    return 0;
-+    return outerHeightAt(place.out, place.aside);
++    return rockHeightAt(x, z);
    }
-   if (place.aside > armEdgeAt(place.out)) {
+-  if (place.aside > armEdgeAt(place.out)) {
 -    return null;
-+    return FIELD.top - (Math.hypot(x, z) - FIELD.from) * FIELD.slope;
++  // An arm's worn edge stands out here and there.
++  if (place.aside > armEdgeAt(place.out) + 0.12) {
++    return rockHeightAt(x, z);
    }
 -  return DECK_HEIGHT;
 +  return channelHeightAt(place.out, place.aside);
  }
 diff --git a/main-site/js/explore/rooms/galaxy-pools-rock.js b/main-site/js/explore/rooms/galaxy-pools-rock.js
 new file mode 100644
-index 0000000..f14137c
+index 0000000..d326d3a
 --- /dev/null
 +++ b/main-site/js/explore/rooms/galaxy-pools-rock.js
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,162 @@
 +// Explore: the great dark rock that carries the star of the Galaxy Pools, one
 +// quarter of it: the fields of fallen slabs between the arms, the cut blocks at
 +// the mouths of the channels, the ring of huge slabs, and the smooth body under
 +// it all, which closes to one blunt point like the bottom of a cut gem. The star
 +// itself is in galaxy-pools-stone.js.
-+import { FIELD, FLOOR, GATE, KEEL_TIP, LEDGES, RIM, floorAt } from "./galaxy-pools-plan.js";
-+import { chanceAt } from "./galaxy-pools-shape.js";
++// Where the loose pieces lie is in galaxy-pools-slabs.js.
++import { FLOOR, KEEL_TIP, floorAt } from "./galaxy-pools-plan.js";
++import { BED, DIAGONAL_SHOULDER, FIELD_SLABS, GATE, LEDGE_PIECES, RIM, RIM_CORNER, RIM_MIDDLE, STRAIGHT_SHOULDER } from "./galaxy-pools-slabs.js";
 +
 +const EIGHTH = Math.PI / 4;
 +// How a face is painted (galaxy-pools-shape.js): fallen rock, and cold pale rock.
@@ -536,97 +512,47 @@ index 0000000..f14137c
 +  return [outward * Math.sin(angle) + aside * Math.cos(angle), outward * Math.cos(angle) - aside * Math.sin(angle)];
 +}
 +
-+// The slabs of one field, in the words of the line halfway between two channels:
-+// [from, to] outward, [from, to] aside, how far it lies above the slope, and how
-+// it leans aside. Each row's outer edge lies over the inner edge of the next, like
-+// tiles on a roof.
-+const FIELD_SLABS = [
-+  [21, 33, -6, 6, 0, 0.02],
-+  [31, 42, -10, -0.4, 0.1, 0.05], [30.5, 43.5, 0.1, 10.5, -0.35, -0.03],
-+  [40.5, 53, -14, -5.2, -0.2, 0.02], [41.5, 51, -4.8, 4.4, 0.25, -0.05], [41, 54, 4.9, 14, 0.05, 0.04],
-+  [50, 63, -17.5, -8.6, 0.55, 0.05], [49, 61, -8.1, 0.3, -0.25, 0.02], [51.5, 64, 0.7, 8.4, 0.4, -0.06], [50, 62, 8.8, 17.5, -0.1, -0.02],
-+  [59, 71, -9.5, -2.8, -0.2, 0.07], [60, 69.5, -2.4, 3.6, 0.3, 0.02], [58.5, 72, 4, 9.8, -0.45, -0.05],
-+  [68, 78.5, -7.5, -0.3, -0.1, 0.03], [67, 77, 0.2, 7.5, 0.35, -0.04],
-+];
++// Cuts one piece of the lists, on the line at `angle`; `side` -1 mirrors it.
++function addPiece(mason, { corners, foot, bottom, top, lean }, angle, side, look) {
++  const more = { ...look, lean: leanOn(angle, lean[0], lean[1] * side) };
++  if (foot !== undefined) {
++    more.foot = outlineOn(angle, foot, side);
++  }
++  mason.block(outlineOn(angle, corners, side), bottom, top, more);
++}
 +
-+// The dark field between the channel at `angle` and the next one.
++// The dark field of fallen slabs between the channel at `angle` and the next one.
 +function addField(mason, angle, piece) {
-+  const middle = angle + EIGHTH / 2;
-+  FIELD_SLABS.forEach(([from, to, left, right, lift, leanAside], index) => {
-+    // Its corners are broken off here and there.
-+    const cut = 0.8 + 2.4 * chanceAt(index, 1, 31);
-+    const slant = (chanceAt(index, 2, 31) - 0.5) * 2.4;
-+    const corners = [[from, left + 0.4], [to - cut, left], [to + slant * 0.4, left + cut], [to - slant * 0.5, right - 0.6], [to - 1.6 - slant * 0.4, right], [from + 0.3, right - 0.5]];
-+    const top = FIELD.top - (from - FIELD.from) * FIELD.slope + lift - 0.45;
-+    const slope = -FIELD.slope + 0.07 + (chanceAt(index, 3, 31) - 0.5) * 0.04;
-+    mason.block(outlineOn(middle, corners), Math.max(top - 7, RIM.bottom + 1.4), top, {
-+      wear: 0.16, bevel: 0.24, rough: FALLEN, topRough: FALLEN, footShade: 0.12, topShade: 0.75 + 0.25 * chanceAt(index, 4, 31), hew: 0.2, piece, lean: leanOn(middle, slope, leanAside),
-+    });
-+  });
-+}
-+
-+// What lies between a gate and the field on one side of a channel. Beside the
-+// straight ones long flat ledges lie one on the other; beside the diagonal ones
-+// cut blocks climb in steps, from a low cube at the foot of the gate.
-+function addShoulder(mason, angle, side, isStraight, piece) {
-+  const ledges = [
-+    { corners: [[55, 17], [69.6, 17], [70.2, 27.6], [66.5, 27.2], [57, 23.2]], bottom: -3.5, top: 0.3, lean: 0.012 },
-+    { corners: [[56, 17], [72.9, 17], [72.2, 29.3], [58, 23.6]], bottom: -7.2, top: -3.35, lean: -0.012 },
-+    { corners: [[57, 17], [71.2, 17], [71.6, 29], [59, 24]], bottom: -11.5, top: -7, lean: 0.01 },
-+  ];
-+  const blocks = [
-+    { corners: [[69.5, 13.2], [74.6, 13.6], [74.3, 20.4], [69, 20]], bottom: -11, top: -6.2, lean: 0.03 },
-+    { corners: [[65, 19.6], [71.6, 19.2], [71.9, 24], [65.4, 24.3]], bottom: -11.5, top: -3, lean: -0.05 },
-+    { corners: [[62, 23.4], [70.2, 23.8], [69.6, 28.4], [63, 25.8]], bottom: -11.5, top: -0.9, lean: 0.03 },
-+    { corners: [[57, 18.4], [65.8, 18.8], [66.2, 23.7], [58, 23.8]], bottom: -11, top: 0.7, lean: -0.03 },
-+  ];
-+  let pieces = blocks;
-+  if (isStraight) {
-+    pieces = ledges;
-+  }
-+  for (const { corners, bottom, top, lean } of pieces) {
-+    mason.block(outlineOn(angle, corners, side), bottom, top, {
-+      wear: 0.1, bevel: 0.2, rough: COLD, topRough: COLD, topShade: 0.72, footShade: 0.3, hew: 0.12, piece, lean: leanOn(angle, lean, lean * side),
-+    });
++  for (const slab of FIELD_SLABS) {
++    addPiece(mason, slab, angle + EIGHTH / 2, 1, { wear: 0.16, bevel: 0.24, rough: FALLEN, topRough: FALLEN, footShade: 0.12, topShade: slab.topShade, hew: 0.2, piece });
 +  }
 +}
 +
-+// The mouth of one channel: the broad low ledges the floor ends in, and the two
-+// cut blocks that carry on the lean of its walls.
++// The mouth of one channel: the broad low ledges the floor ends in, the two cut
++// blocks that carry on the lean of its walls, and what lies beside those.
 +function addGate(mason, angle, isStraight, piece) {
-+  let from = 57.9;
-+  LEDGES.forEach(([to, height], index) => {
-+    // Each ledge is broken in three, and no two breaks are in line.
-+    const first = -2.6 + 3.4 * chanceAt(index, 1, 41);
-+    const breaks = [-9.6, first - 0.2, first + 4.4, 9.6];
-+    for (let part = 0; part < 3; part += 1) {
-+      const bulge = (chanceAt(index, part, 43) - 0.3) * 1.5;
-+      const corners = [[from - 1.2, breaks[part]], [to + bulge * 0.4, breaks[part]], [to + bulge, (breaks[part] + breaks[part + 1]) / 2], [to + bulge * 0.2, breaks[part + 1] - 0.12], [from - 1.2, breaks[part + 1] - 0.12]];
-+      mason.block(outlineOn(angle, corners), -12, height + (part - 1) * 0.07, {
-+        wear: 0.14, bevel: 0.3, rough: FALLEN, topRough: FALLEN, footShade: 0.2, topShade: 0.95, hew: 0.1, piece, lean: leanOn(angle, -0.035, 0),
-+      });
-+    }
-+    from = to;
-+  });
++  for (const ledge of LEDGE_PIECES) {
++    addPiece(mason, ledge, angle, 1, { wear: 0.14, bevel: 0.3, rough: FALLEN, topRough: FALLEN, footShade: 0.2, topShade: 0.95, hew: 0.1, piece });
++  }
++  let shoulder = DIAGONAL_SHOULDER;
++  if (isStraight) {
++    shoulder = STRAIGHT_SHOULDER;
++  }
 +  for (const side of [-1, 1]) {
-+    mason.block(outlineOn(angle, GATE.upper, side), GATE.bottom, GATE.top, {
-+      wear: 0.05, bevel: 0.2, rough: COLD, topRough: COLD, footShade: 0.62, hew: 0.05, piece, foot: outlineOn(angle, GATE.lower, side),
-+    });
-+    addShoulder(mason, angle, side, isStraight, piece);
++    addPiece(mason, GATE, angle, side, { wear: 0.05, bevel: 0.2, rough: COLD, topRough: COLD, footShade: 0.62, hew: 0.05, piece });
++    for (const block of shoulder) {
++      addPiece(mason, block, angle, side, { wear: 0.1, bevel: 0.2, rough: COLD, topRough: COLD, topShade: 0.72, footShade: 0.3, hew: 0.12, piece });
++    }
 +  }
 +}
 +
-+// The ring of great slabs before one channel: a level one in the middle, and on
-+// both sides one that stands further out and gets thinner toward the corner.
++// The ring of great slabs before one channel, and the bed under it.
 +function addRim(mason, angle, piece) {
 +  const look = { wear: 0.07, bevel: 0.16, rough: COLD, topRough: COLD, footShade: 0.8, hew: 0.06, piece, hasUnderside: true };
-+  mason.block(outlineOn(angle, [[RIM.out, -10.9], [RIM.out, 10.9], [RIM.inner, 10.9], [RIM.inner, -10.9]]), RIM.bottom + 0.2, RIM.top, { ...look, lean: leanOn(angle, 0.03, 0) });
-+  for (const side of [-1, 1]) {
-+    const corners = [[76.6, 11.3], [76.1, 31.2], [RIM.inner, 24.9], [RIM.inner, 11.3]];
-+    mason.block(outlineOn(angle, corners, side), RIM.bottom, RIM.top + 0.35, { ...look, lean: leanOn(angle, 0.03, -0.085 * side) });
-+  }
-+  // A dark bed under all of it, so that no joint shows the sky.
-+  mason.block(outlineOn(angle, [[73, -30.1], [73, 30.1], [9, 3.7], [9, -3.7]]), RIM.bottom + 0.4, RIM.top - 2.6, { wear: 0, bevel: 0.02, rough: FALLEN, topRough: FALLEN, topShade: 0.15, footShade: 0.05, hew: 0, piece: 40, hasUnderside: true });
++  addPiece(mason, RIM_MIDDLE, angle, 1, look);
++  addPiece(mason, RIM_CORNER, angle, -1, look);
++  addPiece(mason, RIM_CORNER, angle, 1, look);
++  mason.block(outlineOn(angle, [[BED.out, -30.1], [BED.out, 30.1], [9, 3.7], [9, -3.7]]), RIM.bottom + 0.4, BED.top, { wear: 0, bevel: 0.02, rough: FALLEN, topRough: FALLEN, topShade: 0.15, footShade: 0.05, hew: 0, piece: 40, hasUnderside: true });
 +}
 +
 +// The body under the star, from one line halfway between two channels to the
@@ -714,7 +640,7 @@ index 0000000..f14137c
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..9403e83 100644
+index 4c76cef..da71c37 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
 @@ -5,7 +5,9 @@
@@ -797,16 +723,26 @@ index 4c76cef..9403e83 100644
    }
  
    void main() {
-@@ -124,19 +152,22 @@ const STONE_FRAGMENT = `
+@@ -124,19 +152,30 @@ const STONE_FRAGMENT = `
        }
      }
      float rough = vLook.y;
 -    float isBlack = step(2.5, rough);
+-    vec4 broad = texture2D(uStone, skin / 7.3);
+-    vec4 fine = texture2D(uStone, skin.yx / 2.3 + 0.37);
+-    vec2 slope = (broad.xy - 0.5) * 1.5 + (fine.yx - 0.5) * 1.1;
 +    float isCold = step(3.5, rough);
 +    float isBlack = step(2.5, rough) * (1.0 - isCold);
-     vec4 broad = texture2D(uStone, skin / 7.3);
-     vec4 fine = texture2D(uStone, skin.yx / 2.3 + 0.37);
--    vec2 slope = (broad.xy - 0.5) * 1.5 + (fine.yx - 0.5) * 1.1;
++    // The faces of the cold rock are so huge that a small pattern would show as
++    // cloth: there it lies on in much larger pieces, each turned another way.
++    vec2 broadPlace = skin / 7.3;
++    vec2 finePlace = skin.yx / 2.3 + 0.37;
++    if (isCold > 0.5) {
++      broadPlace = vec2(skin.x * 0.83 + skin.y * 0.56, skin.y * 0.83 - skin.x * 0.56) / 41.0;
++      finePlace = vec2(skin.x * 0.92 - skin.y * 0.39, skin.y * 0.92 + skin.x * 0.39) / 15.7 + 0.37;
++    }
++    vec4 broad = texture2D(uStone, broadPlace);
++    vec4 fine = texture2D(uStone, finePlace);
 +    vec2 slope = (broad.xy - 0.5) * 0.8 + (fine.yx - 0.5) * 0.55;
      slope *= 0.5 + min(rough, 2.0) * 0.55;
      facing = normalize(facing - across * slope.x - along * slope.y);
@@ -824,7 +760,7 @@ index 4c76cef..9403e83 100644
      vec2 foldFacing = facing.xz * (step(vec2(0.0), vPlace.xz) * 2.0 - 1.0);
      if (fold.y > fold.x) {
        fold = fold.yx;
-@@ -150,42 +181,105 @@ const STONE_FRAGMENT = `
+@@ -150,42 +189,112 @@ const STONE_FRAGMENT = `
      }
      vec3 place = vec3(fold.x, vPlace.y, fold.y);
      vec3 folded = vec3(foldFacing.x, facing.y, foldFacing.y);
@@ -874,12 +810,12 @@ index 4c76cef..9403e83 100644
 +    float slant = max(toward * 0.85 + 0.15, 0.0);
 +    // The blades stand in the light from all sides.
 +    float isBlade = (1.0 - isStraight) * step(6.95, place.x) * step(place.x, 8.75) * step(place.z, 1.5) * smoothstep(${real(DAIS_HEIGHT - 0.05)}, ${real(DAIS_HEIGHT)}, vPlace.y) * step(vFacing.y, 0.8);
-+    float reach = 1.0 / (1.0 + pow(max(away / 11.5, 0.0), 3.2));
++    float reach = 1.0 / (1.0 + pow(max(away / 14.0, 0.0), 2.7));
 +    float isHigh = smoothstep(2.9, 3.5, vPlace.y);
 +    float looksIn = max(mix(0.10, 1.0, smoothstep(-0.12, 0.2, toward)), isBlade);
 +    vec3 light = vec3(0.92, 0.31, 1.20) * slant * reach * 1.5 * mix(0.05, 1.0, isHigh) * looksIn;
 +    light += mix(vec3(0.10, 0.032, 0.27), vec3(0.34, 0.13, 0.55), smoothstep(-0.6, 0.2, toward + 0.25 * dot(facing, vec3(0.6, 0.0, -0.8)))) * isBlade * mix(1.15, 0.55, clamp((vPlace.y - ${real(DAIS_HEIGHT)}) / ${real(BLADE.height)}, 0.0, 1.0));
-+    float glowReach = exp(-max(away - 9.0, 0.0) / 7.5);
++    float glowReach = exp(-max(away - 9.0, 0.0) / 13.0);
 +    light += vec3(0.27, 0.09, 0.95) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
 +    // Each blade throws a long shadow outward, over the dais and the prow.
 +    float behind = (1.0 - isStraight) * smoothstep(8.3, 8.8, place.x) * smoothstep(17.0, 10.0, place.x) * smoothstep(${real(DAIS_HEIGHT + 0.3)}, ${real(DAIS_HEIGHT + 0.1)}, vPlace.y);
@@ -899,7 +835,7 @@ index 4c76cef..9403e83 100644
 +    inShade = max(inShade, smoothstep(0.0, 0.16, shadeProw) * step(${real(PROW.side)}, reachProw) * smoothstep(0.34, 0.36, slot));
 +    light *= 1.0 - 0.9 * inShade;
 +    // Outward everything turns to indigo and then to black.
-+    light *= mix(vec3(1.0), vec3(0.62, 0.62, 1.0), smoothstep(10.0, 26.0, away)) / (1.0 + pow(max(away / 27.0, 0.0), 5.0));
++    light *= mix(vec3(1.0), vec3(0.62, 0.62, 1.0), smoothstep(18.0, 46.0, away)) / (1.0 + pow(max(away / 42.0, 0.0), 5.0));
 +    // The faces of the prow are never quite lost.
 +    light += vec3(0.058, 0.021, 0.12) * (1.0 - isStraight) * step(8.7, place.x) * smoothstep(15.0, 13.0, place.x) * step(3.45, vPlace.y) * smoothstep(1.2, 0.0, facing.y) * step(vPlace.y, ${real(PROW.height + 0.04)});
  
@@ -938,8 +874,15 @@ index 4c76cef..9403e83 100644
 +    float coldFace = 0.26 + 0.82 * smoothstep(0.25, 0.92, outward) + 0.28 * max(facing.y, 0.0);
 +    // All of the body under the rim is lit alike.
 +    coldFace = mix(coldFace, 1.0, smoothstep(-13.9, -14.1, vPlace.y));
-+    float streaks = 0.82 + 0.36 * texture2D(uStone, vec2(skin.x / 9.0, skin.y / 61.0)).w;
-+    streaks *= 1.0 - 0.10 * smoothstep(0.46, 0.5, abs(fract(skin.y / 11.0 + 0.04 * broad.w) - 0.5));
++    // Great uneven stains, some dark and some pale, faint streaks where water ran
++    // down, and here and there a piece of a level line.
++    float stains = texture2D(uStone, vec2(skin.x * 0.97 + skin.y * 0.26, skin.y * 0.97 - skin.x * 0.26) / 173.0 + 0.21).w;
++    float worn = stains * 0.5 + broad.w * 0.35 + fine.w * 0.15;
++    float runs = texture2D(uStone, vec2(skin.x / 37.0 + stains * 0.12, skin.y / 310.0)).w;
++    float streaks = 0.42 + 0.85 * smoothstep(0.30, 0.66, worn) + 0.5 * (runs - 0.5);
++    float level = abs(vPlace.y + 63.0 + 9.0 * (stains - 0.5));
++    level = min(level, abs(vPlace.y + 97.0 - 7.0 * (stains - 0.5)));
++    streaks *= 1.0 - 0.2 * smoothstep(0.7, 0.1, level) * smoothstep(0.45, 0.6, fine.w);
 +    light = mix(light, light * 0.3 + vec3(0.058, 0.056, 0.063) * (0.35 + 0.65 * max(facing.y, 0.0)), isBlack);
 +    light = mix(light, light * 0.12 + COLD_LIGHT * coldFace * streaks, isCold);
  
@@ -950,7 +893,7 @@ index 4c76cef..9403e83 100644
  
      vec3 way = vPlace - cameraPosition;
      float far = length(way);
-@@ -194,8 +288,8 @@ const STONE_FRAGMENT = `
+@@ -194,8 +303,8 @@ const STONE_FRAGMENT = `
    }
  `;
  
@@ -961,7 +904,7 @@ index 4c76cef..9403e83 100644
  const WATER_VERTEX = `
    varying vec3 vPlace;
    void main() {
-@@ -204,14 +298,13 @@ const WATER_VERTEX = `
+@@ -204,14 +313,13 @@ const WATER_VERTEX = `
    }
  `;
  
@@ -977,7 +920,7 @@ index 4c76cef..9403e83 100644
    ${GLOW}
  
    // The slope of long, silky waves that hardly rise.
-@@ -269,21 +362,23 @@ const WATER_FRAGMENT = `
+@@ -269,21 +377,23 @@ const WATER_FRAGMENT = `
      vec3 bounced = reflect(way, facing);
      bounced.y = abs(bounced.y);
      float grazing = 1.0 - max(dot(-way, facing), 0.0);
@@ -1008,7 +951,7 @@ index 4c76cef..9403e83 100644
      vec4 blade = bladeLight(vPlace, bounced);
      mirrored = mix(mirrored, blade.rgb, blade.a);
      vec3 colour = mix(milk, mirrored, mirror);
-@@ -350,12 +445,17 @@ const FLARE_VERTEX = `
+@@ -350,12 +460,17 @@ const FLARE_VERTEX = `
    void main() {
      vec3 middle = flare.xyz;
      vKind = flare.w;
@@ -1028,7 +971,7 @@ index 4c76cef..9403e83 100644
      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
      vec3 toEye = normalize(cameraPosition - middle);
-@@ -375,17 +475,11 @@ const FLARE_FRAGMENT = `
+@@ -375,17 +490,11 @@ const FLARE_FRAGMENT = `
      float edge = max(0.0, 1.0 - length(vCorner));
      vec3 light = vec3(0.0);
      if (vKind < 0.5) {
@@ -1049,7 +992,7 @@ index 4c76cef..9403e83 100644
      }
      gl_FragColor = vec4(light * edge * vShare, 1.0);
    }
-@@ -413,6 +507,7 @@ const BEAM_FRAGMENT = `
+@@ -413,6 +522,7 @@ const BEAM_FRAGMENT = `
      float aside = abs(vCorner.x);
      float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
      light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
@@ -1057,7 +1000,7 @@ index 4c76cef..9403e83 100644
      gl_FragColor = vec4(vec3(0.92, 0.97, 1.0) * light, 1.0);
    }
  `;
-@@ -421,6 +516,7 @@ const BEAM_FRAGMENT = `
+@@ -421,6 +531,7 @@ const BEAM_FRAGMENT = `
  // keeps the same objects, so a value set once holds for all.
  export function createShades(THREE, shared) {
    const made = [];
@@ -1461,6 +1404,208 @@ index 2fe31ab..6e68ec6 100644
 +      material.dispose();
 +    },
 +  };
++}
+diff --git a/main-site/js/explore/rooms/galaxy-pools-slabs.js b/main-site/js/explore/rooms/galaxy-pools-slabs.js
+new file mode 100644
+index 0000000..75e6a39
+--- /dev/null
++++ b/main-site/js/explore/rooms/galaxy-pools-slabs.js
+@@ -0,0 +1,196 @@
++// Explore: the loose rock round the star of the Galaxy Pools, as plain lists: the
++// fallen slabs between the arms, the broad ledges and cut blocks at the mouths of
++// the channels, and the ring of huge slabs. The stone is cut from these lists
++// (galaxy-pools-rock.js), and the same lists say how high the rock is under an orb
++// (galaxy-pools-plan.js), so the two can never disagree.
++//
++// Every piece is { corners, bottom, top, lean }, and sometimes `foot` and
++// `topShade`. Corners are [out, aside] of a line that runs out from the middle: a
++// channel, or for the fallen slabs the line halfway between two of them. `top` is
++// the height at the first corner, and `lean` is how much it rises for each metre
++// [outward, aside].
++import { chanceAt } from "./galaxy-pools-shape.js";
++
++const EIGHTH = Math.PI / 4;
++
++// The floor of a channel goes on beyond the arms in broad low ledges, [out where
++// it ends, height], to the rim.
++export const LEDGES = [[61.5, -7.4], [65.5, -8.3], [69, -9.2]];
++// The ring of great slabs: how far out their fronts stand, and their upper and
++// lower side.
++export const RIM = { out: 75, top: -10, bottom: -15, inner: 61 };
++// The two cut blocks at the mouth of each channel, as [out, aside] of the
++// corners of their level top and of their foot.
++export const GATE = {
++  corners: [[57.2, 8.5], [72.6, 15.2], [72.4, 18.6], [58.4, 20.4]],
++  foot: [[57.9, 5.6], [73.4, 6.9], [73.2, 18.9], [58.4, 20.6]],
++  bottom: -11,
++  top: 1.5,
++  lean: [0, 0],
++};
++// The dark fields between the arms: their height at the notch, and how they fall.
++const FIELD = { from: 22, top: 0.6, slope: 0.2 };
++// A dark bed under all of it, so that no joint shows the sky.
++export const BED = { out: 73, top: RIM.top - 2.6 };
++
++// The slabs of one field: [from, to] outward, [from, to] aside, how far it lies
++// above the slope, and how it leans aside. Each row's outer edge lies over the
++// inner edge of the next, like tiles on a roof.
++const FIELD_ROWS = [
++  [21, 33, -6, 6, 0, 0.02],
++  [31, 42, -10, -0.4, 0.1, 0.05], [30.5, 43.5, 0.1, 10.5, -0.35, -0.03],
++  [40.5, 53, -14, -5.2, -0.2, 0.02], [41.5, 51, -4.8, 4.4, 0.25, -0.05], [41, 54, 4.9, 14, 0.05, 0.04],
++  [50, 63, -17.5, -8.6, 0.55, 0.05], [49, 61, -8.1, 0.3, -0.25, 0.02], [51.5, 64, 0.7, 8.4, 0.4, -0.06], [50, 62, 8.8, 17.5, -0.1, -0.02],
++  [59, 71, -9.5, -2.8, -0.2, 0.07], [60, 69.5, -2.4, 3.6, 0.3, 0.02], [58.5, 72, 4, 9.8, -0.45, -0.05],
++  [68, 78.5, -7.5, -0.3, -0.1, 0.03], [67, 77, 0.2, 7.5, 0.35, -0.04],
++];
++export const FIELD_SLABS = FIELD_ROWS.map(([from, to, left, right, lift, leanAside], index) => {
++  // Its corners are broken off here and there.
++  const cut = 0.8 + 2.4 * chanceAt(index, 1, 31);
++  const slant = (chanceAt(index, 2, 31) - 0.5) * 2.4;
++  const top = FIELD.top - (from - FIELD.from) * FIELD.slope + lift - 0.45;
++  return {
++    corners: [[from, left + 0.4], [to - cut, left], [to + slant * 0.4, left + cut], [to - slant * 0.5, right - 0.6], [to - 1.6 - slant * 0.4, right], [from + 0.3, right - 0.5]],
++    bottom: Math.max(top - 7, RIM.bottom + 1.4),
++    top,
++    lean: [-FIELD.slope + 0.07 + (chanceAt(index, 3, 31) - 0.5) * 0.04, leanAside],
++    topShade: 0.75 + 0.25 * chanceAt(index, 4, 31),
++  };
++});
++
++// What lies between a gate and the field, on one side of a channel. Beside the
++// straight ones long flat ledges lie one on the other.
++export const STRAIGHT_SHOULDER = [
++  { corners: [[55, 17], [69.6, 17], [70.2, 27.6], [66.5, 27.2], [57, 23.2]], bottom: -3.5, top: 0.3, lean: [0.012, 0.012] },
++  { corners: [[56, 17], [72.9, 17], [72.2, 29.3], [58, 23.6]], bottom: -7.2, top: -3.35, lean: [-0.012, -0.012] },
++  { corners: [[57, 17], [71.2, 17], [71.6, 29], [59, 24]], bottom: -11.5, top: -7, lean: [0.01, 0.01] },
++];
++// Beside the diagonal ones cut blocks climb in steps, from a low cube at the foot
++// of the gate.
++export const DIAGONAL_SHOULDER = [
++  { corners: [[69.5, 13.2], [74.6, 13.6], [74.3, 20.4], [69, 20]], bottom: -11, top: -6.2, lean: [0.03, 0.03] },
++  { corners: [[65, 19.6], [71.6, 19.2], [71.9, 24], [65.4, 24.3]], bottom: -11.5, top: -3, lean: [-0.05, -0.05] },
++  { corners: [[62, 23.4], [70.2, 23.8], [69.6, 28.4], [63, 25.8]], bottom: -11.5, top: -0.9, lean: [0.03, 0.03] },
++  { corners: [[57, 18.4], [65.8, 18.8], [66.2, 23.7], [58, 23.8]], bottom: -11, top: 0.7, lean: [-0.03, -0.03] },
++];
++
++// The broken pieces of the broad ledges at the mouth of a channel.
++function makeLedgePieces() {
++  const pieces = [];
++  let from = 57.9;
++  LEDGES.forEach(([to, height], index) => {
++    // Each ledge is broken in three, and no two breaks are in line.
++    const first = -2.6 + 3.4 * chanceAt(index, 1, 41);
++    const breaks = [-9.6, first - 0.2, first + 4.4, 9.6];
++    for (let part = 0; part < 3; part += 1) {
++      const bulge = (chanceAt(index, part, 43) - 0.3) * 1.5;
++      pieces.push({
++        corners: [[from - 1.2, breaks[part]], [to + bulge * 0.4, breaks[part]], [to + bulge, (breaks[part] + breaks[part + 1]) / 2], [to + bulge * 0.2, breaks[part + 1] - 0.12], [from - 1.2, breaks[part + 1] - 0.12]],
++        bottom: -12,
++        top: height + (part - 1) * 0.07,
++        lean: [-0.035, 0],
++      });
++    }
++    from = to;
++  });
++  return pieces;
++}
++export const LEDGE_PIECES = makeLedgePieces();
++
++// The rim before one channel: a level slab in the middle, and beside it one that
++// stands further out and gets thinner toward the corner.
++export const RIM_MIDDLE = { corners: [[RIM.out, -10.9], [RIM.out, 10.9], [RIM.inner, 10.9], [RIM.inner, -10.9]], bottom: RIM.bottom + 0.2, top: RIM.top, lean: [0.03, 0] };
++export const RIM_CORNER = { corners: [[76.6, 11.3], [76.1, 31.2], [RIM.inner, 24.9], [RIM.inner, 11.3]], bottom: RIM.bottom, top: RIM.top + 0.35, lean: [0.03, -0.085] };
++
++// How far a place is outside of each edge of an outline (less than 0 inside),
++// told to `tell(index, far)`. Works for outlines that run either way round.
++function measureEdges(corners, out, aside, tell) {
++  let area = 0;
++  for (let index = 0; index < corners.length; index += 1) {
++    const [here, hereAside] = corners[index];
++    const [next, nextAside] = corners[(index + 1) % corners.length];
++    area += here * nextAside - next * hereAside;
++  }
++  for (let index = 0; index < corners.length; index += 1) {
++    const [here, hereAside] = corners[index];
++    const [next, nextAside] = corners[(index + 1) % corners.length];
++    const cross = (next - here) * (aside - hereAside) - (nextAside - hereAside) * (out - here);
++    tell(index, (-Math.sign(area) * cross) / Math.hypot(next - here, nextAside - hereAside));
++  }
++}
++
++// The narrow joints between the slabs count as closed, or an orb would sink into
++// them: a slab reaches this far over its own edge.
++const JOINT = 0.35;
++
++// How high this piece is at a place, or -Infinity beside it.
++function pieceHeightAt({ corners, foot, bottom, top, lean }, out, aside) {
++  const beyond = [];
++  let farthest = -Infinity;
++  measureEdges(corners, out, aside, (index, far) => {
++    beyond[index] = far;
++    farthest = Math.max(farthest, far);
++  });
++  const height = top + lean[0] * (out - corners[0][0]) + lean[1] * (aside - corners[0][1]);
++  if (farthest <= JOINT) {
++    return height;
++  }
++  if (foot === undefined) {
++    return -Infinity;
++  }
++  // On a side that leans: as far down as it is on the way from the edge of the
++  // top to the same edge of the foot.
++  let down = 0;
++  measureEdges(foot, out, aside, (index, far) => {
++    if (far >= 0) {
++      down = 1;
++    } else if (beyond[index] > 0) {
++      down = Math.max(down, beyond[index] / (beyond[index] - far));
++    }
++  });
++  if (down >= 1) {
++    return -Infinity;
++  }
++  return height + (bottom - height) * down;
++}
++
++// The highest of several pieces at a place.
++function highestOf(pieces, out, aside) {
++  let highest = -Infinity;
++  for (const piece of pieces) {
++    highest = Math.max(highest, pieceHeightAt(piece, out, aside));
++  }
++  return highest;
++}
++
++const SIDES = {
++  straight: [GATE, RIM_CORNER, ...STRAIGHT_SHOULDER],
++  diagonal: [GATE, RIM_CORNER, ...DIAGONAL_SHOULDER],
++};
++const MIDDLES = [RIM_MIDDLE, ...LEDGE_PIECES];
++
++// The height of the rock outside of the arms, or null beside it.
++export function rockHeightAt(x, z) {
++  const far = Math.hypot(x, z);
++  const angle = Math.atan2(x, z);
++  // From the nearest channel, where the pieces on both sides mirror each other.
++  const channel = Math.round(angle / EIGHTH);
++  const fromChannel = angle - channel * EIGHTH;
++  const out = far * Math.cos(fromChannel);
++  const aside = far * Math.sin(fromChannel);
++  let side = SIDES.straight;
++  if (Math.abs(channel) % 2 === 1) {
++    side = SIDES.diagonal;
++  }
++  let highest = Math.max(highestOf(MIDDLES, out, aside), highestOf(side, out, Math.abs(aside)));
++  // From the line halfway between two channels.
++  const fromMiddle = angle - (Math.floor(angle / EIGHTH) + 0.5) * EIGHTH;
++  highest = Math.max(highest, highestOf(FIELD_SLABS, far * Math.cos(fromMiddle), far * Math.sin(fromMiddle)));
++  if (out < BED.out) {
++    highest = Math.max(highest, BED.top);
++  }
++  if (highest === -Infinity) {
++    return null;
++  }
++  return highest;
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-stone.js b/main-site/js/explore/rooms/galaxy-pools-stone.js
 index 2960539..ad7de16 100644
@@ -1899,11 +2044,14 @@ index acdc989..086a8cd 100644
      pushes.fill(0);
      ringIn -= STEP_SECONDS;
 diff --git a/main-site/js/explore/rooms/galaxy-pools.js b/main-site/js/explore/rooms/galaxy-pools.js
-index 49ece66..767edb7 100644
+index 49ece66..86c4ed4 100644
 --- a/main-site/js/explore/rooms/galaxy-pools.js
 +++ b/main-site/js/explore/rooms/galaxy-pools.js
-@@ -8,16 +8,17 @@
+@@ -6,18 +6,20 @@
+ // made below by createRoom(), with the same doors as the scenes there, and `room`
+ // is what every room map has (see ../room-world.js). The rest of it:
  //   galaxy-pools-plan.js    measures, and where one can stand
++//   galaxy-pools-slabs.js   where the loose rock round the star lies
  //   galaxy-pools-shape.js   how stone is cut
  //   galaxy-pools-stone.js   the star, one quarter of it
 +//   galaxy-pools-rock.js    the slabs round the star and the body of stone under it
@@ -1923,7 +2071,7 @@ index 49ece66..767edb7 100644
  import { makeQuarter } from "./galaxy-pools-stone.js";
  import { createRipples } from "./galaxy-pools-water.js";
  
-@@ -40,17 +41,19 @@ function makeFlares(THREE) {
+@@ -40,17 +42,19 @@ function makeFlares(THREE) {
    const flares = [];
    for (let channel = 0; channel < 8; channel += 1) {
      const angle = (channel * Math.PI) / 4;
@@ -1947,7 +2095,7 @@ index 49ece66..767edb7 100644
        }
      }
    }
-@@ -127,9 +130,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -127,9 +131,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
    stars.frustumCulled = false;
    stars.renderOrder = -2;
    scene.add(stars);
@@ -1961,7 +2109,7 @@ index 49ece66..767edb7 100644
    function applySize() {
      finish.setSize(canvas.width, canvas.height);
    }
-@@ -150,6 +157,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -150,6 +158,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
      shared.uSeconds.value = seconds;
      shared.uTurn.value.set(Math.cos(turn), Math.sin(turn));
      shared.uPixels.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
@@ -1969,7 +2117,7 @@ index 49ece66..767edb7 100644
      renderer.info.reset();
      finish.render(scene, camera);
    }
-@@ -173,6 +181,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -173,6 +182,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
            item.geometry.dispose();
          }
        });
@@ -1977,7 +2125,7 @@ index 49ece66..767edb7 100644
        shades.dispose();
        pictures.dispose();
        ripples.dispose();
-@@ -192,6 +201,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -192,6 +202,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
        setTurn(value) {
          turn = value;
        },

@@ -596,7 +596,7 @@ index a315e9b..6cbc2bb 100644
    addLedgeStones(loose, random, quality, land);
    await addRubble(loose, random, quality, land, breathe);
 diff --git a/main-site/js/explore/ponds/valley-eternity-around-look.js b/main-site/js/explore/ponds/valley-eternity-around-look.js
-index 8139452..93e3147 100644
+index 8139452..a18f617 100644
 --- a/main-site/js/explore/ponds/valley-eternity-around-look.js
 +++ b/main-site/js/explore/ponds/valley-eternity-around-look.js
 @@ -10,7 +10,7 @@ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise
@@ -727,7 +727,7 @@ index 8139452..93e3147 100644
      if (!isRock) {
        cracks = near.b * 0.10 * close + broad.b * 0.16;
        grime = grime * 1.5 - 0.10 * smoothstep(0.56, 0.72, near.g * 0.6 + broad.g * 0.4);
-@@ -241,13 +310,20 @@ const STONE_FRAGMENT = `
+@@ -241,13 +310,40 @@ const STONE_FRAGMENT = `
      // Fine speckle for whoever is close by.
      float speck = texture2D(grain, (vPlace.xz + vPlace.y * vec2(0.71, 0.53)) / 1.43).g - 0.5;
      float byTheEye = 1.0 - smoothstep(4.0, 20.0, away);
@@ -739,6 +739,26 @@ index 8139452..93e3147 100644
 +      vec4 wall = grainAt(vPlace / 74.0 + 0.63, share);
 +      light -= (0.30 * wall.b - 0.10 * (wall.g - 0.5)) * smoothstep(0.85, 0.5, facing.y);
 +    }
++    // The great flat wall behind you is broken into plates with stepped joints, and the
++    // slate boulder has leaning ribs and fine pits. Each plate has its own tone.
++    float brokenUp = 0.0;
++    if (kind < 0.5 && facing.y < 0.6) {
++      float isSheer = smoothstep(90.0, 95.0, vPlace.z) * smoothstep(-52.0, -48.0, vPlace.x);
++      float isSlate = step(0.55, vPaint.a) * smoothstep(-57.0, -60.0, vPlace.x) * smoothstep(-13.0, -9.0, vPlace.z) * smoothstep(60.0, 56.0, vPlace.z);
++      brokenUp = max(isSheer, isSlate);
++      if (brokenUp > 0.0) {
++        vec2 plate = vec2(vPlace.x / 6.5, vPlace.y / 9.0);
++        if (isSlate > isSheer) {
++          plate = vec2((vPlace.z + vPlace.y * 0.42) / 6.0, (vPlace.y - vPlace.z * 0.3) / 26.0);
++        }
++        plate += (vec2(broad.g, near.g) - 0.5) * 0.35;
++        vec2 large = sheetsAt(plate, 0.05 + 0.0006 * away);
++        vec2 small = sheetsAt(plate * 2.6 + 3.0, 0.08 + 0.0012 * away);
++        light += brokenUp * ((large.y - 0.55) * 0.20 + (small.y - 0.5) * 0.11);
++        light -= brokenUp * (0.17 * large.x + 0.08 * small.x * small.y);
++        light -= isSlate * 0.16 * smoothstep(0.58, 0.7, noise(vPlace.zy * vec2(1.7, 2.3)) * (0.6 + 0.5 * near.g)) * (1.0 - smoothstep(60.0, 120.0, away));
++      }
++    }
      // Seams between the stones are dark; bleached faces are nearly white, and cut
      // marble is whiter still.
      light -= 0.25 * smoothstep(0.55, 0.1, open);
@@ -749,7 +769,7 @@ index 8139452..93e3147 100644
      vec4 wideGrain = texture2D(grain, vPlace.xz / 83.0 + 0.21);
      light -= plain * (0.24 + 0.55 * wideGrain.b - 0.5 * (wideGrain.g - 0.5));
      light = light * 1.22 + 0.10;
-@@ -268,7 +344,8 @@ const STONE_FRAGMENT = `
+@@ -268,7 +364,8 @@ const STONE_FRAGMENT = `
      light = max(light, 0.17 + 0.3 * light);
      if (kind > 4.5) {
        // White dust lies in soft waves, a little bluer in every hollow.
@@ -759,7 +779,15 @@ index 8139452..93e3147 100644
      } else if (kind > 0.5) {
        light -= 0.03 + 0.12 * (0.55 - near.g);
      }
-@@ -287,18 +364,28 @@ const STONE_FRAGMENT = `
+@@ -276,6 +373,7 @@ const STONE_FRAGMENT = `
+     if (kind < 0.5) {
+       // Walls that look at the star keep a clear blue tint and all their grain.
+       light -= (0.10 + 0.08 * (0.62 - near.g)) * key * smoothstep(0.75, 0.3, facing.y);
++      light -= 0.05 * brokenUp;
+     }
+     vec3 colour = stoneColour(light);
+     if (isRock) {
+@@ -287,18 +385,28 @@ const STONE_FRAGMENT = `
        vec4 dye = texture2D(dyes, vec2(atan(fromMiddle.x, fromMiddle.y) / 6.2831853 + 0.5 + sway, (vPlace.y + (broad.g - 0.5) * 9.0) / ${glsl(DYE_HEIGHT)}));
        float around = atan(fromMiddle.x, fromMiddle.y);
        float ragged = textureLod(grain, vec2(around * 3.978874, vPlace.y / 90.0), clamp(log2(away / 9.0), 0.0, 6.0)).g;
@@ -781,16 +809,16 @@ index 8139452..93e3147 100644
 +      float corner = smoothstep(15.0, 12.0, length(vPlace.xz - vec2(-1.0, 6.0))) * smoothstep(0.7, 0.9, facing.y) * (1.0 - smoothstep(24.0, 60.0, away));
 +      if (corner > 0.0) {
 +        vec2 bent = vPlace.xz * vec2(0.29, 0.36) + vec2(near.g, broad.g) * 0.14;
-+        vec2 sheets = sheetsAt(bent, 0.035 + 0.003 * away);
++        vec2 sheets = sheetsAt(bent, 0.026 + 0.0026 * away);
 +        vec2 small = sheetsAt(bent * 2.7 + 4.0, 0.05 + 0.006 * away);
-+        float open = sheets.x * smoothstep(0.32, 0.5, near.g + 0.2 * sheets.y) + 0.55 * small.x * smoothstep(0.52, 0.66, broad.g * 0.6 + small.y * 0.4);
++        float split = sheets.x * smoothstep(0.32, 0.5, near.g + 0.2 * sheets.y) + 0.4 * small.x * smoothstep(0.52, 0.66, broad.g * 0.6 + small.y * 0.4);
 +        colour *= vec3(1.0) - corner * (0.12 + 0.88 * sheets.y) * vec3(0.10, 0.05, 0.02);
-+        colour = mix(colour, vec3(0.42, 0.60, 0.76), corner * 0.62 * min(open, 1.0));
++        colour = mix(colour, vec3(0.52, 0.68, 0.82), corner * 0.5 * min(split, 1.0) * (0.45 + 0.55 * smoothstep(0.42, 0.62, broad.g)));
 +      }
      } else if (kind < 2.5) {
        // Dull old gold, with a bloom on it, bright along its worn edges.
        float worn = smoothstep(0.5, 0.75, near.g + vShade.w * 0.35);
-@@ -308,28 +395,27 @@ const STONE_FRAGMENT = `
+@@ -308,28 +416,27 @@ const STONE_FRAGMENT = `
        gold += vec3(0.42, 0.36, 0.24) * pow(max(dot(shine, lightWay), 0.0), 22.0) * vShade.y * (1.0 - vPaint.a * 0.3);
        colour = gold;
      } else if (kind < 3.5) {
@@ -833,7 +861,7 @@ index 8139452..93e3147 100644
      colour += vec3(0.20, 0.04, 0.22) * magenta * (0.75 + 0.25 * sin(seconds * 1.3));
      colour *= 1.0 - wetness * 0.16 * smoothstep(0.2, 0.9, facing.y);
  
-@@ -340,11 +426,18 @@ const STONE_FRAGMENT = `
+@@ -340,11 +447,20 @@ const STONE_FRAGMENT = `
      float low = exp(-max(vPlace.y + 0.5, 0.0) / 15.0);
      float eyeLow = exp(-max(cameraPosition.y, 0.0) / 26.0);
      float drift = noise(vPlace.xz * 0.035 + seconds * 0.02) * 0.6 + noise(vPlace.xy * 0.08 - seconds * 0.015) * 0.4;
@@ -847,14 +875,16 @@ index 8139452..93e3147 100644
 +    // A bank of it lies in the gap, and a thin veil at the feet of the tower, the lid
 +    // and the posts.
 +    vec2 toGap = (vPlace.xz - vec2(-68.0, 106.0)) / 32.0;
-+    float bank = exp(-dot(toGap, toGap)) * smoothstep(24.0, 2.0, vPlace.y + 7.0 * drift) * smoothstep(18.0, 70.0, away);
-+    colour = mix(colour, vec3(0.65, 0.77, 0.885) * (0.9 + 0.1 * eyeLow), 0.78 * bank * airShare / (0.4 + 0.6 * airShare));
++    float bank = exp(-dot(toGap, toGap)) * smoothstep(30.0, 4.0, vPlace.y + 9.0 * drift) * smoothstep(18.0, 70.0, away);
++    // What stands behind it is pale all the way up.
++    bank = max(bank, 0.42 * smoothstep(100.0, 112.0, vPlace.z) * smoothstep(-52.0, -56.0, vPlace.x) * smoothstep(60.0, 40.0, vPlace.y));
++    colour = mix(colour, vec3(0.65, 0.77, 0.885) * (0.9 + 0.1 * eyeLow), 0.92 * bank * airShare / (0.4 + 0.6 * airShare));
 +    float veil = smoothstep(-108.0, -130.0, vPlace.z) * smoothstep(17.0, 0.0, vPlace.y + 5.0 * drift) * smoothstep(30.0, 100.0, away);
 +    colour = mix(colour, vec3(0.573, 0.718, 0.84), 0.42 * veil);
      // The far edge of the white plain goes under in the dark.
      float edge = length(vPlace.xz - vec2(-5.0, -35.0));
      colour = mix(colour, farColour, smoothstep(6.0, -34.0, vPlace.y) * max(smoothstep(190.0, 330.0, edge), smoothstep(-34.0, -60.0, vPlace.y)));
-@@ -570,9 +663,9 @@ export function makeDiscGlow(THREE, shared) {
+@@ -570,9 +686,9 @@ export function makeDiscGlow(THREE, shared) {
      depthWrite: false,
      fog: false,
    });

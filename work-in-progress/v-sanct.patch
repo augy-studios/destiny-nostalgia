@@ -12,7 +12,7 @@ index b788256..a843e61 100644
    // Green air, white falls and pink blossom.
    "boundless-horizon": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..36c8124 100644
+index 6c1a2f5..e5bd198 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -153,11 +153,12 @@ export const EXPLORE_MAPS = [
@@ -25,7 +25,7 @@ index 6c1a2f5..36c8124 100644
 -      spot("islands", "The ruins on the left", [-50, 7.5, -18], 0.6, -0.12),
 -      spot("dark-wall", "The big dark wall", [44, 6, 16], -1.05, 0.16),
 -      spot("mind", "Face to face with it", [0, 12, -44], 0, 0.1),
-+      spot("islands", "The lilies on the left", [-61, 8.6, -28], -0.3, 0),
++      spot("islands", "The lilies on the left", [-60.3, 8.6, -27.4], -0.3, 0),
 +      spot("right-lawn", "The lawn on the right", [57, 5.4, -19], 0.12, 0.06),
 +      spot("dark-wall", "The big dark wall", [30, 6, 10], -0.98, 0.26),
 +      spot("mind", "Face to face with it", [0, 10, -14], 0, 0.12),
@@ -33,7 +33,7 @@ index 6c1a2f5..36c8124 100644
        spot("above", "High above it all", [0, 50, 40], 0, -0.6),
      ],
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-arena.js b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
-index d0d28dd..3a3579c 100644
+index d0d28dd..cfc54c8 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 @@ -1,11 +1,12 @@
@@ -129,20 +129,21 @@ index d0d28dd..3a3579c 100644
  }
  
  // The slabs of the fan, in the attributes the pond's own slabs have: colour
-@@ -100,9 +126,9 @@ export function makeSlabs(THREE, random, tile, isPlain) {
+@@ -100,10 +126,9 @@ export function makeSlabs(THREE, random, tile, isPlain) {
      // Soil in the joints, so that no milk shows between the slabs.
      addFace(corners.map((place) => { return [Math.sin(place[0]) * place[1], level - 0.06, Math.cos(place[0]) * place[1] + FAN.z]; }), [0.22, 0.22, 0.22, 0.22], 0.75);
      const shade = 0.86 + random() * 0.26;
 -    let moss = 0.12 + 0.3 * random();
 -    if (Math.abs(middleX) > 4) {
 -      moss = moss + 0.3;
-+    let moss = 0.03 + 0.12 * random();
-+    if (middleX < 5) {
-+      moss = moss + 0.74 + 0.14 * random();
-     }
+-    }
++    // Where the floor is grown over is worked out for every spot of it by the
++    // slabs' material (fanTheSlabs), so that no slab is green as a whole.
++    const moss = 0.1;
      const inner = outline.map((point) => { return [point[0] + (middleX - point[0]) * 0.018, point[1] + 0.012, point[2] + (middleZ - point[2]) * 0.018]; });
      addFace(inner, inner.map(() => { return shade; }), moss);
-@@ -157,24 +183,29 @@ export function floorTopAt(pointX, pointZ) {
+     for (let index = 0; index < outline.length; index += 1) {
+@@ -157,24 +182,29 @@ export function floorTopAt(pointX, pointZ) {
    if (!isOld && outlineShare(pointX, pointZ) > 1) {
      return null;
    }
@@ -181,7 +182,7 @@ index d0d28dd..3a3579c 100644
        }
      }
      for (let row = 0; row < rows; row += 1) {
-@@ -184,11 +215,7 @@ export function addBeds(heap, gap) {
+@@ -184,11 +214,7 @@ export function addBeds(heap, gap) {
          if (corners.every((corner) => { return corner.amount < 0.02; })) {
            continue;
          }
@@ -194,7 +195,7 @@ index d0d28dd..3a3579c 100644
        }
      }
    }
-@@ -208,10 +235,6 @@ const STONES = [
+@@ -208,10 +234,6 @@ const STONES = [
    { x: -30.4, z: -1.5, height: 5.4, turn: 0.9, leanX: 0.02, leanZ: 0.24, cap: 1 },
    { x: -32.8, z: -9.5, height: 4.0, turn: -0.9, leanX: 0.02, leanZ: -0.08, cap: 0 },
    { x: -27.4, z: 8.4, height: 5.6, turn: -1.1, leanX: -0.05, leanZ: 0.05, cap: 1 },
@@ -205,7 +206,7 @@ index d0d28dd..3a3579c 100644
    { x: -38.6, z: 17.6, height: 6.2, turn: 1.2, leanX: -0.04, leanZ: 0.05, cap: 0 },
  ];
  
-@@ -278,158 +301,64 @@ export function addVexStone(THREE, heap, drips, random, options) {
+@@ -278,158 +300,64 @@ export function addVexStone(THREE, heap, drips, random, options) {
    }
  }
  
@@ -392,7 +393,7 @@ index d0d28dd..3a3579c 100644
  // The round pale drum that stands in the milk front-right: two courses, the
  // upper one half gone.
  function addDrum(THREE, heap, random, quality) {
-@@ -472,7 +401,21 @@ function addMarker(THREE, heap, random, x, z) {
+@@ -472,7 +400,33 @@ function addMarker(THREE, heap, random, x, z) {
  const FLOATING = { x: 17.6, z: 10.4, turn: -0.4 };
  // The ragged lower edge of its pale stone, from left to right: x across its
  // front and the height (metres) it is broken away to. A wide arch on the right.
@@ -403,19 +404,31 @@ index d0d28dd..3a3579c 100644
 +// stands (x, z), how high its shoulder is, where it ends at the top [x, y, z],
 +// and how far out and how light the plate to its right is.
 +const HULL = [
-+  { x: -6.6, z: -1.6, shoulder: 15.8, top: [-2.7, 20.6, -1.3], out: 0, shade: 0.86 },
-+  { x: -5.0, z: 3.0, shoulder: 16.4, top: [-2.5, 21.2, 0.9], out: 0.12, shade: 0.98 },
-+  { x: -1.3, z: 5.4, shoulder: 18.6, top: [-1.1, 22.3, 2.5], out: 0.3, shade: 1.16 },
-+  { x: 3.9, z: 4.7, shoulder: 17.8, top: [1.7, 21.3, 2.3], out: 0.05, shade: 1.06 },
-+  { x: 6.7, z: 1.3, shoulder: 16.8, top: [3.3, 22.0, 0.7], out: 0.16, shade: 0.98 },
-+  { x: 6.2, z: -3.5, shoulder: 16.2, top: [3.1, 20.8, -1.8], out: 0.04, shade: 0.92 },
-+  { x: 1.4, z: -5.3, shoulder: 16.6, top: [0.8, 20.5, -2.7], out: 0.14, shade: 0.88 },
-+  { x: -4.3, z: -4.7, shoulder: 16.0, top: [-2.0, 20.3, -2.5], out: 0.06, shade: 0.84 },
++  { x: -6.8, z: -2.2, shoulder: 15.6, top: [-3.6, 20.4, -1.6], out: 0, shade: 0.74 },
++  { x: -5.2, z: 3.0, shoulder: 16.2, top: [-3.0, 21.0, 1.4], out: 0.3, shade: 0.9 },
++  { x: -1.3, z: 5.4, shoulder: 18.8, top: [-1.1, 22.4, 2.7], out: 0.5, shade: 1.3 },
++  { x: 3.9, z: 4.7, shoulder: 18.2, top: [2.2, 21.4, 2.5], out: 0.05, shade: 1.04 },
++  { x: 6.8, z: 1.3, shoulder: 16.4, top: [4.4, 21.2, 0.5], out: 0.36, shade: 0.82 },
++  { x: 5.6, z: -4.4, shoulder: 16.6, top: [3.4, 20.4, -2.6], out: 0.1, shade: 0.68 },
++  { x: -4.6, z: -4.9, shoulder: 15.4, top: [-2.6, 20.0, -2.9], out: 0.24, shade: 0.8 },
 +];
++// Thick panels that lie on the hull's plates, a step proud of them: the side they
++// lie on, whether on the slanted plate over the shoulder, the part of the plate
++// they cover [left, right, foot, top] (0 to 1), and how light they are.
++const PANELS = [
++  { side: 3, isUpper: false, part: [0.16, 0.98, 0.42, 0.97], shade: 1.16 },
++  { side: 5, isUpper: true, part: [0.06, 0.58, 0.12, 0.92], shade: 1.02 },
++  { side: 5, isUpper: false, part: [0.4, 0.95, 0.5, 0.96], shade: 0.9 },
++  { side: 0, isUpper: true, part: [0.1, 0.9, 0.08, 0.6], shade: 1.06 },
++  { side: 2, isUpper: true, part: [0.36, 0.95, 0.1, 0.88], shade: 1.22 },
++];
++// How far (metres) every plate stays short of its neighbours: the dark of the
++// inside shows through as a seam.
++const SEAM = 0.11;
  
  // The height the pale stone is broken away to, `across` metres along a face.
  function blockEdgeAt(across) {
-@@ -508,47 +451,55 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
+@@ -508,47 +462,78 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
      const edge = blockEdgeAt(x * smoothStep(-3, 4, z) - z * 0.5 * smoothStep(5, 7, Math.abs(x)) + (1 - smoothStep(-3, 4, z)) * (2 - x));
      return 0.54 + 0.3 * (edge - y);
    }
@@ -425,7 +438,7 @@ index d0d28dd..3a3579c 100644
 +  // One huge flat plate of its hull, through four corners [x, y, z]: left foot,
 +  // right foot, right top, left top, seen from outside. It stands out by `out`
 +  // metres, so that no two plates lie quite level; `shade` is how light it is.
-+  function addPlate(corners, out, shade) {
++  function addPlate(corners, out, shade, isWhole) {
 +    const [leftFoot, rightFoot, rightTop, leftTop] = corners.map(function toVector(corner) { return new THREE.Vector3(corner[0], corner[1], corner[2]); });
 +    const across = new THREE.Vector3().addVectors(rightFoot, rightTop).sub(leftFoot).sub(leftTop).multiplyScalar(0.5);
 +    const upward = new THREE.Vector3().addVectors(leftTop, rightTop).sub(leftFoot).sub(rightFoot).multiplyScalar(0.5);
@@ -436,10 +449,10 @@ index d0d28dd..3a3579c 100644
 +    const place = new THREE.Vector3();
 +    // Where a spot of the plate lies in the hull.
 +    function placeOf(spot) {
-+      const right = spot[0] / wide + 0.5;
++      const right = (spot[0] / wide) * (1 - (2 * SEAM) / wide) + 0.5;
 +      low.lerpVectors(leftFoot, rightFoot, right);
 +      place.lerpVectors(leftTop, rightTop, right);
-+      place.lerpVectors(low, place, spot[1] / high + 0.5).addScaledVector(outward, spot[2] + out - 0.35);
++      place.lerpVectors(low, place, (spot[1] / high) * (1 - (2 * SEAM) / high) + 0.5).addScaledVector(outward, spot[2] + out - 0.35);
 +      return [place.x, place.y, place.z];
 +    }
      addBlock(THREE, broken, parent, {
@@ -457,11 +470,45 @@ index d0d28dd..3a3579c 100644
 -        deepZ = deepZ - over * 0.55;
 -        // Its foot draws in a little on the right.
 -        return [acrossX - Math.max(0, acrossX) * 0.03 * Math.max(0, 15 - upY), upY, deepZ];
++        if (isWhole) {
++          return 0;
++        }
 +        const [x, y, z] = placeOf(spot);
 +        return brokenAt(x, y, z);
        },
 +      bend: placeOf,
++    });
++  }
++  // The corners of one side's lower plate, from its broken edge up to the
++  // shoulder, or of the one that slants in from there to the top.
++  function plateCorners(index, isUpper) {
++    const corner = HULL[index];
++    const next = HULL[(index + 1) % HULL.length];
++    if (isUpper) {
++      return [[corner.x, corner.shoulder, corner.z], [next.x, next.shoulder, next.z], next.top, corner.top];
++    }
++    return [[corner.x, 10.4, corner.z], [next.x, 10.4, next.z], [next.x, next.shoulder, next.z], [corner.x, corner.shoulder, corner.z]];
++  }
++  HULL.forEach(function addSide(corner, index) {
++    addPlate(plateCorners(index, false), corner.out, corner.shade, false);
++    addPlate(plateCorners(index, true), corner.out * 0.5, corner.shade * 1.1, true);
++  });
++  // The top, closed by two plates that don't meet level.
++  addPlate([HULL[0].top, HULL[1].top, HULL[2].top, HULL[6].top], 0.02, 0.92, true);
++  addPlate([HULL[6].top, HULL[2].top, HULL[3].top, HULL[5].top], 0.2, 1.2, true);
++  addPlate([HULL[5].top, HULL[3].top, HULL[4].top, HULL[4].top], 0.04, 1.02, true);
++  for (const panel of PANELS) {
++    const [left, right, foot, top] = panel.part;
++    const whole = plateCorners(panel.side, panel.isUpper);
++    // The place on the plate, `across` and `up` from 0 to 1.
++    const spots = [[left, foot], [right, foot], [right - 0.08, top], [left + 0.05, top]].map(function onPlate([across, up]) {
++      return [0, 1, 2].map(function along(axis) {
++        const low = whole[0][axis] + (whole[1][axis] - whole[0][axis]) * across;
++        const high = whole[3][axis] + (whole[2][axis] - whole[3][axis]) * across;
++        return low + (high - low) * up;
++      });
      });
++    addPlate(spots, HULL[panel.side].out + 0.34, panel.shade, true);
    }
 -  addPiece(0, 15.6, 0, [13.4, 8.4, 9.2], 0, 0.7, 1);
 -  // The plates of its front, its back and its sides.
@@ -477,17 +524,6 @@ index d0d28dd..3a3579c 100644
 -  addPiece(-1.9, 20.5, -0.6, [7.4, 2.0, 6.2], 0, 0.4, 0.96);
 -  addPiece(3.7, 20.1, 0.4, [4.4, 1.2, 5.6], 0, 0.4, 0.9);
 -  addPiece(-0.8, 21.9, -1.4, [4.2, 1.2, 3.6], 0, 0.3, 1);
-+  HULL.forEach(function addSide(corner, index) {
-+    const next = HULL[(index + 1) % HULL.length];
-+    // The lower plate from its broken edge up to the shoulder, then the one that
-+    // slants in to the top.
-+    addPlate([[corner.x, 10.4, corner.z], [next.x, 10.4, next.z], [next.x, next.shoulder, next.z], [corner.x, corner.shoulder, corner.z]], corner.out, corner.shade);
-+    addPlate([[corner.x, corner.shoulder, corner.z], [next.x, next.shoulder, next.z], next.top, corner.top], corner.out * 0.4, corner.shade * 1.08);
-+  });
-+  // The broken top, closed by two plates.
-+  addPlate([HULL[0].top, HULL[1].top, HULL[2].top, HULL[7].top], 0.02, 1.1);
-+  addPlate([HULL[7].top, HULL[2].top, HULL[3].top, HULL[6].top], 0.1, 1.04);
-+  addPlate([HULL[6].top, HULL[3].top, HULL[4].top, HULL[5].top], 0.05, 1.12);
    // The machine inside it.
 -  addBlock(THREE, heap, frameAt(THREE, 0, 15.6, 0, 0, 0, 0, parent), { size: [12.2, 2.6, 8.2], cuts: [3, 1, 2], wear: 0.1, taper: 1, surface: PLATING, moss: 0, colour: [0.5, 0.62, 0.64], tile: 3, random });
 +  addBlock(THREE, heap, frameAt(THREE, 0, 15.6, 0, 0, 0, 0, parent), { size: [11.4, 2.6, 7.6], cuts: [3, 1, 2], wear: 0.1, taper: 1, surface: PLATING, moss: 0, colour: [0.5, 0.62, 0.64], tile: 3, random });
@@ -502,7 +538,7 @@ index d0d28dd..3a3579c 100644
    // lowest left of the middle.
    function hang(x, z, turn, wide, isDim) {
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-far.js b/main-site/js/explore/ponds/sanctified-mind-around-far.js
-index 88fb91b..a6a53a5 100644
+index 88fb91b..8cb635b 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-far.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-far.js
 @@ -1,15 +1,13 @@
@@ -540,7 +576,7 @@ index 88fb91b..a6a53a5 100644
    tops.push(addCliff(heap, { spine: [[93, -62, 10, 46], [97, -50, 13, 55], [94, -34, 14, 56], [98, -10, 14, 55], [96, 14, 13, 53], [91, 40, 10, 45]], foot: -4, columns: Math.round(330 * finer), rows: Math.round(22 * finer) + 2, rings: Math.round(5 * finer) + 1, groove: 6.4, depth: 3.1, lean: 0.12, rounding: 0.12, ragged: 6, teeth: 0.13, bays: 5.5, crags: 9, colour: [0.075, 0.096, 0.08], tile: 21, seed: 411, mossTop: 0.95, mossSide: 0.42 }));
 +  // The spur: it comes right up behind the tower, darker still, its skin like
 +  // roots that have run down.
-+  tops.push(addCliff(heap, { spine: SPUR, foot: -4, columns: Math.round(210 * finer), rows: Math.round(26 * finer) + 2, rings: Math.round(4 * finer) + 1, groove: 3.7, depth: 1.9, lean: 0.1, rounding: 0.2, ragged: 5, teeth: 0.12, bays: 2.6, crags: 5, colour: [0.066, 0.092, 0.078], tile: 13, seed: 407, mossTop: 0.9, mossSide: 0.5 }));
++  tops.push(addCliff(heap, { spine: SPUR, foot: -4, columns: Math.round(210 * finer), rows: Math.round(26 * finer) + 2, rings: Math.round(4 * finer) + 1, groove: 3.7, depth: 2.5, lean: 0.1, rounding: 0.2, ragged: 5, teeth: 0.12, bays: 2.6, crags: 5, colour: [0.15, 0.19, 0.165], tile: 13, seed: 407, mossTop: 0.95, mossSide: 0.62 }));
    // Spires that stand up out of its top toward the end.
    for (const [x, z, height, wide] of [[93, 38, 63, 6], [91, 44, 55, 5], [96, 27, 66, 8], [95, 15, 62, 7], [92, 20, 59, 5], [97, -30, 63, 8]]) {
      addSpike(heap, { x, z, foot: 36, height, wide, thin: wide * 0.7, turn: random() * 3, leanX: random() * 2, leanZ: (random() - 0.3) * 4, blunt: random() * 0.7, columns: Math.round(12 * finer) + 3, rows: Math.round(12 * finer) + 2, seed: Math.round(x * 5 + z), colour: [0.12, 0.146, 0.138], moss: 0.3, tile: 7 });
@@ -776,7 +812,7 @@ index 88fb91b..a6a53a5 100644
  }
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-islands.js b/main-site/js/explore/ponds/sanctified-mind-around-islands.js
 new file mode 100644
-index 0000000..0d1c6e6
+index 0000000..72f39ce
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-islands.js
 @@ -0,0 +1,503 @@
@@ -871,7 +907,7 @@ index 0000000..0d1c6e6
 +  const finer = finenessFor(quality);
 +  const detail = detailFor(quality);
 +  const rock = { foot: -2.6, groove: 2.5, depth: 1.5, lean: 0.07, rounding: 0.05, teeth: 0.26, colour: [0.27, 0.32, 0.27], tile: 6, ragged: 1.0, bays: 2.2, broken: 2.2, crags: 0.7 };
-+  const plateau = addCliff(heap, Object.assign({}, rock, { spine: [[-61, -28, 7, 6.2], [-66, -37, 9.5, 6.9], [-69, -48, 7, 8.2]], columns: Math.round(130 * finer), rows: Math.round(10 * finer) + 2, rings: Math.round(9 * finer) + 1, seed: 451, mossTop: 1, mossSide: 0.24 }));
++  const plateau = addCliff(heap, Object.assign({}, rock, { spine: [[-61, -28, 7, 6.2], [-66, -37, 9.5, 6.9], [-69, -48, 7, 8.2]], columns: Math.max(26, Math.round(130 * finer)), rows: Math.round(10 * finer) + 2, rings: Math.max(3, Math.round(9 * finer) + 1), seed: 451, mossTop: 1, mossSide: 0.24 }));
 +  const islands = [plateau];
 +  islands.push(addCliff(heap, Object.assign({}, rock, { spine: [[-56, -64, 6, 6.0], [-66, -70, 7.5, 8.2]], columns: Math.round(80 * finer), rows: Math.round(10 * finer) + 2, rings: Math.round(6 * finer) + 1, seed: 457, mossTop: 1, mossSide: 0.32 })));
 +  islands.push(addCliff(heap, Object.assign({}, rock, { spine: [[-80, -12, 6, 5.0], [-85, -23, 6, 7.6]], columns: Math.round(80 * finer), rows: Math.round(10 * finer) + 2, rings: Math.round(6 * finer) + 1, seed: 461, mossTop: 1, mossSide: 0.3 })));
@@ -1284,9 +1320,18 @@ index 0000000..0d1c6e6
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-look.js b/main-site/js/explore/ponds/sanctified-mind-around-look.js
-index e7410fd..f372a4b 100644
+index e7410fd..93dee3e 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-look.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-look.js
+@@ -347,7 +347,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
+         "} else if (gardenPlace.z < 1.99) {",
+         "  gardenRelief = textureLod(gardenPlating, gardenPlace.xy, gardenSoft).g * 0.09;",
+         "}",
+-        "gardenRelief *= 1.0 - smoothstep(14.0, 50.0, gardenAway);",
++        "gardenRelief *= 1.0 - smoothstep(24.0, 80.0, gardenAway);",
+         "if (gardenIsRock) {",
+         "  // The great folds, as if the rock had run down: seen from far off too.",
+         "  float gardenFold = textureLod(gardenRock, gardenPlace.xy * vec2(0.17, 0.09) + 0.37, max(gardenSoft - 1.6, 2.2)).g;",
 @@ -363,7 +363,7 @@ export function makeGardenMaterial(THREE, { surfaces, quality, wetness, isBroken
          "vec3 gardenGreen = gardenTuft * mix(vec3(0.86, 0.94, 0.82), vec3(1.5, 1.16, 0.76), smoothstep(0.12, 0.42, gardenBroad.g));",
          "gardenGreen = mix(vec3(dot(gardenGreen, vec3(0.3, 0.6, 0.1))) * vec3(0.8, 1.05, 0.92), gardenGreen, 0.72);",
@@ -1854,7 +1899,7 @@ index 0000000..53e579c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..9789fa6 100644
+index e1a6923..c4bc438 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -1950,7 +1995,7 @@ index e1a6923..9789fa6 100644
  // Lays the joints of the pond's own slabs out as a fan and lights them evenly:
  // Fishing dims the stones at the angler's feet. Only this world's copy of the
  // material changes.
-@@ -87,8 +136,19 @@ function fanTheSlabs(material) {
+@@ -87,8 +136,36 @@ function fanTheSlabs(material) {
          "  vec2 fromMind = worldPoint - vec2(0.0, " + FAN.z.toFixed(1) + ");",
          "  vec2 point = vec2(atan(fromMind.x, fromMind.y) * " + FAN.radius.toFixed(1) + " + 0.35, length(fromMind) - " + FAN.radius.toFixed(1) + ");",
        ].join("\n"))
@@ -1968,11 +2013,28 @@ index e1a6923..9789fa6 100644
 +        "vec3 slabWider = texture2D(slabMoss, vec2(slabWorld.x * 0.23 + slabWorld.z * 0.11, slabWorld.z * 0.21 - slabWorld.x * 0.09)).rgb;",
 +        "slabTuft = mix(slabWider, slabTuft, 0.2 + 0.4 * slabNearby);",
 +      ].join("\n"))
-+      .replace("vec3(0.92, 1.0, 0.98) * (0.55 + 0.7 * slabSmear.b)", "vec3(1.25, 1.36, 0.9) * (0.75 + 0.9 * slabSmear.b)");
++      .replace("vec3(0.92, 1.0, 0.98) * (0.55 + 0.7 * slabSmear.b)", "vec3(1.02, 1.12, 0.78) * (0.5 + 0.7 * slabSmear.b) * (0.7 + 0.75 * slabDrift.b)")
++      .replace("float slabCover = vColor.b * 1.02", [
++        "// The growth thins out along a ragged line of its own, not at the edge of a",
++        "// slab: across the middle, and toward the rim of the floor.",
++        "vec3 slabDrift = texture2D(slabMacro, vec2(slabWorld.x * 0.037 - slabWorld.z * 0.013, slabWorld.z * 0.031 + slabWorld.x * 0.017) + 0.4).rgb;",
++        "float slabWander = (slabDrift.r - 0.5) * 9.0 + (slabSmear.g - 0.5) * 6.0;",
++        "float slabGrown = 1.0 - smoothstep(1.6, 6.6, slabWorld.x + slabWander);",
++        "float slabReach = 6.5;",
++        "if (slabWorld.z > 2.0) {",
++        "  slabReach = 14.5;",
++        "}",
++        "float slabRim = length(vec2(slabWorld.x / 29.5, (slabWorld.z - 2.0) / slabReach)) + (slabBroad.r - 0.5) * 0.5;",
++        "slabGrown *= 1.0 - smoothstep(0.72, 1.08, slabRim);",
++        "slabGrown = max(slabGrown, 0.8 * (1.0 - smoothstep(0.7, 1.3, length((slabWorld.xz - vec2(22.0, 11.0)) / vec2(6.0, 4.5)) + (slabSmear.g - 0.5) * 0.9)));",
++        "float slabIsFloor = step(-6.0, slabWorld.z) * step(slabWorld.y, 0.7);",
++        "float slabMossy = mix(vColor.b, 0.04 + 0.86 * slabGrown, slabIsFloor);",
++        "float slabCover = slabMossy * 1.02",
++      ].join("\n"));
    };
    material.customProgramCacheKey = function cacheKey() {
      return "around-fan-" + earlierKey;
-@@ -144,6 +204,15 @@ function milkDip(pointX, pointZ) {
+@@ -144,6 +221,15 @@ function milkDip(pointX, pointZ) {
    return Math.max(0, share - 0.35) * 0.95;
  }
  
@@ -1988,7 +2050,7 @@ index e1a6923..9789fa6 100644
  // Picks where grass and flowers stand: `floorCount` on the beds, the rest on the
  // ledge and the islands. Each list is one mesh, so what is behind you isn't
  // drawn.
-@@ -160,7 +229,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+@@ -160,7 +246,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
        }
        const size = tall * (0.34 + random() * 0.42);
        const light = 0.52 + 0.44 * random();
@@ -1997,7 +2059,7 @@ index e1a6923..9789fa6 100644
      }
      return tufts;
    }
-@@ -193,7 +262,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+@@ -193,7 +279,7 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
    function onLedge(pointX, pointZ) {
      return highest(ledgeTops, pointX, pointZ);
    }
@@ -2006,7 +2068,7 @@ index e1a6923..9789fa6 100644
      if (grassAt(pointX, pointZ) < 0.45) {
        return null;
      }
-@@ -202,10 +271,10 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
+@@ -202,15 +288,42 @@ function pickTufts(random, counts, ledgeTops, islandTops) {
    // Thickest where you come in.
    const ledge = search(Math.round(counts.ledge * 0.8), [2.4, 26, 26.2, 36.8], 1.45, onLedge);
    ledge.push(...search(Math.round(counts.ledge * 0.2), [-8, 34, 34, 80], 1.3, onLedge));
@@ -2019,7 +2081,39 @@ index e1a6923..9789fa6 100644
      return wellInside(islandTops, pointX, pointZ);
    });
    return { floor, ledge, left, right };
-@@ -227,30 +296,6 @@ function makeTuftCards(THREE, count) {
+ }
+ 
++// Picks where the dense grass on the floor's beds stands. Half of it grows where
++// a visitor stands and looks first, the rest all over; it gets lower and sparser
++// toward the ragged border. Returns plantMany's items.
++function pickLawn(random, count) {
++  const tufts = [];
++  for (let tries = 0; tries < count * 9 && tufts.length < count; tries += 1) {
++    let pointX = -26 + random() * 53;
++    let pointZ = -1.5 + random() * 17.5;
++    if (tries % 2 === 0) {
++      pointX = -17 + random() * 21;
++      pointZ = 1 + random() * 13;
++    }
++    const top = floorTopAt(pointX, pointZ);
++    const thick = grassAt(pointX, pointZ);
++    const clump = fractalNoise(pointX * 0.55, pointZ * 0.55, 79, 2);
++    if (top === null || thick < 0.08 || random() > thick * (0.1 + 1.7 * clump)) {
++      continue;
++    }
++    const tall = (0.26 + 0.5 * clump * thick) * (0.7 + random() * 0.6);
++    const light = 0.62 + 0.5 * random();
++    // A few have dried to yellow.
++    const dry = 0.2 * random() + 0.25 * fractalNoise(pointX * 0.2, pointZ * 0.2, 80, 2);
++    tufts.push({ x: pointX, y: top - 0.06, z: pointZ, sx: tall * 1.25, sy: tall, sz: tall * 1.25, rotation: random() * 6.28, tiltX: (random() - 0.5) * 0.24, tiltZ: (random() - 0.5) * 0.24, colour: [light * (1.1 + dry), light * 1.3, light * 0.86] });
++  }
++  return tufts;
++}
++
+ // A tuft of grass: `count` pictures of it, crossed, 1 m high. All are lit from
+ // above, like the ground they stand on.
+ function makeTuftCards(THREE, count) {
+@@ -227,30 +340,6 @@ function makeTuftCards(THREE, count) {
    return heap.build(null, "tuft").geometry;
  }
  
@@ -2050,7 +2144,7 @@ index e1a6923..9789fa6 100644
  // Builds the arena round the lake. `options`: { pond (from buildPond), quality,
  // isMotionReduced, random (seeded), rest (async, a break for the page),
  // onProgress(share) }. Returns { group, sheets, groundAt, groundReach,
-@@ -272,6 +317,7 @@ export async function buildAround(THREE, options) {
+@@ -272,6 +361,7 @@ export async function buildAround(THREE, options) {
    const sway = makeSwayUniforms();
    const sheets = findSheets(THREE, pond, "sanctified-sheet", isFlatPicture);
    clearFlatPictures(THREE, pond);
@@ -2058,7 +2152,7 @@ index e1a6923..9789fa6 100644
    paintSkyBehind(pond);
  
    const surfaces = await paintSurfaces(THREE, quality, random, breathe);
-@@ -308,7 +354,10 @@ export async function buildAround(THREE, options) {
+@@ -308,7 +398,10 @@ export async function buildAround(THREE, options) {
    await breathe();
    addBeds(heap, countFor(quality, 0.66, 1.05, 2.1));
    await breathe();
@@ -2070,7 +2164,7 @@ index e1a6923..9789fa6 100644
    await breathe();
    addFloatingBlock(THREE, heap, broken, drips, random, quality);
    group.add(broken.build(brokenStone, "around-broken-stone"));
-@@ -320,17 +369,20 @@ export async function buildAround(THREE, options) {
+@@ -320,17 +413,20 @@ export async function buildAround(THREE, options) {
  
    /* All round it. */
  
@@ -2094,7 +2188,7 @@ index e1a6923..9789fa6 100644
    onProgress(0.6);
    const left = addLeftSide(THREE, heap, shards, drips, leaves, random, quality);
    tops.push(...left.tops);
-@@ -345,58 +397,82 @@ export async function buildAround(THREE, options) {
+@@ -345,58 +441,86 @@ export async function buildAround(THREE, options) {
  
    /* What grows there. */
  
@@ -2189,10 +2283,14 @@ index e1a6923..9789fa6 100644
    });
 -  placeMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
 +  plantMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
++  // Dense tufts over the whole grown half of the floor.
++  const lawn = plantMany(THREE, group, tuftGeometry, grassMaterial, pickLawn(random, countFor(quality, 3000, 1300, 520)));
++  lawn.name = "around-lawn";
++  grasses.push(lawn);
    onProgress(0.92);
    await breathe();
  
-@@ -426,7 +502,7 @@ export async function buildAround(THREE, options) {
+@@ -426,7 +550,7 @@ export async function buildAround(THREE, options) {
      }
      group.parent.traverse(function look(object) {
        if (milk === null && object.isMesh === true && object.name === "water-surface") {
@@ -2201,7 +2299,7 @@ index e1a6923..9789fa6 100644
          lakeSheet = object;
          milk = makeMilk(THREE, object.material[0], quality);
          kept.push(object.material[0]);
-@@ -442,6 +518,13 @@ export async function buildAround(THREE, options) {
+@@ -442,6 +566,13 @@ export async function buildAround(THREE, options) {
  
    const answer = { height: 0, kind: "none", still: undefined };
    function groundAt(pointX, pointZ, nearY) {
@@ -3261,10 +3359,10 @@ index f542917..90d1a73 100644
    // moment's crackles.
 diff --git a/main-site/js/fishing/ponds/sanctified-mind-sleeper.js b/main-site/js/fishing/ponds/sanctified-mind-sleeper.js
 new file mode 100644
-index 0000000..d402a6b
+index 0000000..e48dd42
 --- /dev/null
 +++ b/main-site/js/fishing/ponds/sanctified-mind-sleeper.js
-@@ -0,0 +1,659 @@
+@@ -0,0 +1,664 @@
 +// Fishing: the sleeping Mind of the Sanctified Mind's pond, a tall twisted
 +// column of light in the milk with a broken head of grey-green rock on it.
 +// sanctified-mind.js calls addSleepingMind.
@@ -3408,7 +3506,7 @@ index 0000000..d402a6b
 +    // The glare of the white hours.
 +    "  float glare = smoothstep(0.56, 0.86, lightNoise(vec2(heading * 0.8 + 3.0, filmSpot.y * 0.22 - lightTime * 0.55)));",
 +    "  float edge = rim * rim;",
-+    "  vec3 white = vec3(0.085, 0.15, 0.22) * (0.55 + 1.7 * edge) + vec3(0.5, 0.66, 0.86) * (runs * 0.42 + slats * 0.24) + vec3(0.75, 0.9, 1.05) * glare * 0.62;",
++    "  vec3 white = vec3(0.026, 0.062, 0.088) * (0.6 + 1.9 * edge) + vec3(0.42, 0.6, 0.8) * (runs * 0.2 + slats * 0.13) + vec3(0.6, 0.78, 0.95) * glare * (0.03 + 0.2 * threads * threads);",
 +    "  vec3 gold = vec3(0.2, 0.082, 0.022) * (0.75 + 1.3 * edge) + vec3(0.92, 0.46, 0.1) * runs * 0.5 + vec3(1.0, 0.62, 0.34) * slats * 0.2;",
 +    "  vec3 colour = mix(white, gold, amber) + vec3(0.32, 0.24, 0.3) * changing * (0.35 + 0.7 * runs);",
 +    "  colour *= mix(0.45, 1.0, smoothstep(-0.2, 0.3, filmFacing));",
@@ -3562,6 +3660,11 @@ index 0000000..d402a6b
 +    "    float beam = exp(-away.x * away.x * 14.0) * 0.3 + (1.0 - smoothstep(0.03, 0.12, abs(away.x))) * 0.5;",
 +    "    beam *= 0.45 + 0.55 * lightNoise(vec2(3.0, softWorld.y * 1.1 - lightTime * 0.6));",
 +    "    amount = beam * smoothstep(1.0, 0.7, abs(away.y));",
++    "  }",
++    "  if (softKind.x > 1.5) {",
++    "    amount *= mix(0.4, 1.0, amber);",
++    "  } else if (softKind.x > 0.5) {",
++    "    amount *= mix(0.6, 1.0, amber);",
 +    "  }",
 +    "  vec3 colour = softTint * mix(vec3(1.0), vec3(1.5, 0.72, 0.3), amber) * amount * (lightPower + lightFlash * 1.5);",
 +  ], { puffMap: { value: context.kit.puff(context.settings.seed) } });

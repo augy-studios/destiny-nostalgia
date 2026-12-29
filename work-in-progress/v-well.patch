@@ -1,3 +1,53 @@
+diff --git a/main-site/js/explore/mist-sea.js b/main-site/js/explore/mist-sea.js
+index dc8c481..25ce89c 100644
+--- a/main-site/js/explore/mist-sea.js
++++ b/main-site/js/explore/mist-sea.js
+@@ -78,6 +78,7 @@ const MIST_FRAGMENT = `
+   uniform vec3 uGap;
+   uniform vec3 uWhite;
+   uniform sampler2D uClouds;
++  uniform float uHazeMost;
+   ${NOISE_GLSL}
+ 
+   // Soft heaps: big ones, and smaller ones that slide over them.
+@@ -121,7 +122,7 @@ const MIST_FRAGMENT = `
+     float air = uFogDensity * away;
+     float hidden = 1.0 - exp(-air * air);
+     #ifdef HAS_GAPS
+-    hidden = min(hidden, ${FAR_HAZE_MOST.toFixed(2)});
++    hidden = min(hidden, uHazeMost);
+     #endif
+     float rim = smoothstep(${(MIST_RADIUS * 0.45).toFixed(1)}, ${(MIST_RADIUS * 0.97).toFixed(1)}, length(vPlace.xz - uCentre));
+     colour = mix(colour, horizon, max(hidden, rim));
+@@ -139,7 +140,8 @@ const MIST_FRAGMENT = `
+ `;
+ 
+ // Makes the sea for `map` (places.js). `fog` is the pond's own live fog
+-// ({ color, density }), so the sea follows the weather with it. Returns
++// ({ color, density }), so the sea follows the weather with it; a pond's -around.js may
++// put `mostHaze` (0 to 1) on it: how much of a sea under cliffs it may hide. Returns
+ // { group, update(seconds, litColour), setQuality(quality), dispose() }.
+ //
+ // `sea` is for a map that stands on cliffs high above the clouds, and may be
+@@ -163,6 +165,7 @@ export function createMistSea(THREE, { map, fog, quality, sea = null }) {
+     uTime: { value: 0 },
+     uGap: { value: new THREE.Color("#57b885") },
+     uWhite: { value: new THREE.Color("#ffffff") },
++    uHazeMost: { value: FAR_HAZE_MOST },
+     uCentre: { value: new THREE.Vector2(map.centre[0], map.centre[2]) },
+     cornerNumbers: { value: makeCornerNumbers(THREE) },
+   };
+@@ -328,6 +331,10 @@ export function createMistSea(THREE, { map, fog, quality, sea = null }) {
+     update(seconds, litColour) {
+       shared.uTime.value = seconds;
+       shared.uFogDensity.value = fog.density;
++      // A snowstorm may hide the sea more than plain haze does.
++      if (fog.mostHaze !== undefined) {
++        shared.uHazeMost.value = fog.mostHaze;
++      }
+       shared.uLit.value.copy(litColour);
+     },
+     setQuality,
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
 index 6c1a2f5..9c57297 100644
 --- a/main-site/js/explore/places.js
@@ -2118,7 +2168,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..aed7e58 100644
+index dcdeb2c..3248c14 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -2147,7 +2197,7 @@ index dcdeb2c..aed7e58 100644
  
  /* ------------------------------------------------------------------ */
  /* Pictures                                                             */
-@@ -344,16 +346,89 @@ export async function makeSurfaces(THREE, quality, breathe) {
+@@ -344,16 +346,90 @@ export async function makeSurfaces(THREE, quality, breathe) {
  /* ------------------------------------------------------------------ */
  
  // What everything here is seen through: a pale green haze over the milk that turns
@@ -2205,6 +2255,7 @@ index dcdeb2c..aed7e58 100644
 +  vec3 haze = mix(vec3(0.26, 0.40, 0.33), vec3(0.030, 0.044, 0.080), smoothstep(-1.0, 13.0, world.y));
 +  haze += vec3(0.16, 0.115, 0.055) * smoothstep(122.0, 107.0, world.z) * smoothstep(20.0, 4.0, world.y);
 +  vec3 near = mix(vec3(0.110, 0.150, 0.150), vec3(0.085, 0.125, 0.165), smoothstep(6.0, 24.0, world.y));
++  near = mix(near, vec3(0.225, 0.140, 0.130), smoothstep(2.0, 13.0, world.x) * smoothstep(2.0, 14.0, world.y) * 0.8);
 +  near += vec3(1.05, 0.72, 0.33) * exp(-length((world - vec3(7.0, 5.0, 110.0)) * vec3(0.16, 0.13, 0.10)));
 +  haze += vec3(0.60, 0.40, 0.17) * exp(-length((world - vec3(7.0, 5.0, 110.0)) * vec3(0.18, 0.15, 0.10)));
 +  // From the hall it is dimmer.
@@ -2227,7 +2278,7 @@ index dcdeb2c..aed7e58 100644
 +  // Between the walls it takes on the gold and the green of the hall.
 +  pale = mix(pale, vec3(0.60, 0.65, 0.35), 0.8 * smoothstep(0.1, -0.7, way.z) * (1.0 - smoothstep(106.0, 124.0, cameraPosition.z)));
 +  // From the hall it is a dim glow behind the walls.
-+  return pale * (1.0 + 0.07 * cloud) * mix(0.42, 1.0, smoothstep(72.0, 104.0, cameraPosition.z));
++  return pale * (1.0 + 0.07 * cloud) * mix(0.55, 1.0, smoothstep(72.0, 104.0, cameraPosition.z));
 +}
 +// What one looks into through the path, from between its walls or from the chasm: gold
 +// and green low over the floor, pale higher up.
@@ -2241,7 +2292,7 @@ index dcdeb2c..aed7e58 100644
  vec3 hazeAt(vec3 world) {
    float up = world.y;
    vec3 low = mix(vec3(0.50, 0.60, 0.39), vec3(0.36, 0.345, 0.19), smoothstep(-1.0, 13.0, up));
-@@ -363,20 +438,24 @@ vec3 hazeAt(vec3 world) {
+@@ -363,20 +439,24 @@ vec3 hazeAt(vec3 world) {
    haze *= mix(vec3(1.02, 1.06, 1.08), vec3(0.76, 0.66, 0.56), smoothstep(-24.0, 50.0, world.x));
    haze *= 1.0 - 0.60 * smoothstep(34.0, 88.0, length(vec2(world.x, max(0.0, world.z + 40.0) * 1.1)));
    haze = mix(haze, vec3(dot(haze, vec3(0.34))) * vec3(0.92, 1.0, 0.80), 0.45 * uCloudy);
@@ -2276,7 +2327,7 @@ index dcdeb2c..aed7e58 100644
  }
  vec3 throughAir(vec3 colour, vec3 world) {
    vec3 way = world - cameraPosition;
-@@ -384,13 +463,37 @@ vec3 throughAir(vec3 colour, vec3 world) {
+@@ -384,13 +464,37 @@ vec3 throughAir(vec3 colour, vec3 world) {
    vec3 middle = cameraPosition + way * 0.6;
    float thick = 0.5 * (thickAt(world) + thickAt(cameraPosition)) * uAir;
    // The milk's own breath lies thick just over it.
@@ -2285,7 +2336,7 @@ index dcdeb2c..aed7e58 100644
 +  float back = max(max(hallAt(world), isOut), max(chasmAt(world), iceAt(world)));
 +  // Thicker for whoever looks north in the hall, and out of the tunnel's mouth.
 +  thick *= 1.0 + 0.8 * smoothstep(0.3, 0.95, -way.z / max(away, 0.01)) * smoothstep(38.0, 52.0, cameraPosition.z) * (1.0 - smoothstep(110.0, 120.0, cameraPosition.z));
-+  thick *= 1.0 + 2.6 * isOut * throughCleft(world) + 0.35 * (1.0 - isOut) * fromPath(world);
++  thick *= 1.0 + 1.5 * isOut * throughCleft(world) + 0.35 * (1.0 - isOut) * fromPath(world);
 +  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - back) * (1.0 - smoothstep(34.0, 44.0, cameraPosition.z));
    float deep = away * thick + nearMilk * 0.42 * smoothstep(30.0, 90.0, away);
    // Over the lake the air is clear for a good way and then closes quickly.
@@ -2305,7 +2356,7 @@ index dcdeb2c..aed7e58 100644
 +  // The mist over the chasm hides whatever lies in it, also from whoever is up there,
 +  // and high up through the path nothing else is seen.
 +  float mist = max(mistAt(world), mistAt(cameraPosition) * (1.0 - exp(-away * 0.09)));
-+  mist = max(mist, fromPath(world) * smoothstep(16.0, 40.0, world.y) * smoothstep(8.0, 40.0, away));
++  mist = max(mist, fromPath(world) * smoothstep(20.0, 42.0, world.y) * smoothstep(8.0, 40.0, away));
 +  inside = mix(inside, mistColour(ahead), mist * (1.0 - iceAt(world) * 0.6));
 +  // Outside the air is thin, and as cold as the sky, until it snows: then it is white,
 +  // with thicker and thinner curtains of snow that the wind carries past. From within
@@ -2319,7 +2370,7 @@ index dcdeb2c..aed7e58 100644
    return mix(inside, mix(colour, uOutsideAir, thin), uCameraOut);
  }
  `;
-@@ -445,6 +548,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
+@@ -445,6 +549,36 @@ float readSides(vec3 point, vec3 facing, float size, float strength, inout vec3
    return side.b * share.x + top.b * share.y + front.b * share.z;
  }
  
@@ -2356,7 +2407,7 @@ index dcdeb2c..aed7e58 100644
  // Bends "way" by a relief that lies along the picture's own two ways on the face.
  void bendBy(vec2 lean, vec2 spot, float strength, inout vec3 way) {
    vec3 worldX = dFdx(vWorld);
-@@ -469,12 +602,12 @@ float pulse(float number, float along) {
+@@ -469,12 +603,12 @@ float pulse(float number, float along) {
  
  // Whether something of the Vex stands out in the canyon.
  float outsideOf(vec3 world) {
@@ -2371,7 +2422,7 @@ index dcdeb2c..aed7e58 100644
  const vec3 SHAFT_WAY = vec3(0.675, -0.600, -0.429);
  float shaftAt(vec3 world) {
    vec3 from = world - SHAFT_FROM;
-@@ -485,7 +618,7 @@ float shaftAt(vec3 world) {
+@@ -485,7 +619,7 @@ float shaftAt(vec3 world) {
  
  // The wet way through the cave: how far a place is from its middle.
  float pathBy(vec3 world) {
@@ -2380,7 +2431,7 @@ index dcdeb2c..aed7e58 100644
    float middle = mix(3.0, 0.6, smoothstep(88.0, 104.0, z));
    middle = mix(middle, -5.4, smoothstep(102.0, 118.0, z));
    middle = mix(middle, 2.0, smoothstep(120.0, 140.0, z));
-@@ -497,7 +630,7 @@ float pathBy(vec3 world) {
+@@ -497,7 +631,7 @@ float pathBy(vec3 world) {
  vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    float hall = hallAt(vWorld);
    float ice = iceAt(vWorld);
@@ -2389,7 +2440,7 @@ index dcdeb2c..aed7e58 100644
    float height = max(0.0, vWorld.y + 0.2);
    // Over the milk, and so much the less further onto the floor.
    float overMilk = mix(1.0, 0.30, smoothstep(-13.0, 18.0, vWorld.z) * (1.0 - smoothstep(24.0, 42.0, abs(vWorld.x + 6.0))));
-@@ -522,19 +655,54 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+@@ -522,19 +656,56 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
    vec3 toWarm = vec3(-4.0, 15.0, 13.0) - vWorld;
    float warmAway = length(toWarm);
    float patchy = 0.45 + 0.55 * smoothstep(0.30, 0.72, noise(vWorld.xz * 0.055 + 7.0));
@@ -2415,7 +2466,7 @@ index dcdeb2c..aed7e58 100644
 +  // A little of the glow over the lake comes over the wall.
 +  light += hall * vec3(0.20, 0.16, 0.085) * max(0.0, dot(way, vec3(0.0, 0.35, -0.93))) * open;
 +  // Its milk lights all that stands in it or beside it from below.
-+  light += hall * vec3(0.92, 1.24, 0.92) * hallMilk(vWorld) * exp(-height / 4.2) * (0.25 + 0.75 * smoothstep(0.75, -0.35, way.y)) * (0.4 + 0.6 * open);
++  light += hall * vec3(0.92, 1.24, 0.92) * hallMilk(vWorld) * (1.0 - 0.72 * step(11.5, vMark.x)) * exp(-height / 4.2) * (0.25 + 0.75 * smoothstep(0.75, -0.35, way.y)) * (0.4 + 0.6 * open);
 +  // The chasm: milk below, a warm glow from the path, blue from the ice above.
 +  float chasm = chasmAt(vWorld);
 +  float isCliff = step(11.5, vMark.x);
@@ -2435,12 +2486,14 @@ index dcdeb2c..aed7e58 100644
 +  // Between the walls the glow of the hall falls in from the north.
 +  light += isCliff * vec3(1.05, 0.90, 0.44) * smoothstep(110.0, 98.0, vWorld.z) * smoothstep(92.0, 100.0, cameraPosition.z) * pow(max(0.0, dot(way, vec3(0.0, 0.25, -0.97))), 1.6) * open;
 +  // Low on the right of the path a warm light stands on the ice.
-+  light += chasm * (1.0 + 2.2 * isCliff) * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
++  light += chasm * (1.0 + 0.9 * isCliff) * vec3(3.4, 2.15, 0.92) * exp(-length((vWorld - vec3(8.0, 6.0, 111.0)) * vec3(0.20, 0.17, 0.14))) * (0.3 + 0.7 * open);
 +  light += chasm * vec3(1.0, 0.70, 0.36) * exp(-length((vWorld - vec3(2.5, 1.0, 111.0)) * vec3(0.24, 0.3, 0.13))) * (0.3 + 0.7 * open);
 +  // Blue daylight through the ice, and a violet shimmer higher up.
 +  light += ice * (mix(vec3(0.034, 0.062, 0.135), vec3(0.085, 0.150, 0.290), up) * open + vec3(0.36, 0.49, 0.68) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
 +  light += ice * (1.0 - outside) * vec3(0.20, 0.16, 0.42) * smoothstep(5.0, 15.0, height - 13.0) * open;
 +  light += ice * (1.0 - outside) * vec3(1.05, 1.45, 1.80) * shaftAt(vWorld) * (0.30 + 0.70 * max(0.0, dot(way, -SHAFT_WAY)));
++  // Between the walls it is nearly dark, but for the light that comes in at the ends.
++  light *= 1.0 - 0.66 * isCliff * smoothstep(97.0, 99.5, vWorld.z) * (1.0 - smoothstep(106.5, 109.0, vWorld.z)) * smoothstep(0.35, 0.9, abs(facing.x));
 +  light *= 1.0 - 0.8 * max(ice, 0.45 * chasm) * smoothstep(112.0, 94.0, cameraPosition.z);
    // Under the open sky.
    vec3 day = mix(vec3(0.050, 0.062, 0.110), vec3(0.105, 0.130, 0.205), up) * open + vec3(0.40, 0.41, 0.56) * max(0.0, dot(way, normalize(vec3(0.42, 0.45, 0.62)))) * open;
@@ -2453,7 +2506,7 @@ index dcdeb2c..aed7e58 100644
    return light * (1.0 + 1.3 * uFlash);
  }
  
-@@ -555,7 +723,7 @@ void main() {
+@@ -555,7 +726,7 @@ void main() {
    vec3 toEye = (cameraPosition - vWorld) / max(away, 0.001);
    float broad = noise(vWorld.xz * 0.11 + vWorld.y * 0.07) * 0.6 + noise(vWorld.xy * 0.23 + vWorld.z * 0.13) * 0.4;
  
@@ -2462,7 +2515,15 @@ index dcdeb2c..aed7e58 100644
    if (isFrozen > 0.5) { kind = 2.0; }
    if (isBack > 0.5 && kind != 5.0 && kind != 8.0 && kind != 10.0) {
      // From within: close stone or dark metal, and nothing further off.
-@@ -570,13 +738,54 @@ void main() {
+@@ -567,16 +738,63 @@ void main() {
+       own = mix(ink(98.0, 80.0, 64.0), ink(104.0, 138.0, 158.0), clamp(vMark.z + vMark.y, 0.0, 1.0));
+       deepIn = mix(ink(44.0, 36.0, 30.0), ink(44.0, 66.0, 82.0), clamp(vMark.z + vMark.y, 0.0, 1.0));
+     }
++    if (vMark.y > 0.5 && kind < 1.5) {
++      // The hill's own ice, seen from the cave in it.
++      own = ink(92.0, 122.0, 172.0);
++      deepIn = ink(48.0, 68.0, 116.0);
++    }
      vec3 inner = own * (0.35 + light) * (0.72 + 0.3 * dot(normalize(bent), vec3(0.3, 0.8, 0.2)));
      inner = mix(inner, deepIn, 1.0 - exp(-away * 0.07));
      // Further off it is only the hidden side of an edge, and in the haze like the rest.
@@ -2486,7 +2547,7 @@ index dcdeb2c..aed7e58 100644
 +      sides = normalize(mix(facing, plain, 0.45));
 +    }
 +    way = sides;
-+    float light = readSides(vWorld, sides, 5.2, 0.34, way);
++    float light = readSides(vWorld, sides, 5.2, 0.24, way);
 +    // It broke along great flat planes: each leans its own way and is a little lighter
 +    // or darker than the next, and white cracks run along some of their edges.
 +    vec3 folded = vWorld + 1.6 * vec3(noise(vWorld.yz * 0.23) - 0.5, noise(vWorld.zx * 0.23 + 4.0) - 0.5, noise(vWorld.xy * 0.23 + 8.0) - 0.5);
@@ -2505,7 +2566,7 @@ index dcdeb2c..aed7e58 100644
 +    // Scratches and dull streaks, aslant, keep the faces from looking like glass.
 +    float streak = noise(vec2((vWorld.x + vWorld.z) * 0.55 + vWorld.y * 0.30, vWorld.y * 0.10 + plane.w * 9.0));
 +    float worn = smoothstep(0.35, 0.80, streak * 0.55 + light * 0.45);
-+    vec3 clear = mix(ink(26.0, 32.0, 46.0), ink(66.0, 76.0, 96.0), worn) * (0.55 + 0.70 * plane.y) * (0.62 + 0.76 * light);
++    vec3 clear = mix(ink(28.0, 34.0, 48.0), ink(56.0, 64.0, 82.0), worn) * (0.50 + 0.72 * plane.y) * (0.72 + 0.56 * light);
 +    clear = mix(clear, ink(112.0, 126.0, 142.0), 0.55 * smoothstep(0.62, 0.95, facing.y + (light - 0.5) * 0.8));
 +    // A soft pale bloom lies in the ice beside a crack.
 +    clear = mix(clear, ink(86.0, 102.0, 122.0), 0.26 * bloom);
@@ -2514,12 +2575,13 @@ index dcdeb2c..aed7e58 100644
 +    clear = mix(clear, ink(128.0, 156.0, 152.0) * (0.45 + 0.9 * light), clamp(vMark.z * 1.1 + (light - 0.5) * 0.5 * step(0.05, vMark.z), 0.0, 1.0));
 +    vec3 brown = mix(ink(46.0, 38.0, 32.0), ink(96.0, 80.0, 65.0), smoothstep(0.30, 0.72, broad)) * (0.40 + 1.15 * light);
 +    colour = mix(clear, brown, vMark.y);
-+    shine = 0.85 * (1.0 - vMark.y) * (0.45 + 0.9 * worn);
++    // Only the smooth patches and the broken edges gleam.
++    shine = (1.0 - vMark.y) * (0.14 + 0.60 * smoothstep(0.52, 0.72, streak) * smoothstep(0.42, 0.62, light) + 0.5 * bloom);
 +  } else if (kind < 1.5 || (kind > 8.5 && kind < 9.5)) {
      outside = vMark.y;
      // The pictures are laid on from the sides the face itself has, or they would be
      // drawn out into streaks on undercut rock.
-@@ -588,20 +797,42 @@ void main() {
+@@ -588,20 +806,42 @@ void main() {
        sides = normalize(mix(facing, plain, 0.6));
      }
      // Ice breaks into smooth faces with clear edges; rock is rough all over.
@@ -2567,7 +2629,7 @@ index dcdeb2c..aed7e58 100644
      // Ice: blue where it is clear, white where it is frosted, with dark dirt in it.
      float frost = smoothstep(0.34, 0.74, light + 0.35 * facing.y + (broad - 0.5) * 0.5);
      vec3 frozen = mix(ink(66.0, 96.0, 126.0), ink(158.0, 176.0, 192.0), frost);
-@@ -622,7 +853,7 @@ void main() {
+@@ -622,7 +862,7 @@ void main() {
      float band = noise(vec2(vWorld.y * 0.9 + broad * 4.0, dot(vWorld.xz, vec2(0.05, 0.07))));
      frozen *= mix(0.82 + 0.34 * band, 1.0, isSmooth);
      // Inside, the haze and the milk have made it pale and a little green.
@@ -2576,7 +2638,7 @@ index dcdeb2c..aed7e58 100644
      frozen = mix(frozen, vec3(dot(frozen, vec3(0.33))) * vec3(1.02, 1.05, 0.92), 0.55 * within);
      frozen *= 1.0 - 0.58 * within;
      float cover = smoothstep(0.38 - 0.16 * within, 0.62 + 0.2 * within, icy * 1.1 - 0.06 + (noise(vWorld.xz * 0.33 + vWorld.y * 0.24) - 0.5) * 0.7 + (light - 0.5) * 0.5);
-@@ -633,12 +864,15 @@ void main() {
+@@ -633,12 +873,15 @@ void main() {
        float grit = noise(vWorld.xz * 3.1) * 0.5 + noise(vWorld.xz * 9.0) * 0.5;
        colour = mix(colour, ink(92.0, 82.0, 70.0) * (0.5 + grit), (1.0 - icy) * 0.6);
      }
@@ -2597,7 +2659,7 @@ index dcdeb2c..aed7e58 100644
      colour = mix(colour, wetIce, bare * 0.95);
      // Water stands on it in small ripples that catch the light.
      vec3 rippled = normalize(vec3((noise(vWorld.xz * 8.3) - 0.5) + 0.7 * (noise(vWorld.xz * 2.1) - 0.5), 4.2, (noise(vWorld.zx * 9.1 + 5.0) - 0.5) + 0.7 * (noise(vWorld.zx * 2.3) - 0.5)));
-@@ -647,7 +881,7 @@ void main() {
+@@ -647,7 +890,7 @@ void main() {
      // Light goes a little way into it.
      glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
      glow *= 1.0 - 0.85 * bare;
@@ -2606,7 +2668,7 @@ index dcdeb2c..aed7e58 100644
      shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
      float wet = smoothstep(1.6, 0.0, vWorld.y + (light - 0.5) * 1.6) * (1.0 - outside) * (1.0 - iceAt(vWorld));
      colour = mix(colour, vec3(0.50, 0.54, 0.44), wet * 0.45);
-@@ -667,6 +901,13 @@ void main() {
+@@ -667,6 +910,13 @@ void main() {
      vec3 metal = mix(ink(100.0, 77.0, 62.0), ink(134.0, 107.0, 87.0), smoothstep(0.26, 0.76, stain));
      metal = mix(metal, ink(196.0, 166.0, 130.0), smoothstep(0.55, 0.92, skin.b) * (0.3 + 0.5 * vMark.z));
      metal = mix(metal, ink(172.0, 132.0, 88.0), 0.5 * vMark.z);
@@ -2620,7 +2682,7 @@ index dcdeb2c..aed7e58 100644
      colour = metal * (0.40 + 0.86 * skin.b);
      // Streaks of dirt that have run down.
      float run = noise(vec2(vPlace.x * 1.3, vPlace.y * 0.33) + 13.0);
-@@ -674,7 +915,7 @@ void main() {
+@@ -674,7 +924,7 @@ void main() {
      // The milk leaves a pale crust on what stands in it.
      float crust = smoothstep(1.7, 0.1, vWorld.y + (noise(vPlace * vec2(1.5, 0.7) + 3.0) - 0.5) * 2.6 + (skin.b - 0.5)) * smoothstep(-7.0, -11.0, vWorld.z);
      colour = mix(colour, vec3(0.50, 0.56, 0.42) * (0.6 + 0.6 * skin.b), crust * 0.75);
@@ -2629,7 +2691,7 @@ index dcdeb2c..aed7e58 100644
      vec3 lines = texture2D(circuitMap, vPlace / 6.0 + vTint.br * 5.0).rgb;
      float number = floor(vTint.g * 40.0) * 0.13;
      float lit = lines.r * step(1.0 - vMark.w, noise(vPlace * 0.42 + vTint.rg * 17.0) * 0.9 + 0.1) * step(0.02, vMark.w);
-@@ -709,6 +950,8 @@ void main() {
+@@ -709,6 +959,8 @@ void main() {
      float joint = smoothstep(0.492, 0.498, abs(fract(vPlace.x / 4.6 + 0.5) - 0.5));
      colour *= 1.0 - 0.7 * joint;
      way = normalize(way + 0.16 * vec3(noise(vWorld.xz * 2.3) - 0.5, 0.0, noise(vWorld.zx * 2.1 + 9.0) - 0.5));
@@ -2638,7 +2700,7 @@ index dcdeb2c..aed7e58 100644
      shine = 0.95;
    } else if (kind < 5.5) {
      colour = vec3(0.0);
-@@ -754,7 +997,22 @@ void main() {
+@@ -754,7 +1006,22 @@ void main() {
    colour *= vTint.rgb;
    way = normalize(way);
    float open = vTint.a;
@@ -2662,7 +2724,7 @@ index dcdeb2c..aed7e58 100644
    vec3 light = lightAt(way, facing, open, outside);
    vec3 shown = colour * light + glow;
    if (shine > 0.0) {
-@@ -763,7 +1021,7 @@ void main() {
+@@ -763,7 +1030,7 @@ void main() {
      vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
      float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
      shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
@@ -2671,7 +2733,7 @@ index dcdeb2c..aed7e58 100644
      float gleam = pow(max(0.0, dot(way, normalize(toEye + lampWay))), 24.0);
      shown += colour * gleam * shine * 1.9 * open * (1.0 - outside) * (1.0 - 0.7 * iceAt(vWorld));
    }
-@@ -780,6 +1038,7 @@ export function makeAir(THREE) {
+@@ -780,6 +1047,7 @@ export function makeAir(THREE) {
      uTime: { value: 0 },
      uCharge: { value: 0 },
      uFlash: { value: 0 },
@@ -3110,7 +3172,7 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..1e03a19 100644
+index 6c65430..c1f8d18 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
 @@ -3,9 +3,14 @@
@@ -3312,7 +3374,7 @@ index 6c65430..1e03a19 100644
    const cavernAir = new THREE.Color("#8f8c66");
    const outsideAir = air.uOutsideAir.value;
 +  const calmAir = outsideAir.clone();
-+  const stormAir = new THREE.Color("#a3abbf");
++  const stormAir = new THREE.Color("#9ca4b9");
    const nightTop = new THREE.Color("#454668");
    const nightLow = new THREE.Color("#bdb2cc");
    const nightCloud = new THREE.Color("#a79fbe");
@@ -3337,17 +3399,20 @@ index 6c65430..1e03a19 100644
        let flash = 0;
        let storminess = 0;
        let wetness = 0;
-@@ -467,23 +545,47 @@ export async function buildAround(THREE, options) {
+@@ -467,23 +545,51 @@ export async function buildAround(THREE, options) {
        sparks.setWeather({ storminess, lightningGlow: flash });
        sparks.animate(clock);
        air.uCameraOut.value = outside;
 +      // From inside the snow is only seen through the opening of the ice cave.
-+      const isBySnow = outside > 0 || eye.z > 168;
++      let snowShare = outside;
++      if (eye.z > 168) {
++        snowShare = Math.max(outside, 0.5);
++      }
 +      let snowMiddle = eye;
 +      if (outside < 0.5) {
 +        snowMiddle = SNOW_IN_CANYON;
 +      }
-+      snow.update({ weather, seconds, eye, middle: snowMiddle, share: Math.max(outside, 0.5 * Number(isBySnow)) });
++      snow.update({ weather, seconds, eye, middle: snowMiddle, share: snowShare });
        air.uAir.value = Math.min(1.35, Math.max(0.5, pond.fog.density / Math.max(0.0001, plainDensity)));
        // Nobody in the cavern sees the hill, and nobody outside sees the cavern.
 -      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
@@ -3387,7 +3452,8 @@ index 6c65430..1e03a19 100644
 -      sky.cumulusAmount.value = 0.45;
 -      sky.cirrusAmount.value = 0.7;
 +      pond.fog.density += 0.012 * outside * whiteness * whiteness;
-+      sky.zenithColour.value.copy(nightTop).lerp(stormAir, whiteness * 0.9);
++      pond.fog.mostHaze = mix(0.36, 1, outside * whiteness);
++      sky.zenithColour.value.copy(nightTop).lerp(stormAir, whiteness);
 +      sky.horizonColour.value.copy(nightLow).lerp(stormAir, whiteness);
 +      sky.hazeColour.value.copy(nightLow).lerp(stormAir, whiteness);
 +      sky.cumulusAmount.value = 0.45 * (1 - whiteness);
@@ -3395,7 +3461,7 @@ index 6c65430..1e03a19 100644
        sky.cloudLit.value.copy(nightCloud);
        sky.glowStrength.value = 0;
      },
-@@ -492,8 +594,10 @@ export async function buildAround(THREE, options) {
+@@ -492,8 +598,10 @@ export async function buildAround(THREE, options) {
      setQuality() {},
      setMotionReduced(flag) {
        isStill = flag;
