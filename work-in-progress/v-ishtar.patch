@@ -2265,7 +2265,7 @@ index 0000000..42c9a7f
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/reestablish-power-spire.js b/main-site/js/explore/rooms/reestablish-power-spire.js
-index c299b8b..fe3c51a 100644
+index c299b8b..2dc9ce4 100644
 --- a/main-site/js/explore/rooms/reestablish-power-spire.js
 +++ b/main-site/js/explore/rooms/reestablish-power-spire.js
 @@ -10,9 +10,8 @@ import { add } from "../../play/reestablish-power-scene-shapes.js";
@@ -2333,7 +2333,25 @@ index c299b8b..fe3c51a 100644
    }
    // The grille: two banks of slats in a dark frame, rust below each.
    shaper.use("spire", BLACK_STEEL);
-@@ -259,8 +263,8 @@ function buildWings(shaper) {
+@@ -213,9 +217,15 @@ function buildFoot(shaper) {
+ }
+ 
+ // The platform with the wing, and the recess above it with its door (04).
+-function buildWings(shaper) {
++// Two of the four platforms reach into the corners; the two between them end at
++// their edges, so that no two floors lie in one place.
++function buildWings(shaper, hasCorners) {
++  let wide = 51;
++  if (hasCorners) {
++    wide = 76;
++  }
+   shaper.use("spire", SHADED);
+-  shaper.box([0, 15.4, 32], [76, 2.6, 13]);
++  shaper.box([0, 15.4, 32], [wide, 2.6, 13]);
+   shaper.use("spire", STEEL);
+   rails(shaper, [-37, 16.7, 38], [37, 16.7, 38], 2.4, 4.5);
+   for (const x of [-34, -27, -21, 21, 27, 34]) {
+@@ -259,8 +269,8 @@ function buildWings(shaper) {
      shaper.use("spire", YELLOW);
      wedge(shaper, 18, [side * 18.5 - 4.4, side * 18.5 + 4.4, 24, 26.8], 44, [side * 18 - 4, side * 18 + 4, 23.4, 26], true);
      shaper.use("spire", STEEL);
@@ -2344,7 +2362,7 @@ index c299b8b..fe3c51a 100644
    }
  }
  
-@@ -331,7 +335,7 @@ function buildNeck(shaper) {
+@@ -331,7 +341,7 @@ function buildNeck(shaper) {
        shaper.box([side * 12.4, (low + high) / 2, out - 1], [10.8, high - low, 2]);
      }
      shaper.use("spire", STEEL);
@@ -2353,7 +2371,7 @@ index c299b8b..fe3c51a 100644
    }
    // The hopper: wide on top, folded down to a narrow foot.
    const rim = [[-25, 148.6, 22], [-25, 148.6, 33.5], [25, 148.6, 33.5], [25, 148.6, 22]];
-@@ -353,7 +357,7 @@ function buildNeck(shaper) {
+@@ -353,7 +363,7 @@ function buildNeck(shaper) {
    rails(shaper, [-25, 149.6, 33.6], [25, 149.6, 33.6], 2.2, 5);
    // The lift's mast down its middle, with ribs.
    shaper.use("spire", BLACK_STEEL);
@@ -2362,7 +2380,7 @@ index c299b8b..fe3c51a 100644
    for (let y = 126; y < 144; y += 3.2) {
      shaper.box([0, y, 34.4], [7.4, 1.5, 1.2], { tilt: -14 });
    }
-@@ -377,7 +381,7 @@ function buildUpperShaft(shaper, isFront) {
+@@ -377,7 +387,7 @@ function buildUpperShaft(shaper, isFront) {
        shaper.beam([side * x, 150, 24.4], [side * x, 207, 24.4], 0.72);
      }
      shaper.beam([side * 20, 151, 25], [side * 6.4, 171, 25], 0.8);
@@ -2371,7 +2389,7 @@ index c299b8b..fe3c51a 100644
    }
    // The strip itself, in the sun, with dark guides at its sides.
    shaper.use("spire", [1.95, 1.42, 0.62]);
-@@ -480,13 +484,14 @@ function buildArm(shaper) {
+@@ -480,13 +490,14 @@ function buildArm(shaper) {
    shaper.use("spire", BLACK_STEEL);
    shaper.box([0, deck - 4.4, 52], [8, 0.7, 50]);
    shaper.use("spire", GRATING);
@@ -2388,7 +2406,7 @@ index c299b8b..fe3c51a 100644
    // Panels along the upper walkway stand in for its gratings.
    for (let z = 34; z < 82; z += 4) {
      shaper.box([0, deck + 6.5, z + 1.6], [7.6, 0.18, 3.2]);
-@@ -682,30 +687,30 @@ function buildDeck(shaper) {
+@@ -682,30 +693,30 @@ function buildDeck(shaper) {
    });
  }
  
@@ -2434,7 +2452,16 @@ index c299b8b..fe3c51a 100644
      shaper.within({ at: [x, SPIRE_FOOT + 3, z], yaw, scale: size }, () => {
        shaper.use("spire", WORN);
        shaper.box([0, 0, 0], [24, 5, 14]);
-@@ -734,7 +739,7 @@ export async function buildSpire(shaper, rest) {
+@@ -721,7 +732,7 @@ export async function buildSpire(shaper, rest) {
+   for (let side = 0; side < 4; side += 1) {
+     shaper.within({ at: SPIRE_AT, yaw: side * 90 }, () => {
+       buildFoot(shaper);
+-      buildWings(shaper);
++      buildWings(shaper, side % 2 === 0);
+       buildLowerShaft(shaper);
+       buildNeck(shaper);
+       buildUpperShaft(shaper, side === 0);
+@@ -734,7 +745,7 @@ export async function buildSpire(shaper, rest) {
          wedge(shaper, low, [foot - 2.6, foot + 1, foot - 2.6, foot + 1], high, [top - 2.6, top + 1, top - 2.6, top + 1]);
        }
        shaper.use("spire", STEEL);
@@ -2444,7 +2471,7 @@ index c299b8b..fe3c51a 100644
        kite(shaper, [23.6, 217, 23.6], 8.6, 30);
        kite(shaper, [26.6, 139, 26.6], 7.4, 27);
 diff --git a/main-site/js/explore/rooms/reestablish-power-townside.js b/main-site/js/explore/rooms/reestablish-power-townside.js
-index 4a30608..3008806 100644
+index 4a30608..830efeb 100644
 --- a/main-site/js/explore/rooms/reestablish-power-townside.js
 +++ b/main-site/js/explore/rooms/reestablish-power-townside.js
 @@ -1,20 +1,12 @@
@@ -2473,6 +2500,18 @@ index 4a30608..3008806 100644
  // The outer wall behind one house: plates between posts, a plinth, a rail of
  // pipes, vents and a hatch, with short returns to the walls beside it.
  function buildBack(shaper, { side, back, near, far }, openings) {
+@@ -71,9 +63,9 @@ function buildBack(shaper, { side, back, near, far }, openings) {
+ function buildTunnelShell(shaper) {
+   shaper.use("dark", [0.9, 0.9, 0.9], 0.1);
+   for (const z of [7.9, 16.1]) {
+-    shaper.box([-34.9, 2.4, z], [13, 6.4, 0.3]);
++    shaper.box([-35, 2.4, z], [12.6, 6.4, 0.3]);
+   }
+-  shaper.box([-34.9, 5.7, 12], [13, 0.3, 8.6]);
++  shaper.box([-35, 5.7, 12], [12.6, 0.3, 8.6]);
+   shaper.use("steel", [0.9, 0.66, 0.34], 0.12);
+   for (const x of [-30.5, -34, -37.5, -40.6]) {
+     shaper.box([x, 2.7, 7.7], [0.4, 6.2, 0.3], { bevel: 0.05 });
 @@ -82,192 +74,8 @@ function buildTunnelShell(shaper) {
    }
  }

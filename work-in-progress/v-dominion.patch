@@ -2301,7 +2301,7 @@ index 12e5b2a..dab2a3d 100644
    if (y > GIANT.top - 2 && isOverGiant(x, z)) {
 diff --git a/main-site/js/explore/rooms/upended-platform.js b/main-site/js/explore/rooms/upended-platform.js
 new file mode 100644
-index 0000000..8c8fad2
+index 0000000..9a365d2
 --- /dev/null
 +++ b/main-site/js/explore/rooms/upended-platform.js
 @@ -0,0 +1,138 @@
@@ -2347,7 +2347,7 @@ index 0000000..8c8fad2
 +  builder.solid(amber, amber, height - 0.1, height + 0.08, KINDS.amber, { bevel: 0 });
 +  // The raised field before it.
 +  builder.box(-field.half, field.half, height - 0.1, height + 0.12, AMBER.front + 0.9, field.front, KINDS.floor, { bevel: 0.03 });
-+  builder.box(-field.half + 0.55, field.half - 0.55, height, height + 0.17, AMBER.front + 1.4, field.front - 0.5, KINDS.floor, { bevel: 0.03 });
++  builder.box(-field.half + 0.55, field.half - 0.55, height, height + 0.27, AMBER.front + 1.4, field.front - 0.5, KINDS.floor, { bevel: 0.03 });
 +  for (const side of [-1, 1]) {
 +    // Its frame, as two rails over the amber.
 +    const rail = side * (field.half - 0.2);

@@ -1,0 +1,338 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index b20c04e..fb93771 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -71,6 +71,7 @@ export const EXPLORE_MAPS = [
+       spot("second-star", "The other star", [68, 16, 27], -1.88, 0.08),
+       spot("lookout", "The lookout", [48, 9, 54], 0.42, 0.12),
+       spot("red-trees", "The red trees", [58, 20, -66], -0.62, -0.06),
++      spot("harp", "The Tide Harp", [-17, 4.6, 36], 0.97, 0.12),
+       spot("falls", "Where the milk runs out", [-18, -9, 74], 0.08, 0.1),
+       spot("above", "High above it all", [-32, 50, 52], -0.45, -0.42),
+     ],
+diff --git a/main-site/js/explore/ponds/nessus-around-harp.js b/main-site/js/explore/ponds/nessus-around-harp.js
+new file mode 100644
+index 0000000..885b313
+--- /dev/null
++++ b/main-site/js/explore/ponds/nessus-around-harp.js
+@@ -0,0 +1,273 @@
++// Explore: the Tide Harp (see nessus-around.js), a place of this site's own in
++// the open milk behind the raft: seven curved fins of plum-coloured stone round
++// a copper bowl, strung with wires. A path of round stones with lamps leads to
++// it, and shallow bowls with reeds drift about. It isn't in the game and
++// follows no picture.
++
++import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
++import { countFor, shadeColour } from "../../fishing/scene-parts.js";
++import { makeGrassMaterial, makeTuftGeometry, placeMany } from "../../fishing/scene-plants.js";
++import { LIGHT, lookOf } from "./nessus-around-stone.js";
++
++const FULL_TURN = Math.PI * 2;
++const SEED = 7417;
++// Where the harp stands, and how high its floor is.
++export const HARP = { x: -36, z: 23, floor: 1.15 };
++const FIN_COUNT = 7;
++const FIN_RING = 6.7;
++
++const PLUM = lookOf({ tint: [0.5, 0.36, 0.62], moss: 0.05, mossColour: 0.4, shade: 0.3 });
++const SAND = lookOf({ tint: [1.02, 0.86, 0.66], moss: 0.05, mossColour: 0.4, shade: 0.3 });
++const COPPER = lookOf({ tint: [1.35, 0.62, 0.32], shade: 0.2 });
++const AMBER_LAMP = lookOf({ picture: LIGHT, tint: [2.5, 1.35, 0.42], shade: 0 });
++
++// The round stones of the path: [x, z, radius, whether a lamp stands on it].
++const PATH_STONES = [
++  [-7.5, 11, 1.5, true], [-10.6, 13.4, 1.15, false], [-13.4, 14.6, 1.35, false], [-16.6, 15.2, 1.6, true], [-19.4, 17, 1.2, false], [-21.6, 19.4, 1.3, false], [-24.4, 20.8, 1.65, true],
++];
++// The drifting bowls: [x, z, radius].
++const BOWLS = [[-23, 31.5, 1.7], [-27, 9.5, 2.1], [-47.5, 34, 1.9], [-52, 17, 1.5], [-13.5, 27, 1.3], [-33, 39, 1.4], [-4, 31, 1.8]];
++
++/* ------------------------------------------------------------------ */
++/* Turned shapes                                                        */
++/* ------------------------------------------------------------------ */
++
++// Copper that has gone green in patches, more so further down.
++function weatheredCopper(along, up, point, look) {
++  const patch = fractalNoise(point[0] * 1.4 + 40, point[2] * 1.4 + point[1] * 1.9 + 20, SEED + 1, 3);
++  const green = 0.85 * smoothStep(0.46, 0.62, patch);
++  const verdigris = [0.4, 0.88, 0.74];
++  const tint = look.tint.map(function mix(part, index) {
++    return part + (verdigris[index] - part) * green;
++  });
++  return Object.assign({}, look, { tint });
++}
++
++// A shape turned round an upright axis. `profile` is a list of [radius, height]
++// from the foot up; a point given twice makes a sharp edge there.
++function turned(mason, columns, profile, look, lookAt) {
++  const settings = { columns, rows: profile.length - 1, isClosed: true };
++  if (lookAt !== null) {
++    settings.lookAt = lookAt;
++  }
++  mason.sheet(settings, look, function turn(along, up) {
++    const [radius, height] = profile[Math.round(up * (profile.length - 1))];
++    // Backwards, so that its faces look outward.
++    const angle = -along * FULL_TURN;
++    return [Math.cos(angle) * radius, height, Math.sin(angle) * radius];
++  });
++}
++
++/* ------------------------------------------------------------------ */
++/* The harp                                                             */
++/* ------------------------------------------------------------------ */
++
++// How tall a fin is: each one is taller than the one before.
++function finHeight(number) {
++  return 7.5 + number * 1.55;
++}
++
++// The middle line of a fin at a share of its height: how far out it is from the
++// harp's middle. It bows outward and bends back in at its tip.
++function finReach(number, up) {
++  return FIN_RING + Math.sin(up * Math.PI * 0.72) * (1.5 + number * 0.14) - up * up * 2.3;
++}
++
++// How long a fin is from its inner to its outer edge, and how thick.
++function finSize(up) {
++  const taper = 1 - 0.74 * Math.pow(Math.max(0, up), 1.6);
++  return { long: 2.7 * taper, thick: 0.62 * (0.35 + 0.65 * taper) };
++}
++
++// Goes once round a fin at a height: a pointed oval, `extra` metres bigger all
++// round. Returns a point of the fin's own frame, which looks along x.
++function finPoint(number, around, up, extra) {
++  const angle = -around * FULL_TURN;
++  const size = finSize(up);
++  const flute = 1 - 0.09 * Math.max(0, Math.cos(angle * 6));
++  const sideways = Math.sign(Math.sin(angle)) * Math.pow(Math.abs(Math.sin(angle)), 1.25);
++  let long = size.long / 2 + extra;
++  if (extra === 0) {
++    // Its edges are chipped here and there.
++    long -= 0.34 * smoothStep(0.56, 0.74, fractalNoise(up * 13 + number * 9, Math.cos(angle) * 1.2 + 4, SEED + 3, 2));
++  }
++  return [finReach(number, up) + Math.cos(angle) * long, HARP.floor - 0.1 + up * finHeight(number), sideways * (size.thick / 2 * flute + extra)];
++}
++
++// One fin with its copper shoe, bands, bolts and tip.
++function addFin(mason, quality, number) {
++  const columns = countFor(quality, 26, 16, 8);
++  const rows = countFor(quality, 26, 14, 6);
++  mason.sheet({ columns, rows, isClosed: true }, PLUM, function side(around, up) {
++    return finPoint(number, around, up, 0);
++  });
++  // A sleeve of copper round the fin from one height to another, closed above
++  // and below by lips that go into the stone.
++  function sleeve(low, high) {
++    const steps = [[low, -0.05], [low, 0.05], [low, 0.05], [low + (high - low) * 0.5, 0.09], [high, 0.05], [high, 0.05], [high, -0.05]];
++    mason.sheet({ columns, rows: steps.length - 1, isClosed: true, lookAt: weatheredCopper }, COPPER, function round(around, up) {
++      const step = steps[Math.round(up * (steps.length - 1))];
++      return finPoint(number, around, step[0], step[1]);
++    });
++  }
++  const tall = finHeight(number);
++  sleeve(0.0, 0.9 / tall);
++  for (const share of [0.4, 0.68]) {
++    sleeve(share, share + 0.34 / tall);
++    if (quality === "low") {
++      continue;
++    }
++    // Bolts along both sides of the band.
++    const middle = share + 0.17 / tall;
++    for (const aside of [-0.3, 0, 0.3]) {
++      const size = finSize(middle);
++      const pointX = finReach(number, middle) + aside * size.long;
++      mason.block({ x: pointX, y: HARP.floor - 0.1 + middle * tall - 0.06, z: 0, wide: 0.13, tall: 0.13, deep: size.thick + 0.32 - Math.abs(aside) * 0.3, looseness: 0, isBare: true }, COPPER);
++    }
++  }
++  // The tip: a cap with a small lamp on it.
++  const tip = finPoint(number, 0, 1, 0);
++  const tipX = finReach(number, 1);
++  mason.block({ x: tipX, y: tip[1] - 0.16, z: 0, wide: finSize(1).long + 0.24, tall: 0.34, deep: finSize(1).thick + 0.2, looseness: 0.01, isBare: true }, COPPER);
++  mason.block({ x: tipX, y: tip[1] + 0.18, z: 0, wide: 0.26, tall: 0.42, deep: 0.2, looseness: 0.06, isBare: true }, AMBER_LAMP);
++}
++
++// The wires from a fin's inner edge down to the rim of the bowl.
++function addWires(mason, quality, number) {
++  const count = countFor(quality, 10, 7, 4);
++  for (let index = 0; index < count; index += 1) {
++    const share = (index + 0.5) / count;
++    const up = 0.26 + 0.7 * share;
++    const from = [finReach(number, up) - finSize(up).long / 2 + 0.12, HARP.floor - 0.1 + up * finHeight(number), 0];
++    const to = [2.02, HARP.floor + 1.28, (share - 0.5) * 1.1];
++    const points = [];
++    for (let step = 0; step <= 3; step += 1) {
++      const along = step / 3;
++      // A wire hangs through a little.
++      const sag = Math.sin(along * Math.PI) * 0.12;
++      points.push([from[0] + (to[0] - from[0]) * along, from[1] + (to[1] - from[1]) * along - sag, from[2] + (to[2] - from[2]) * along]);
++    }
++    mason.limb(points, 0.035, 0.03, 3, COPPER);
++  }
++}
++
++// The round floor in three steps with rounded lips, and the bowl in its middle.
++function addFloorAndBowl(mason, quality) {
++  const columns = countFor(quality, 72, 44, 22);
++  const profile = [];
++  for (const [radius, foot, top] of [[11.2, -2.6, 0.24], [10.1, 0.24, 0.7], [9, 0.7, HARP.floor]]) {
++    // A riser set back under a rounded lip.
++    profile.push([radius - 0.16, foot], [radius - 0.16, top - 0.2], [radius - 0.16, top - 0.2], [radius, top - 0.16], [radius + 0.02, top - 0.07], [radius - 0.07, top], [radius - 0.07, top]);
++  }
++  // A groove for the milk, two metres wide of the bowl.
++  profile.push([4.3, HARP.floor], [4.3, HARP.floor], [4.24, HARP.floor - 0.16], [3.6, HARP.floor - 0.16], [3.54, HARP.floor], [3.54, HARP.floor], [0, HARP.floor]);
++  turned(mason, columns, profile, SAND, function laid(along, up, point, look) {
++    // Slabs of slightly different stone, ring by ring.
++    const away = Math.hypot(point[0], point[2]);
++    const light = 0.84 + 0.32 * fractalNoise(Math.floor(along * 24) * 3.7, Math.floor(away * 0.7) * 5.3, SEED + 5, 2);
++    return Object.assign({}, look, { tint: [look.tint[0] * light, look.tint[1] * light, look.tint[2] * light] });
++  });
++  for (const [radius, top] of [[11.13, 0.24], [10.03, 0.7], [8.93, HARP.floor]]) {
++    mason.addFloor(radius * 2, radius * 2, top, 0, 0, 0, true);
++  }
++  // A copper ring let into the floor, a finger high.
++  const { floor } = HARP;
++  turned(mason, columns, [[5.24, floor - 0.05], [5.24, floor + 0.05], [5.24, floor + 0.05], [4.86, floor + 0.05], [4.86, floor + 0.05], [4.86, floor - 0.05]], COPPER, weatheredCopper);
++  const bowl = [
++    [1.3, floor - 0.05], [1.32, floor + 0.12], [1.05, floor + 0.2], [0.62, floor + 0.36], [0.62, floor + 0.36], [0.7, floor + 0.46], [0.62, floor + 0.56], [0.62, floor + 0.56], [1.2, floor + 0.7], [1.72, floor + 0.96], [2.02, floor + 1.26], [2.02, floor + 1.26],
++    [2.1, floor + 1.3], [2.08, floor + 1.38], [1.9, floor + 1.38], [1.9, floor + 1.38], [1.56, floor + 1.08], [1, floor + 0.92], [0, floor + 0.88],
++  ];
++  turned(mason, countFor(quality, 40, 26, 14), bowl, COPPER, weatheredCopper);
++  // The light in the bowl.
++  turned(mason, countFor(quality, 20, 14, 8), [[0.3, floor + 0.84], [0.62, floor + 1.06], [0.66, floor + 1.34], [0.42, floor + 1.66], [0, floor + 1.8]], AMBER_LAMP, null);
++}
++
++// The posts between the fins: low sand-coloured cones with a copper ball.
++function addPosts(mason, quality) {
++  if (quality === "low") {
++    return;
++  }
++  const { random } = mason;
++  for (let number = 0; number < FIN_COUNT - 1; number += 1) {
++    const angle = finAngle(number + 0.5);
++    const { floor } = HARP;
++    mason.moveTo(HARP.x + Math.cos(angle) * 8.2, 0, HARP.z - Math.sin(angle) * 8.2, random());
++    turned(mason, 12, [[0.36, floor - 0.05], [0.36, floor + 0.14], [0.36, floor + 0.14], [0.26, floor + 0.2], [0.17, floor + 0.86], [0.17, floor + 0.86], [0.24, floor + 0.92], [0.12, floor + 1]], SAND, null);
++    turned(mason, 10, [[0.08, floor + 0.96], [0.2, floor + 1.08], [0.23, floor + 1.2], [0.17, floor + 1.34], [0, floor + 1.42]], COPPER, weatheredCopper);
++  }
++}
++
++// Which way a fin stands from the middle. The ring is open to the north-east,
++// where the path comes in.
++function finAngle(number) {
++  return 1.15 + number * 0.74;
++}
++
++/* ------------------------------------------------------------------ */
++/* The path and the bowls                                               */
++/* ------------------------------------------------------------------ */
++
++function addPath(mason, quality) {
++  const { random } = mason;
++  const columns = countFor(quality, 26, 18, 10);
++  for (const [pointX, pointZ, radius, hasLamp] of PATH_STONES) {
++    const top = 0.14 + random() * 0.1;
++    mason.moveTo(pointX, 0, pointZ, random() * FULL_TURN);
++    turned(mason, columns, [[radius * 0.8, -2.4], [radius * 0.86, top - 0.34], [radius * 0.86, top - 0.34], [radius, top - 0.26], [radius, top - 0.08], [radius - 0.07, top], [radius - 0.07, top], [radius * 0.6, top + 0.02], [0, top + 0.03]], SAND, null);
++    turned(mason, columns, [[radius * 0.68, top - 0.04], [radius * 0.68, top + 0.055], [radius * 0.68, top + 0.055], [radius * 0.58, top + 0.055], [radius * 0.58, top + 0.055], [radius * 0.58, top - 0.04]], COPPER, weatheredCopper);
++    mason.addFloor(radius * 1.9, radius * 1.9, top, 0, 0, 0, true);
++    if (!hasLamp) {
++      continue;
++    }
++    turned(mason, 12, [[0.24, top], [0.24, top + 0.1], [0.24, top + 0.1], [0.08, top + 0.18], [0.07, top + 1.25], [0.07, top + 1.25], [0.3, top + 1.42], [0.36, top + 1.6], [0.3, top + 1.6], [0, top + 1.5]], COPPER, weatheredCopper);
++    turned(mason, 12, [[0.1, top + 1.5], [0.23, top + 1.66], [0.22, top + 1.86], [0, top + 2.06]], AMBER_LAMP, null);
++  }
++}
++
++function addBowls(mason, quality) {
++  const { random } = mason;
++  for (const [pointX, pointZ, radius] of BOWLS) {
++    mason.moveTo(pointX, 0, pointZ, random() * FULL_TURN);
++    turned(mason, countFor(quality, 28, 18, 10), [[radius * 0.5, -0.8], [radius * 0.9, -0.3], [radius, 0.12], [radius, 0.12], [radius + 0.08, 0.17], [radius + 0.05, 0.26], [radius - 0.08, 0.26], [radius - 0.08, 0.26], [radius - 0.2, 0.08]], COPPER, weatheredCopper);
++    // The earth in it.
++    turned(mason, countFor(quality, 20, 14, 8), [[radius - 0.12, 0.06], [radius * 0.6, 0.2], [0, 0.27]], lookOf({ tint: [0.3, 0.2, 0.17], shade: 0 }), null);
++    mason.addFloor(radius * 2, radius * 2, 0.22, 0, 0, 0, true);
++  }
++}
++
++// Adds everything of stone and copper. Called with the other landmarks.
++export function addHarp(mason, quality) {
++  mason.begin("harp");
++  mason.moveTo(HARP.x, 0, HARP.z, 0);
++  addFloorAndBowl(mason, quality);
++  for (let number = 0; number < FIN_COUNT; number += 1) {
++    mason.moveTo(HARP.x, 0, HARP.z, finAngle(number));
++    addFin(mason, quality, number);
++    addWires(mason, quality, number);
++  }
++  addPosts(mason, quality);
++  addPath(mason, quality);
++  addBowls(mason, quality);
++  mason.moveTo(0, 0, 0, 0);
++}
++
++/* ------------------------------------------------------------------ */
++/* The reeds                                                            */
++/* ------------------------------------------------------------------ */
++
++// Lilac reeds with pale tips in the drifting bowls; they move with the wind.
++export function addReeds(THREE, tools) {
++  const { group, random, quality, sway } = tools;
++  const tuft = makeTuftGeometry(THREE, random, { bladeCount: countFor(quality, 9, 6, 4), height: 1.35, width: 0.07, spread: 0.26, lean: 0.42, baseColour: "#33224a", tipColour: "#d9b8e8" });
++  const items = [];
++  for (const [bowlX, bowlZ, radius] of BOWLS) {
++    const count = Math.round(radius * countFor(quality, 9, 6, 3));
++    for (let index = 0; index < count; index += 1) {
++      const angle = random() * FULL_TURN;
++      const out = Math.sqrt(random()) * (radius - 0.45);
++      items.push({ x: bowlX + Math.cos(angle) * out, y: 0.12, z: bowlZ + Math.sin(angle) * out, scale: 0.6 + random() * 0.8, rotation: random() * FULL_TURN, colour: shadeColour(THREE, 0.75 + random() * 0.45) });
++    }
++  }
++  const reeds = placeMany(THREE, group, tuft, makeGrassMaterial(THREE, sway, 0.1, "grass"), items);
++  reeds.name = "around-harp-reeds";
++}
+diff --git a/main-site/js/explore/ponds/nessus-around.js b/main-site/js/explore/ponds/nessus-around.js
+index f7a5b03..4d8fc58 100644
+--- a/main-site/js/explore/ponds/nessus-around.js
++++ b/main-site/js/explore/ponds/nessus-around.js
+@@ -12,6 +12,8 @@
+ //   nessus-around-landmarks.js  the tower, column, pillar, island, west walls,
+ //                               mushroom rocks and terraces
+ //   nessus-around-hull.js       the Hull, the wall with the star, the corner
++//   nessus-around-harp.js       the Tide Harp behind the raft, which is this
++//                               site's own and not from the game
+ //   nessus-around-edge.js       the cliffs, the underside, the falls, far off
+ //   nessus-around-clouds.js     the clouds below
+ //
+@@ -29,6 +31,7 @@ import { EARTH, lookOf, makeMason } from "./nessus-around-stone.js";
+ import { MILK_LEVEL, MUSHROOMS, TOWER_STAR, addColumn, addIsland, addMushrooms, addPillar, addTerraces, addTower, addWestWalls } from "./nessus-around-landmarks.js";
+ import { addCorner, addHull, addRingWall, makeStarGlow } from "./nessus-around-hull.js";
+ import { makeCloudBanks, paintCloudCover } from "./nessus-around-clouds.js";
++import { addHarp, addReeds } from "./nessus-around-harp.js";
+ import { LIP, RIM, addCliffs, addFarCliffs, addLipStones, addUnderside, makeFalls } from "./nessus-around-edge.js";
+ 
+ const SEED = 5309;
+@@ -639,7 +642,7 @@ function joinedParts(quality) {
+     joined.mushrooms = "mushrooms";
+   }
+   if (quality === "low") {
+-    Object.assign(joined, { west: "north", column: "north", hull: "east", corner: "east", "ring-wall": "east", "cliff-0": "south", "cliff-1": "south", "cliff-2": "south", "cliff-3": "south" });
++    Object.assign(joined, { west: "north", column: "north", hull: "east", corner: "east", "ring-wall": "east", harp: "south", "cliff-0": "south", "cliff-1": "south", "cliff-2": "south", "cliff-3": "south" });
+   }
+   return joined;
+ }
+@@ -671,7 +674,7 @@ export async function buildAround(THREE, options) {
+   const mason = makeMason(THREE, random, countFor(quality, 2, 1, 0), joinedParts(quality));
+   addGround(mason, quality);
+   await breathe();
+-  for (const add of [addTower, addColumn, addPillar, addIsland, addWestWalls, addMushrooms, addTerraces, addHull, addRingWall, addCorner, addCliffs, addUnderside, addLipStones, addFarCliffs]) {
++  for (const add of [addTower, addColumn, addPillar, addIsland, addWestWalls, addMushrooms, addTerraces, addHull, addRingWall, addCorner, addHarp, addCliffs, addUnderside, addLipStones, addFarCliffs]) {
+     add(mason, quality, landHeight);
+     await breathe();
+   }
+@@ -713,6 +716,7 @@ export async function buildAround(THREE, options) {
+ 
+   const sway = makeSwayUniforms();
+   await addPlants(THREE, { group, random, quality, sway, floors: mason.floors, breathe });
++  addReeds(THREE, { group, random, quality, sway });
+   onProgress(1);
+ 
+   return {
