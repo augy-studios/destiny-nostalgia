@@ -9,7 +9,7 @@ import { drawWrapped, paintSurface } from "./around-kit.js";
 const FULL_TURN = Math.PI * 2;
 
 // What a face can be made of (the first number of `mark`).
-export const KIND = { ground: 0, rock: 1, metal: 2, concrete: 3, corrugated: 4, glass: 5, lattice: 6, lamp: 7, far: 8, pipes: 9, ball: 10 };
+export const KIND = { ground: 0, rock: 1, metal: 2, concrete: 3, corrugated: 4, glass: 5, lattice: 6, lamp: 7, far: 8, pipes: 9, ball: 10, road: 11, slabs: 12, cave: 13 };
 
 /* ------------------------------------------------------------------ */
 /* Pictures                                                             */
@@ -415,6 +415,8 @@ const SOLID_HEAD = [
   "uniform sampler2D rockMap;",
   "uniform sampler2D metalMap;",
   "uniform sampler2D concreteMap;",
+  // How far it is to the closest ruts (red) and to the road (green).
+  "uniform sampler2D wayMap;",
   "uniform float solidWetness;",
   // Reads a picture at `size` metres a tile with slopes worked out beforehand.
   "vec3 readAt(sampler2D picture, vec2 spot, vec2 slopeX, vec2 slopeY, float size) {",
@@ -436,6 +438,30 @@ const SOLID_HEAD = [
   "}",
   "float drift(vec2 spot) {",
   "  return 0.52 * swell(spot) + 0.31 * swell(spot.yx * 2.3 + 17.0) + 0.17 * swell(spot * 5.3 + 5.0);",
+  "}",
+  // Cracked plates of many sides: how far it is to the closest crack, in plates, and
+  // a number of its own for every plate.
+  "vec2 platesAt(vec2 spot) {",
+  "  vec2 cell = floor(spot);",
+  "  vec2 inside = fract(spot);",
+  "  vec2 closest = vec2(0.0);",
+  "  vec2 own = vec2(0.0);",
+  "  float least = 9.0;",
+  "  for (int step = 0; step < 9; step++) {",
+  "    vec2 next = vec2(float(step % 3) - 1.0, float(step / 3) - 1.0);",
+  "    vec2 way = next + 0.12 + 0.76 * fract(sin(vec2(dot(cell + next, vec2(127.1, 311.7)), dot(cell + next, vec2(269.5, 183.3)))) * 4358.5) - inside;",
+  "    float far = dot(way, way);",
+  "    if (far < least) { least = far; closest = way; own = cell + next; }",
+  "  }",
+  "  float edge = 9.0;",
+  "  for (int step = 0; step < 9; step++) {",
+  "    vec2 next = vec2(float(step % 3) - 1.0, float(step / 3) - 1.0);",
+  "    vec2 way = next + 0.12 + 0.76 * fract(sin(vec2(dot(cell + next, vec2(127.1, 311.7)), dot(cell + next, vec2(269.5, 183.3)))) * 4358.5) - inside;",
+  "    vec2 apart = way - closest;",
+  "    float far = dot(apart, apart);",
+  "    if (far > 0.0001) { edge = min(edge, dot(0.5 * (way + closest), apart / sqrt(far))); }",
+  "  }",
+  "  return vec2(edge, fract(sin(dot(own, vec2(41.3, 289.1))) * 951.1));",
   "}",
   // 1 on a line of the grid that is `wide` of a cell across, 0 between.
   "float barAt(float value, float wide) {",
@@ -491,7 +517,7 @@ const SOLID_COLOUR = [
   "  dirt *= mix(1.0, 0.5 + 2.1 * fine.g, 0.55 * nearBy);",
   "  float level = smoothstep(0.72, 0.90, worldNormal.y + (middle - 0.5) * 0.26);",
   // Smooth worn rock seen from above: the dirt's picture, very faint, and pits.
-  "  vec3 worn = vec3(0.52, 0.385, 0.275) * (0.6 + 0.8 * middle) * (0.62 + 0.75 * readAt(concreteMap, solidWorld.xz, flatX, flatY, 9.0).g) * (0.76 + 1.1 * dirt.g);",
+  "  vec3 worn = vec3(0.47, 0.33, 0.225) * (0.6 + 0.8 * middle) * (0.62 + 0.75 * readAt(concreteMap, solidWorld.xz, flatX, flatY, 9.0).g) * (0.76 + 1.1 * dirt.g);",
   // Cracks that branch over it, thin, crooked and gone again after a while.
   "  vec2 bent = solidWorld.xz + 0.5 * vec2(swell(solidWorld.xz * 2.7), swell(solidWorld.zx * 2.7 + 9.0));",
   "  float pixel = length(fwidth(solidWorld.xz)) * 0.7;",
@@ -504,13 +530,34 @@ const SOLID_COLOUR = [
   "  float grassHere = share.x;",
   "  float bareHere = share.y;",
   "  if (kind > 0.5) { bareHere = 1.0; }",
-  "  float bare = smoothstep(0.40, 0.56, bareHere * 0.6 + (middle - 0.5) * 1.1 + 0.1 + (dirt.g - 0.2) * 0.5);",
-  "  vec3 lying = mix(dirt * vec3(0.90, 0.90, 0.86) * (0.6 + 0.8 * broad), worn, bare);",
+  // On open land rock only shows through softly, never as a pale blotch with an edge.
+  "  float bare = smoothstep(0.40, mix(0.95, 0.56, step(0.5, kind)), bareHere * 0.6 + (middle - 0.5) * 0.9 + 0.1 + (dirt.g - 0.2) * 0.9);",
+  "  if (kind < 0.5) { bare *= 0.8; }",
+  // Red-brown soil with gravel and dead leaves in it.
+  "  vec3 lying = mix(dirt * vec3(1.34, 1.09, 0.88) * (0.62 + 0.76 * broad), worn, bare);",
   "  float growth = smoothstep(0.26, 0.62, grassHere * 0.82 + (broad - 0.5) * 1.5 + (middle - 0.5) * 0.9 + (fine.g - 0.2) * 0.8 - bare * 0.1);",
-  "  vec3 dry = mix(vec3(0.262, 0.196, 0.098), vec3(0.150, 0.138, 0.060), smoothstep(0.38, 0.62, middle * 0.55 + drift(solidWorld.xz / 23.0) * 0.45));",
+  "  vec3 dry = mix(vec3(0.330, 0.250, 0.120), vec3(0.195, 0.180, 0.072), smoothstep(0.38, 0.62, middle * 0.55 + drift(solidWorld.xz / 23.0) * 0.45));",
   "  lying = mix(lying, dry * (0.35 + 3.4 * dirt.g * (0.5 + 2.2 * fine.g)), growth * 0.72);",
-  "  vec3 face = rock * mix(vec3(0.95, 0.86, 0.80), vec3(0.62, 0.66, 0.58), smoothstep(0.35, 0.65, broad) * 0.5 + 0.2) * (0.62 + 0.72 * middle);",
+  // Low moss in soft yellow-green patches.
+  "  float mossy = smoothstep(0.50, 0.70, drift(solidWorld.xz / 5.2 + 90.0) * 0.6 + drift(solidWorld.zx / 1.3 + 12.0) * 0.4) * smoothstep(0.2, 0.55, grassHere) * (1.0 - 0.6 * bare);",
+  "  lying = mix(lying, vec3(0.280, 0.255, 0.066) * (0.35 + 3.0 * fine.g), mossy * 0.72);",
+  // Two worn ruts where cars have gone, and bare soil beside the road.
+  "  if (kind < 0.5) {",
+  "    vec2 ways = texture2D(wayMap, (solidWorld.xz + vec2(340.0, 160.0)) / 600.0).rg * vec2(8.0, 16.0);",
+  "    float wander = (middle - 0.5) * 0.5;",
+  "    float track = smoothstep(2.6, 1.5, ways.x + wander);",
+  "    float rut = smoothstep(0.42, 0.16, abs(ways.x + wander * 0.3 - 0.82));",
+  "    vec3 soil = dirt * vec3(1.32, 1.02, 0.82) * (0.7 + 0.6 * fine.g);",
+  "    lying = mix(lying, soil, max(track * 0.5 * (1.0 - 0.7 * smoothstep(0.45, 0.1, ways.x)), smoothstep(6.8, 3.4, ways.y + (middle - 0.5) * 5.0) * 0.7));",
+  "    lying = mix(lying, soil * (0.72 + 0.5 * smoothstep(0.45, 0.62, middle)), rut * 0.85);",
+  "  }",
+  "  vec3 face = rock * mix(vec3(1.42, 1.08, 0.84), vec3(0.86, 0.80, 0.68), smoothstep(0.35, 0.65, broad) * 0.6 + 0.1) * (0.62 + 0.72 * middle);",
+  // Worn soft in places: the beds' dark lines hold only on part of the face.
+  "  face = mix(face, vec3(0.30, 0.200, 0.128) * (0.5 + 1.0 * rockBroad.g + 1.1 * dirt.g) * (0.6 + 0.8 * middle), 0.62 * smoothstep(0.40, 0.66, drift(upright / vec2(9.0, 3.4) + 14.0)));",
   "  face = mix(face, dirt * 0.9, 0.28 * smoothstep(0.35, 0.7, worldNormal.y));",
+  // The real rock and soil are a dull grey-brown, the rock a little darker.
+  "  face = mix(face, dot(face, vec3(0.3, 0.5, 0.2)) * vec3(1.16, 0.99, 0.84), 0.55) * 0.86;",
+  "  lying = mix(lying, dot(lying, vec3(0.3, 0.5, 0.2)) * vec3(1.16, 1.0, 0.76), 0.40);",
   "  solidColour = mix(face, lying, level);",
   "  if (kind > 0.5) { solidColour *= 1.0 - 0.55 * share.y; }",
   // Dark and green where it meets the lake.
@@ -536,22 +583,38 @@ const SOLID_COLOUR = [
   "  float bleached = smoothstep(0.42, 0.62, drift(solidPlace.yx / vec2(5.0, 7.4) + 21.0));",
   "  old = mix(old, vec3(light) * vec3(1.9, 1.72, 1.6) + 0.05, bleached * 0.6 * step(0.3, share.x));",
   "  solidColour = mix(old, vec3(0.235, 0.118, 0.082) * (0.45 + 2.5 * light), bitten);",
-  // Plates of an airliner's skin that kept their cream paint, others gone dark.
+  // Never blood red: sun-bleached rust.
+  "  float grey = dot(solidColour, vec3(0.34, 0.46, 0.2));",
+  "  solidColour = mix(solidColour, grey * vec3(1.26, 0.95, 0.82), 0.5);",
+  // An airliner's skin: broad salmon and cream patches that run over the plates, and
+  // thin lines where the plates meet, a few of them a shade off.
   "  if (share.z > 0.5) {",
   "    vec2 plate = solidPlace / vec2(1.36, 1.9);",
   "    plate.y += 0.5 * mod(floor(plate.x), 2.0);",
   "    float number = fract(sin(dot(floor(plate), vec2(12.9, 78.2))) * 437.5);",
-  "    float chewed = smoothstep(0.34, 0.5, drift(solidPlace / 1.1 + number * 30.0));",
-  "    solidColour = mix(solidColour, vec3(0.60, 0.47, 0.38) * (0.4 + 2.2 * light), step(0.72, number) * chewed * 0.8);",
-  "    solidColour *= 1.0 - 0.42 * step(number, 0.16) * chewed;",
+  "    float faded = drift(solidPlace / vec2(4.6, 3.1) + 50.0) * 0.62 + drift(solidPlace / 0.9 + 8.0) * 0.38;",
+  "    solidColour = mix(solidColour, vec3(0.60, 0.225, 0.135) * (0.42 + 2.0 * light), 0.62 * smoothstep(0.40, 0.52, faded));",
+  "    solidColour = mix(solidColour, vec3(0.66, 0.53, 0.45) * (0.42 + 2.0 * light), smoothstep(0.51, 0.55, faded + (number - 0.5) * 0.07) * 0.86);",
+  "    vec2 edge = abs(fract(plate) - 0.5);",
+  "    vec2 wide = fwidth(plate);",
+  "    float seam = max(smoothstep(0.5 - 0.012 - wide.x, 0.5, edge.x), smoothstep(0.5 - 0.009 - wide.y, 0.5, edge.y)) * (1.0 - smoothstep(0.12, 0.4, max(wide.x, wide.y)));",
+  "    solidColour *= (0.88 + 0.2 * number) * (1.0 - 0.45 * seam);",
+  "  } else {",
+  // Old steel and white paint are greyer.
+  "    solidColour = mix(solidColour, vec3(1.10, 1.0, 0.98) * grey, min(1.0, share.z * 2.4));",
   "  }",
   "} else if (kind < 3.5) {",
-  // Concrete. share: how dirty, moss or dirt on its top, 0.
+  // Concrete. share: how dirty, moss or dirt on its top, how bleached (and stained by
+  // the rust that runs down over it).
   "  solidColour = readAt(concreteMap, solidPlace, slopeX, slopeY, 9.0);",
   "  vec3 wide = readAt(concreteMap, solidPlace.yx + 4.0, slopeX.yx, slopeY.yx, 47.0);",
   "  solidColour *= 0.52 + 1.05 * wide.g;",
   "  solidColour *= mix(1.0, 0.6 + 0.95 * readAt(concreteMap, solidPlace.yx, slopeX.yx, slopeY.yx, 1.9).g, nearBy * 0.7);",
   "  solidColour = mix(solidColour, solidColour * vec3(0.55, 0.46, 0.38), share.x * smoothstep(0.55, 0.32, wide.r));",
+  "  if (share.z > 0.0) {",
+  "    float stained = smoothstep(0.50, 0.72, drift(vec2(solidPlace.x / 0.8, solidPlace.y / 5.5) + 23.0));",
+  "    solidColour *= (1.0 + 0.95 * share.z) * mix(vec3(1.0), vec3(0.72, 0.47, 0.37), stained * 0.75 * share.z);",
+  "  }",
   "  float dusty = smoothstep(0.6, 0.9, worldNormal.y) * share.y;",
   "  solidColour = mix(solidColour, readAt(groundMap, solidWorld.xz, flatX, flatY, 4.2) * vec3(0.9, 0.9, 0.75), dusty * smoothstep(0.35, 0.6, middle));",
   "} else if (kind < 4.5) {",
@@ -562,7 +625,14 @@ const SOLID_COLOUR = [
   "  float sheet = floor(solidPlace.x / 2.2) * 0.37 + floor(solidPlace.y / 3.1) * 0.61;",
   "  vec3 skin = readAt(metalMap, solidPlace + sheet * 5.0, slopeX, slopeY, 6.0);",
   "  float eaten = smoothstep(0.30, 0.62, share.x * 0.6 + (drift(solidPlace / vec2(1.3, 3.4) + sheet * 0.5) - 0.5) * 1.3 + 0.08);",
-  "  solidColour = mix(vec3(0.40, 0.40, 0.385) * (0.55 + 1.6 * skin.g), vec3(0.30, 0.105, 0.055) * (0.4 + 2.6 * skin.g), eaten);",
+  "  solidColour = mix(vec3(0.40, 0.40, 0.385) * (0.55 + 1.6 * skin.g), vec3(0.30, 0.135, 0.085) * (0.4 + 2.6 * skin.g), eaten);",
+  // The rust shed's sheets: salmon, each with stains of its own that have run down.
+  "  if (share.z > 0.5) {",
+  "    float strip = floor(solidPlace.x / 0.24);",
+  "    float number = fract(sin(strip * 12.9) * 437.5);",
+  "    float run = drift(vec2(strip * 1.7, solidPlace.y / 1.6 + number * 9.0));",
+  "    solidColour = mix(vec3(0.62, 0.262, 0.165), vec3(0.27, 0.105, 0.066), smoothstep(0.42, 0.68, run)) * (0.62 + 1.3 * skin.g) * (0.82 + 0.36 * number);",
+  "  }",
   "  solidColour *= mix(0.8, 0.45 + 0.7 * ridge, clear) * (0.92 + 0.16 * fract(sheet * 7.3));",
   "} else if (kind < 5.5) {",
   // A front of panes in frames. share: how many panes still shine, size, 0.
@@ -586,48 +656,152 @@ const SOLID_COLOUR = [
   "  if (blur > 0.4) { steel = step(fract(dot(floor(gl_FragCoord.xy), vec2(0.5, 0.25))), 0.6); }",
   "  if (steel < 0.5) { discard; }",
   "  vec3 skin = readAt(metalMap, solidPlace, slopeX, slopeY, 9.0);",
-  "  solidColour = mix(vec3(0.5) * (0.5 + 1.6 * skin.g), vec3(0.22, 0.095, 0.062) * (0.4 + 2.4 * skin.g), share.y);",
+  "  solidColour = mix(vec3(0.5) * (0.5 + 1.6 * skin.g), vec3(0.21, 0.128, 0.105) * (0.4 + 2.4 * skin.g), share.y);",
   "} else if (kind < 7.5) {",
   "  solidColour = vec3(0.0);",
   "  solidGlow = vColor.rgb * 2.2;",
   "} else if (kind < 8.5) {",
   // Something far off in plain colour. share: how blotched.
   "  solidColour = vec3(1.0) * mix(1.0, (0.3 + 1.5 * drift(vec2(runs / 60.0, solidWorld.y / 24.0))) * (0.5 + 1.0 * drift(vec2(runs / 34.0, solidWorld.y / 160.0))), share.x);",
+  "} else if (kind > 12.5) {",
+  // The cave, and dark rooms: rock that hardly any daylight reaches. share: how much
+  // of the lamps' orange lies on it, how dark it is.
+  "  vec2 lump = platesAt(solidPlace / vec2(1.5, 1.1) + 0.3 * vec2(swell(solidPlace * 1.7), swell(solidPlace.yx * 1.7)));",
+  "  vec3 near = readAt(groundMap, solidPlace, slopeX, slopeY, 1.9) + 0.35 * readAt(rockMap, solidPlace.yx, slopeX.yx, slopeY.yx, 9.0);",
+  "  solidColour = near * vec3(0.92, 0.88, 0.88) * (0.62 + 0.7 * lump.y) * (0.58 + 0.5 * smoothstep(0.0, 0.3, lump.x)) * (0.5 + 1.0 * drift(solidPlace / 1.4 + 3.0));",
+  "  if (worldNormal.y > 0.7) { solidColour = readAt(groundMap, solidWorld.xz, flatX, flatY, 3.4) * vec3(1.1, 0.9, 0.78) * (0.6 + 0.8 * middle); }",
+  "  solidGlow = solidColour * vColor.rgb * mix(vec3(0.22, 0.24, 0.27), vec3(0.98, 0.52, 0.22) * (0.2 + 1.2 * drift(solidWorld.xz / 5.0 + 31.0)), share.x);",
+  "  solidColour *= 0.55 * (1.0 - share.y) * (1.0 - 0.7 * share.x);",
+  "} else if (kind > 11.5) {",
+  // The yard's big slabs: pale worn concrete, sunken joints with weeds in them,
+  // stains, long cracks, and pools of old rain.
+  "  vec2 spot = solidPlace / vec2(5.6, 5.1);",
+  "  spot.y += 0.5 * mod(floor(spot.x), 2.0);",
+  "  vec2 inside = fract(spot);",
+  "  float number = fract(sin(dot(floor(spot), vec2(12.9, 78.2))) * 437.5);",
+  "  float joint = min(min(inside.x, 1.0 - inside.x) * 5.6, min(inside.y, 1.0 - inside.y) * 5.1);",
+  "  solidColour = readAt(concreteMap, solidPlace + number * 7.0, slopeX, slopeY, 8.0) * (0.70 + 0.34 * number) * (0.55 + 0.8 * middle);",
+  "  solidColour *= mix(1.0, 0.5 + 1.2 * readAt(concreteMap, solidPlace.yx, slopeX.yx, slopeY.yx, 1.7).g, nearBy * 0.7);",
+  "  vec2 cracked = platesAt(solidPlace / 3.7 + number * 5.0 + 0.35 * vec2(swell(solidPlace * 1.9), swell(solidPlace.yx * 1.9)));",
+  "  float pixel = length(fwidth(solidPlace));",
+  "  solidColour *= mix(1.0, smoothstep(0.0, 0.012 + pixel * 0.5, cracked.x) * 0.55 + 0.45, step(0.52, number) * (1.0 - smoothstep(0.1, 0.4, pixel)));",
+  "  float ragged = joint + (drift(solidPlace * 2.3) - 0.5) * 0.24;",
+  "  vec3 weeds = mix(vec3(0.045, 0.036, 0.028), vec3(0.15, 0.14, 0.05), smoothstep(0.46, 0.62, drift(solidPlace / 1.1 + 60.0)));",
+  "  solidColour = mix(weeds * (0.5 + 1.4 * drift(solidPlace * 6.0)), solidColour, smoothstep(0.03, 0.09 + pixel * 0.5, ragged));",
+  "  float dusty = smoothstep(0.50, 0.68, drift(solidWorld.xz / 6.5 + 20.0));",
+  "  solidColour = mix(solidColour, readAt(groundMap, solidWorld.xz, flatX, flatY, 4.2) * vec3(0.95, 0.80, 0.68), dusty * 0.75);",
+  "  float pool = smoothstep(0.60, 0.66, drift(solidWorld.zx / 7.0 + 70.0) + 0.05 * solidWetness) * (1.0 - dusty);",
+  "  solidColour = mix(solidColour, solidColour * 0.42, pool);",
+  "  solidGlow = vec3(0.075, 0.085, 0.10) * pool * pow(max(0.0, 1.0 - abs(normalize(vViewPosition).y)), 2.0);",
+  "} else if (kind > 10.5) {",
+  // The road: worn asphalt that has split into many plates, dirt in the cracks and
+  // blown over it, and a few pools that show the sky.
+  "  float pixel = length(fwidth(solidPlace));",
+  "  vec2 bent = solidPlace + 0.22 * vec2(swell(solidPlace * 2.1), swell(solidPlace.yx * 2.1 + 9.0));",
+  "  vec2 plate = platesAt(bent / 0.5);",
+  "  vec2 broken = platesAt(bent / 2.6 + 11.0);",
+  "  vec3 grit = readAt(groundMap, solidPlace, slopeX, slopeY, 1.3);",
+  "  vec3 poured = readAt(concreteMap, solidPlace, slopeX, slopeY, 7.0);",
+  "  solidColour = vec3(0.315, 0.262, 0.232) * (0.5 + 1.0 * poured.g) * (0.6 + 1.8 * grit.g) * (0.84 + 0.3 * plate.y) * (0.80 + 0.36 * broken.y);",
+  "  float clear = 1.0 - smoothstep(0.08, 0.34, pixel);",
+  "  float crack = smoothstep(0.0, 0.05 + pixel, plate.x + 0.10 * (drift(solidPlace / 1.3 + 5.0) - 0.42)) * smoothstep(0.002, 0.016 + pixel * 0.4, broken.x);",
+  "  solidColour *= mix(0.88, 0.36 + 0.64 * crack, clear);",
+  // A lit edge along one side of every plate.
+  "  solidColour *= 1.0 + 0.25 * clear * smoothstep(0.16, 0.07, plate.x) * smoothstep(0.05, 0.08, plate.x);",
+  "  float dusty = smoothstep(0.52, 0.72, drift(solidWorld.xz / 5.0 + 44.0) + 0.12 * (1.0 - crack));",
+  "  solidColour = mix(solidColour, readAt(groundMap, solidWorld.xz, flatX, flatY, 4.2) * vec3(1.05, 0.84, 0.70), dusty * 0.7);",
+  "  float pool = smoothstep(0.67, 0.71, drift(solidWorld.zx / 3.4 + 15.0) + 0.08 * solidWetness) * (1.0 - dusty);",
+  "  solidColour *= 1.0 - 0.5 * pool;",
+  "  solidGlow = vec3(0.13, 0.15, 0.175) * pool * pow(max(0.0, 1.0 - abs(normalize(vViewPosition).y)), 2.5);",
   "} else if (kind > 9.5) {",
   // One of the ship's balls. `place` is the way from its middle, across and up:
   // rusty orange, a white cap, a sunk round with a dark sickle under it.
   "  vec3 way = normalize(vec3(solidPlace, sqrt(max(0.0, 1.0 - dot(solidPlace, solidPlace)))));",
-  "  float round = acos(clamp(dot(way, vec3(-0.150, 0.225, 0.963)), -1.0, 1.0));",
-  "  float outer = acos(clamp(dot(way, vec3(-0.040, 0.080, 0.996)), -1.0, 1.0));",
+  "  vec3 middleWay = normalize(vec3(-0.05, -0.04, 0.99));",
+  "  float outer = acos(clamp(dot(way, middleWay), -1.0, 1.0));",
+  "  float inner = acos(clamp(dot(way, normalize(vec3(0.07, 0.10, 0.99))), -1.0, 1.0));",
   "  float soft = max(0.004, length(fwidth(way)));",
   "  vec3 skin = readAt(metalMap, solidPlace * 17.0, slopeX * 17.0, slopeY * 17.0, 7.6);",
-  "  float worn = drift(way.xy * 7.0 + way.z * 3.0 + 40.0);",
-  "  vec3 orange = vec3(0.66, 0.175, 0.062) * (0.45 + 2.6 * skin.g);",
-  "  vec3 grey = vec3(0.25, 0.26, 0.30) * (0.5 + 2.0 * skin.g);",
-  "  solidColour = mix(orange, grey, smoothstep(0.55, 0.65, worn + 0.22 * smoothstep(0.1, -0.6, way.y)));",
-  "  float cap = smoothstep(-soft, soft, way.y - 0.36 - 0.12 * way.x) * smoothstep(-soft, soft, outer - 0.60);",
-  "  solidColour = mix(solidColour, vec3(0.86, 0.85, 0.84) * (0.75 + 0.7 * skin.g), cap);",
-  "  solidColour = mix(solidColour, vec3(0.42, 0.37, 0.36), smoothstep(-soft, soft, 0.60 - outer) * smoothstep(-soft, soft, outer - 0.54));",
-  "  solidColour = mix(solidColour, vec3(0.035, 0.032, 0.042), smoothstep(-soft, soft, 0.54 - outer) * smoothstep(-soft, soft, round - 0.44));",
+  "  float worn = drift(way.xy * 6.0 + way.z * 3.0 + 40.0) * 0.6 + drift(way.yx * 19.0 + 7.0) * 0.4;",
+  "  vec3 orange = vec3(0.50, 0.135, 0.048) * (0.4 + 2.6 * skin.g);",
+  "  vec3 grey = vec3(0.115, 0.135, 0.185) * (0.4 + 2.4 * skin.g);",
+  // Flakes of old paint over the rust, more of them the lower one looks.
+  "  solidColour = mix(orange, grey, smoothstep(0.50, 0.56, worn + 0.16 * smoothstep(0.1, -0.7, way.y)));",
+  // The white cap ends in a clean slanting line; the sunk round in front has none.
+  "  float cap = smoothstep(-soft, soft, way.y - 0.02 + 0.20 * way.x) * smoothstep(-soft, soft, outer - 0.56);",
+  "  solidColour = mix(solidColour, vec3(0.80, 0.79, 0.78) * (0.6 + 1.1 * skin.g) * mix(vec3(1.0), vec3(0.62, 0.46, 0.4), smoothstep(0.6, 0.72, worn)), cap);",
+  // Its rim, and the dark sickle that lies in it on the left and below.
+  "  solidColour = mix(solidColour, vec3(0.40, 0.35, 0.34), smoothstep(-soft, soft, 0.60 - outer) * smoothstep(-soft, soft, outer - 0.555));",
+  "  solidColour = mix(solidColour, vec3(0.018, 0.017, 0.024), smoothstep(-soft, soft, 0.555 - outer) * smoothstep(-soft, soft, inner - 0.47));",
   // Spokes and rings of the steel cup under it.
   "  float low = smoothstep(-0.42, -0.50, way.y);",
   "  float spoke = barAt(atan(way.x, way.z) * 5.1, 0.3) + barAt(way.y * 9.0, 0.2);",
   "  solidColour *= 1.0 - low * (0.75 - 0.5 * min(1.0, spoke));",
   "} else {",
-  // Upright ribs and pipes of the great wall. share: how rusty.
-  "  float rib = abs(fract(solidPlace.x / 5.2) - 0.5) * 2.0;",
-  "  float line = abs(fract(solidPlace.y / 17.0) - 0.5) * 2.0;",
+  // The great wall between its piers. share: how rusty. Every bay of 41 m: stained
+  // concrete, a sunk part below with rust-red pipes standing in it, a band above.
+  "  float number = fract(sin(floor(solidPlace.x / 41.0) * 12.9) * 437.5);",
+  "  float across = fract(solidPlace.x / 41.0) * 41.0;",
   "  vec3 mould = readAt(concreteMap, solidPlace, slopeX, slopeY, 38.0);",
   "  vec3 skin = readAt(metalMap, solidPlace.yx, slopeX.yx, slopeY.yx, 61.0);",
-  "  solidColour = mix(mould * 1.12, vec3(0.46, 0.255, 0.20) * (0.5 + 2.2 * skin.g), 0.85 * smoothstep(0.38, 0.66, drift(solidPlace / vec2(17.0, 40.0)) * 0.7 + share.x * 0.25));",
-  "  solidColour *= (0.5 + 0.62 * smoothstep(0.1, 0.5, rib)) * (0.72 + 0.28 * smoothstep(0.03, 0.09, line));",
+  "  vec3 plain = mould * mix(vec3(1.18, 1.12, 1.08), vec3(1.25, 0.86, 0.76), smoothstep(0.42, 0.64, drift(solidPlace / vec2(9.0, 40.0))));",
+  "  float soft = max(0.3, fwidth(solidPlace.x));",
+  "  float sunk = smoothstep(72.0, 70.0, solidPlace.y) * smoothstep(-soft, soft, 13.0 - abs(across - 21.0 - 5.0 * (number - 0.5)));",
+  "  solidColour = mix(plain, mould * vec3(0.52, 0.47, 0.47), sunk);",
+  "  float pipes = 9.0;",
+  "  for (int step = 0; step < 3; step++) {",
+  "    float place = 13.0 + 8.0 * float(step) + 4.0 * fract(number * (3.0 + float(step)));",
+  "    pipes = min(pipes, abs(across - place) / (1.3 + fract(number * 7.0 + float(step) * 0.4)));",
+  "  }",
+  "  solidColour = mix(solidColour, vec3(0.74, 0.215, 0.150) * (0.55 + 1.9 * skin.g) * (0.62 + 0.5 * sqrt(max(0.0, 1.0 - pipes * pipes))), sunk * smoothstep(1.0 + soft * 0.4, 1.0 - soft * 0.4, pipes));",
+  "  float line = abs(fract(solidPlace.y / 17.0) - 0.5) * 2.0;",
+  "  solidColour *= mix(0.74 + 0.26 * smoothstep(0.03, 0.09, line), 1.0, sunk) * mix(1.0, 0.82, share.x * step(72.0, solidPlace.y) * step(solidPlace.y, 86.0));",
   "}",
   // The sky lights stone and dirt in the shade a little more than a plain light does.
-  "if (kind < 1.5) { solidGlow = solidColour * vec3(0.085, 0.092, 0.095) * (1.0 - 0.5 * solidWetness); }",
+  "if (kind < 1.5) { solidGlow = solidColour * vec3(0.095, 0.100, 0.100) * (1.0 - 0.5 * solidWetness); }",
+  "if (kind > 1.5 && kind < 6.5) { solidGlow += solidColour * vColor.rgb * vec3(0.10, 0.10, 0.105) * (1.0 - 0.6 * solidWetness); }",
   "solidColour *= 1.0 - 0.3 * solidWetness;",
   "diffuseColor.rgb *= solidColour;",
   "if (kind > 6.5 && kind < 7.5) { diffuseColor.rgb = vec3(0.0); }",
 ].join("\n");
+
+// How wide the picture of the ways is, in dots.
+const WAY_SIZE = 384;
+
+// Paints how far every place is from the car tracks (red, up to 8 m) and from the
+// road (green, up to 16 m). `awayFromTracks` and `awayFromRoad` measure it. The
+// picture lies over x -340 to 260 and z -160 to 440.
+export async function paintWays(THREE, awayFromTracks, awayFromRoad, breathe) {
+  const canvas = document.createElement("canvas");
+  canvas.width = WAY_SIZE;
+  canvas.height = WAY_SIZE;
+  const context = canvas.getContext("2d");
+  const picture = context.createImageData(WAY_SIZE, WAY_SIZE);
+  const data = picture.data.fill(255);
+  for (let row = 0; row < WAY_SIZE; row += 1) {
+    for (let column = 0; column < WAY_SIZE; column += 1) {
+      const pointX = -340 + (column + 0.5) / WAY_SIZE * 600;
+      const pointZ = -160 + (row + 0.5) / WAY_SIZE * 600;
+      const index = (row * WAY_SIZE + column) * 4;
+      if (pointZ < 235 && pointZ > -90) {
+        data[index] = Math.round(Math.min(1, awayFromTracks(pointX, pointZ) / 8) * 255);
+      }
+      if (pointZ > 80 && pointZ < 330) {
+        data[index + 1] = Math.round(Math.min(1, awayFromRoad(pointX, pointZ) / 16) * 255);
+      }
+    }
+    if (row % 24 === 23) {
+      await breathe();
+    }
+  }
+  context.putImageData(picture, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 // The air: pale blue-grey and thicker with every metre, never quite hiding what
 // stands tall; and a white mist that lies on the low ground far off.
@@ -639,8 +813,9 @@ export const SOLID_FOG = [
   // The mountains at the end of it all still show their own colour.
   "  if (solidMark.x > 7.5 && solidMark.x < 8.5) { air *= 0.74; }",
   // The great wall is pale and rosy behind the haze over the lake.
-  "  if (solidMark.x > 8.5 && solidMark.x < 9.5) { air = mix(air, 1.0, 0.22); }",
+  "  if (solidMark.x > 8.5 && solidMark.x < 9.5) { air = mix(air, 1.0, 0.08); }",
   "  float lowMist = smoothstep(170.0, 800.0, vFogDepth) * smoothstep(84.0, 4.0, solidWorld.y) * 0.78;",
+  "  if (solidMark.x > 8.5 && solidMark.x < 9.5) { lowMist *= 0.6; }",
   // It lies low and is thick only along it, not when one looks down from high up.
   "  lowMist *= 1.0 - 0.9 * smoothstep(0.10, 0.45, (cameraPosition.y - solidWorld.y) / vFogDepth);",
   "  vec3 airColour = mix(fogColor * vec3(0.90, 1.0, 1.10), fogColor * vec3(1.16, 1.15, 1.08), lowMist);",
@@ -652,16 +827,18 @@ export const SOLID_FOG = [
   "#endif",
 ].join("\n");
 
-// Makes the material. `options`: { surfaces (see paintSurfaces), wetness }.
+// Makes the material. `options`: { surfaces (see paintSurfaces), ways (see
+// paintWays), wetness }.
 export function makeSolidMaterial(THREE, options) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  material.userData.surfaces = options.surfaces;
+  material.userData.surfaces = options.surfaces.concat([options.ways]);
   material.onBeforeCompile = function addSolids(shader) {
     Object.assign(shader.uniforms, {
       groundMap: { value: options.surfaces[0] },
       rockMap: { value: options.surfaces[1] },
       metalMap: { value: options.surfaces[2] },
       concreteMap: { value: options.surfaces[3] },
+      wayMap: { value: options.ways },
       solidWetness: options.wetness,
     });
     shader.vertexShader = SOLID_VERTEX + "\n" + shader.vertexShader.replace("#include <begin_vertex>", [

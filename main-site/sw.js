@@ -63,7 +63,7 @@
 //    recordings and Destinillion's flight hum are fetched whole for Web Audio,
 //    so they can live here.
 
-const VERSION = "destinycorridors-v199";
+const VERSION = "destinycorridors-v200";
 
 const SHELL = `destinycorridors-shell-${VERSION}`;
 
@@ -755,12 +755,18 @@ const PRECACHE = [
   "/js/explore/ponds/midtown-around-shapes.js",
   "/js/explore/ponds/midtown-around-streets.js",
   "/js/explore/ponds/midtown-around.js",
+  "/js/explore/ponds/mothyards-around-cliffs.js",
   "/js/explore/ponds/mothyards-around-houses.js",
   "/js/explore/ponds/mothyards-around-land.js",
   "/js/explore/ponds/mothyards-around-look.js",
+  "/js/explore/ponds/mothyards-around-plan.js",
   "/js/explore/ponds/mothyards-around-planes.js",
   "/js/explore/ponds/mothyards-around-plants.js",
+  "/js/explore/ponds/mothyards-around-platform.js",
+  "/js/explore/ponds/mothyards-around-props.js",
+  "/js/explore/ponds/mothyards-around-road.js",
   "/js/explore/ponds/mothyards-around-ship.js",
+  "/js/explore/ponds/mothyards-around-station.js",
   "/js/explore/ponds/mothyards-around-wall.js",
   "/js/explore/ponds/mothyards-around-yard.js",
   "/js/explore/ponds/mothyards-around.js",
@@ -981,9 +987,12 @@ const PRECACHE = [
   "/js/explore/rooms/hexahedron-shapes.js",
   "/js/explore/rooms/hexahedron-tunnel.js",
   "/js/explore/rooms/hexahedron.js",
+  "/js/explore/rooms/iatros-chest.js",
   "/js/explore/rooms/iatros-east.js",
   "/js/explore/rooms/iatros-ground.js",
+  "/js/explore/rooms/iatros-high.js",
   "/js/explore/rooms/iatros-hollow.js",
+  "/js/explore/rooms/iatros-hourglass.js",
   "/js/explore/rooms/iatros-inside.js",
   "/js/explore/rooms/iatros-kit.js",
   "/js/explore/rooms/iatros-middle.js",

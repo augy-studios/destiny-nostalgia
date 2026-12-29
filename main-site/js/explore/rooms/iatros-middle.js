@@ -1,17 +1,19 @@
 // Explore: the middle of The Chambers as its pictures show it and the game's
-// scene doesn't: the whole bridge with its Vex works, the bent rails and the
-// red ruins right of the middle island, the lower island's wall, fourth tower
-// and floating wedge, and the mossy spur with the Vex wall and the stairs.
+// scene doesn't: the whole bridge with its wall of Vex works, the tight floor,
+// the bent rails, the red ruins and the grass bank of the middle island, the
+// plates and the floating wedge of the lower one, and the green balls on stalks.
 import { noiseAt } from "../../play/iatros-scene-build.js";
 import { BRIDGE, LANDS, mixed, ramp } from "./iatros-ground.js";
-import { FUNGUS, MOSS, PAVING, SMOOTH, SOIL, brokenBlock, buildBall, buildBoulder, buildFern, buildGrass, buildLand, buildStalk, buildStone, buildVexBox, frameAt } from "./iatros-kit.js";
+import { PAVING, SMOOTH, SOIL, brokenBlock, buildBall, buildGrass, buildLand, buildPlate, buildVexBox } from "./iatros-kit.js";
 
 // Where the green balls with holes sit: [x, y, z, size]. The game's own are coarser.
 export const BULBS = [[34.6, 12.4, 13.6, 1.25], [37.4, 11.6, 25, 0.95], [35.6, 10.4, 5.4, 1], [37.6, 15.4, 10.6, 0.85]];
-// Where they sit now: on the tall stones right of the bridge.
-const NEW_BULBS = [[30.6, 11.9, -4.4, 1.2], [38, 11.6, 27, 0.95]];
+// Where they sit now: on stalks that grow out of the tall stones right of the
+// bridge and out of the rock by the way to the tunnel.
+const NEW_BULBS = [[30.6, 12.6, -4.4, 1.25], [36.6, 12.2, 1.6, 1.05], [33.4, 9.6, -6.6, 0.8]];
 const WHITE = [1.05, 1.1, 1.15, 0];
-const GREEN = [0.85, 0.72, 0.6, 0];
+// The wall of works on the bridge stands this far right of its middle.
+const WALL_ACROSS = -2.35;
 
 /* The bridge. */
 
@@ -43,26 +45,30 @@ function buildBridge(kit) {
     const reach = 2 + random() * 3;
     box(3 + index * 3.3, Math.sign(random() - 0.5) * (5 + reach / 2), -1.1 - random(), [reach, 0.1, 0.1], 0.6);
   }
-  // White paving, in two halves beside the spine, broken open in the middle.
+  // White paving: an almost whole wide half at the left of the wall of works and
+  // a narrow strip at its right, both broken open past the middle.
   const paving = [
-    [3.6, 3.35, 4.3, 6.9], [3.4, -3.3, 4.5, 6.6], [8.2, 4.2, 2.6, 3], [7.9, -4.3, 2.1, 3.4], [-0.6, 0, 9.6, 2.4],
-    [11.4, -5, 1.1, 4.6], [15.8, -4.9, 1.3, 4.6], [13.6, 5, 0.8, 5],
-    [20.6, 3.4, 4, 3.6], [20.2, -2.7, 4.4, 2.6], [23.8, 2.9, 4.6, 3.2], [23.2, -3, 5, 3.6], [27.2, 2.6, 5.2, 3.8], [27, -2.8, 5.4, 4.2],
+    [-0.6, 0, 9.9, 2.4], [2.5, 2.15, 6.4, 3.7], [6.05, 3.75, 3.2, 3.3], [5.9, 0.45, 3.3, 3], [9.5, 3.9, 2.9, 3.5], [8.9, 0.7, 3.4, 2.8], [2.6, -4.25, 1.9, 3.8], [6.4, -4.2, 1.8, 3.7],
+    [12.4, 4.7, 1.3, 2.2], [11.6, -4.6, 1.2, 4.4], [15.9, 4.9, 1, 3.6],
+    [20.6, 2.3, 5.6, 3.6], [20.2, -4, 2.2, 2.6], [23.8, 2.6, 5, 2.7], [23.2, -2.9, 5, 3.4], [27.1, 2.7, 5.1, 3.8], [27, -2.7, 5.3, 4.1],
   ];
   for (const [along, across, wide, deep] of paving) {
-    const outline = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => {
-      return [(x * wide) / 2 + (random() - 0.5) * 0.16, (z * deep) / 2 + (random() - 0.5) * 0.16];
+    const lift = 0.12 + random() * 0.04;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => {
+      const [atX, atY, atZ] = spot(along + (z * deep) / 2 - z * 0.03 + (random() - 0.5) * 0.04, across + (x * wide) / 2 - x * 0.03, lift);
+      return [atX, atZ, atY];
     });
-    builder.slab(PAVING, { at: spot(along, across, 0.12 + random() * 0.06), outline, thickness: 0.75, tilt: lean, tint: [1.25, 1.3, 1.28, 0], bite: 0.1 });
+    const shade = 1.2 + random() * 0.14;
+    buildPlate(kit, PAVING, corners, null, 0.75, [shade, shade * 1.04, shade * 1.02, 0]);
   }
   // The finely cut works where the paving is gone.
-  const rows = Math.round(9 + detail * 11);
+  const rows = Math.round(7 + detail * 9);
   const columns = Math.round(8 + detail * 9);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
-      const along = 6.6 + ((row + random() * 0.6) / rows) * 13.4;
+      const along = 10.6 + ((row + random() * 0.6) / rows) * 9;
       const across = ((column + random() * 0.6) / columns - 0.5) * 9.6;
-      if (Math.abs(across) < 0.9) {
+      if (Math.abs(across - WALL_ACROSS) < 0.9) {
         continue;
       }
       const isLong = random() < 0.5;
@@ -70,24 +76,31 @@ function buildBridge(kit) {
       box(along, across, -0.36 + random() * 0.12, size, 0.65 + random() * random() * 1.5);
     }
   }
-  // The raised spine, in long pieces with grooves between them.
-  for (let along = 1.2; along < 19; along += 2.3) {
-    const shade = 1 + random() * 0.6;
-    box(along + 1.1, 0.05, 0.1, [1.5, 0.5, 2.24], shade * 1.5);
-    box(along + 1.1, 0.05, 0.36, [0.7, 0.2, 2.1], shade * 3);
+  // The wall of works: dark long blocks close behind each other, higher than a
+  // person's waist, with a pale worn edge, grooves and boxes at its sides.
+  for (let along = 0.6; along < 18.6; along += 2.25) {
+    const shade = 0.75 + random() * 0.4;
+    const high = 1.12 + random() * 0.4;
+    box(along + 1.1, WALL_ACROSS, high / 2 - 0.2, [1.1, high + 0.3, 2.2], shade);
+    box(along + 1.1, WALL_ACROSS + 0.05, high + 0.02, [0.72, 0.16, 1.9], shade * 2);
     for (const side of [-1, 1]) {
-      box(along + 1.1, side * 0.62, 0.32, [0.2, 0.26 + random() * 0.3, 1.2 + random() * 0.9], shade * 2.2);
-      box(along + random() * 2, side * 0.95, 0.05, [0.4, 0.5, 0.5 + random()], shade * 1.2);
+      box(along + 1.1, WALL_ACROSS + side * 0.62, 0.36, [0.24, 0.5 + random() * 0.36, 1.1 + random() * 0.9], shade * 1.5);
+      box(along + 0.5 + random() * 1.4, WALL_ACROSS + side * 0.68, high * (0.55 + random() * 0.3), [0.3, 0.12 + random() * 0.12, 0.7 + random() * 0.8], shade * 2.1);
+      box(along + random() * 2, WALL_ACROSS + side * 0.86, 0.1, [0.4, 0.4 + random() * 0.4, 0.4 + random() * 0.7], shade * 1.2);
+    }
+    if (random() < 0.7) {
+      box(along + random() * 2, WALL_ACROSS + (random() - 0.5) * 0.5, high + 0.2 + random() * 0.2, [0.2 + random() * 0.3, 0.3 + random() * 0.5, 0.2 + random() * 0.4], shade * 1.3);
     }
   }
-  // Upright fins on it: two high ones, and lower ones behind each other.
-  for (const [along, across, high] of [[12.4, 0.62, 3.3], [13.6, -0.55, 2.7], [11.2, 0.66, 1.9], [14.6, -0.6, 1.7], [10.1, 0.6, 1.2], [15.5, -0.5, 1]]) {
-    box(along, across, high * 0.42, [0.42, high * 0.94, 1], 0.55);
-    box(along - 0.4, across + 0.05, high * 0.5, [0.3, high, 0.34], 0.8);
-    box(along + 0.38, across - 0.06, high * 0.36, [0.5, high * 0.72, 0.4], 0.65);
-    box(along, across, high * 0.55, [0.12, high * 1.2, 0.12], 0.7);
+  // The tower on it: thin plates that crowd together, the highest in the middle, and rods.
+  for (const [along, across, high] of [[10.4, 0.1, 4.1], [11.2, -0.5, 3.4], [9.7, 0.45, 3], [11.9, 0.3, 2.6], [9.2, -0.4, 2.3], [12.6, -0.2, 1.9]]) {
+    const middle = WALL_ACROSS + across;
+    box(along, middle, high * 0.46, [0.42, high * 0.96, 0.9], 0.65);
+    box(along - 0.36, middle + 0.06, high * 0.5, [0.3, high, 0.32], 0.95);
+    box(along + 0.36, middle - 0.08, high * 0.37, [0.5, high * 0.74, 0.4], 0.8);
+    box(along, middle, high * 0.56, [0.1, high * 1.24, 0.1], 0.8);
     for (let index = 0; index < 5; index += 1) {
-      box(along + (random() - 0.5) * 1.1, across + (random() - 0.5) * 0.5, high * random() * 0.8, [0.2 + random() * 0.34, 0.12 + random() * 0.4, 0.2 + random() * 0.3], 1 + random() * 0.5);
+      box(along + (random() - 0.5) * 1.1, middle + (random() - 0.5) * 0.7, 0.6 + (high - 0.7) * random(), [0.2 + random() * 0.4, 0.12 + random() * 0.5, 0.2 + random() * 0.4], 1 + random() * 0.6);
     }
   }
   // Rails along the edges, and black spikes that lean out over the drop on the left.
@@ -113,32 +126,39 @@ function buildBridge(kit) {
 /* The middle island. */
 
 // One bright floor of large white plates, laid close round the drum, its rim broken.
-function buildFloor({ builder, random }) {
+function buildFloor(kit) {
+  const { builder, random } = kit;
   const [middleX, middleZ] = [12, -38];
-  const rings = [[5.6, 8.9], [8.9, 12.6], [12.6, 16.4]];
-  rings.forEach(([inner, outer], ring) => {
-    const count = 9 + ring * 4;
+  const rings = [{ from: 5.6, to: 8.2, count: 17 }, { from: 8.2, to: 11, count: 21 }, { from: 11, to: 13.7, count: 25 }, { from: 13.7, to: 16.6, count: 28 }];
+  rings.forEach(({ from, to, count }, ring) => {
     const shift = random();
     for (let index = 0; index < count; index += 1) {
       const angle = ((index + shift) / count) * Math.PI * 2;
-      const isRim = ring === 2;
+      const isRim = ring === rings.length - 1;
       // The rim is gone in places, but not where the bridge and the cave join it.
-      if (isRim && Math.abs(Math.sin(angle * 0.5 - 0.2)) < 0.42 && random() < 0.6) {
+      if (isRim && Math.abs(Math.sin(angle * 0.5 - 0.2)) < 0.42 && random() < 0.5) {
         continue;
       }
-      const half = Math.PI / count - 0.05 / outer;
-      const out = outer - 0.05 + Number(isRim) * (random() - 0.5) * 2.2;
-      const middle = (inner + out) / 2;
-      const corners = [[inner + 0.05, -1], [out, -1], [out, 0], [out, 1], [inner + 0.05, 1], [inner + 0.05, 0]].map(([far, side]) => {
-        const turned = angle + side * half;
-        return [Math.cos(turned) * far - Math.cos(angle) * middle, Math.sin(turned) * far - Math.sin(angle) * middle];
-      });
-      const shade = 1.05 + random() * 0.14;
-      builder.slab(PAVING, { at: [middleX + Math.cos(angle) * middle, 2.4 + random() * 0.07, middleZ + Math.sin(angle) * middle], outline: corners, thickness: 0.5 + ring * 0.6, tint: [shade, shade * 1.05, shade * 1.04, 0], bite: 0.04 + ring * 0.05 });
+      const half = Math.PI / count;
+      const out = to - 0.03 + Number(isRim) * (random() - 0.6) * 2;
+      // Some plates are split across, never at the same place.
+      let cuts = [from + 0.03, out];
+      if (random() < 0.4) {
+        const cut = mixed(from, out, 0.35 + random() * 0.3);
+        cuts = [from + 0.03, cut - 0.025, cut + 0.025, out];
+      }
+      for (let part = 0; part < cuts.length; part += 2) {
+        const corners = [[cuts[part], -1], [cuts[part + 1], -1], [cuts[part + 1], 1], [cuts[part], 1]].map(([far, side]) => {
+          const turned = angle + side * (half - 0.026 / far);
+          return [middleX + Math.cos(turned) * far, middleZ + Math.sin(turned) * far];
+        });
+        const shade = 1.02 + random() * 0.16;
+        buildPlate(kit, PAVING, corners, 2.395 + random() * 0.045, 0.5 + Number(isRim) * 1.1, [shade, shade * 1.05, shade * 1.04, 0]);
+      }
     }
   });
   // Thin loose plates on it, and the dark rings the towers stand in.
-  for (let index = 0; index < 26; index += 1) {
+  for (let index = 0; index < 14; index += 1) {
     const angle = random() * Math.PI * 2;
     const far = 8 + random() * 7;
     builder.block(PAVING, { at: [middleX + Math.cos(angle) * far, 2.5, middleZ + Math.sin(angle) * far], size: [0.8 + random() * 2, 0.12, 0.4 + random()], turn: -angle + Math.round(random() * 2) * 0.78, tint: [1.1, 1.14, 1.14, 0] });
@@ -174,6 +194,9 @@ function buildRails({ builder, random }) {
   builder.block("panel", { at: [2.4, 9.4, -52.8], size: [0.12, 9, 0.12], turn: 0, tint: [1, 1, 1.1, 0] });
 }
 
+// Where the grass bank lies.
+const BANK = LANDS.bank;
+
 // The brown land at the right with its square stacks and trees.
 function buildRuins(kit) {
   const { builder, random, detail } = kit;
@@ -200,6 +223,15 @@ function buildRuins(kit) {
       low += high;
     }
   }
+  // A bank of dry olive grass that rises gently behind the back tower, from the plates to the ruins.
+  buildLand(kit, BANK, SOIL, { depth: 7, columns: 34, rows: 9, lip: 0.7, tintAt() { return [0.86, 0.95, 0.72, 0.42]; } });
+  for (let index = 0; index < 40 + detail * 170; index += 1) {
+    const angle = random() * Math.PI * 2;
+    const far = Math.sqrt(random()) * BANK.edgeAt(angle) * 0.94;
+    const x = BANK.at[0] + Math.cos(angle) * far;
+    const z = BANK.at[1] + Math.sin(angle) * far;
+    buildGrass(kit, [x, BANK.heightAt(x, z), z], 0.4 + random() * 0.55, [1.05, 1, 0.5, 0], 4);
+  }
   // Long low walls below it, half sunk in the haze.
   for (const [x, y, z, size, turn] of [[39, -1.4, -23.4, [15, 4.2, 5], 0.1], [36, -4.6, -21.6, [10, 3.4, 4.4], -0.1], [49, -3, -28, [5, 9, 12], 0.05]]) {
     brokenBlock(kit, "slab", { at: [x, y, z], size, turn, bite: 0.7, tint: [0.72, 0.78, 0.92, 0], square: 2 });
@@ -222,21 +254,6 @@ function buildLower(kit) {
     const high = 0.55 + random() * 1.1 * Math.sin((index / 15) * Math.PI + 0.2);
     const far = 5 + random() * 0.12;
     builder.block("panel", { at: [-31 + Math.cos(angle) * far, -5 + high / 2, -4 + Math.sin(angle) * far], size: [0.34, high, 0.86], turn: -angle, tint: [0.95, 0.8, 0.95, 0] });
-  }
-  // The highest tower: a smooth round foot in rings, and a crown of thin works.
-  const [towerX, towerZ] = [-20.4, 2.8];
-  const place = new THREE.Matrix4().makeTranslation(towerX, -5.1, towerZ);
-  builder.lathe("panel", [[3.4, 0.05], [3.36, 0.24], [2.9, 0.26], [2.86, 0.1], [2.5, 0.1]], { sides: 36, place, tint: [0.8, 0.75, 0.95, 0] });
-  builder.lathe("slab", [[2.1, 0], [2.12, 0.9], [1.9, 1], [1.92, 1.2], [2.2, 1.3], [2.2, 2.4], [1.96, 2.55], [1.98, 2.7], [2.16, 2.8], [2.1, 3.5], [1.7, 3.8], [0, 3.9]], { sides: 30, place, tint: [1.15, 1, 1.15, 0] });
-  buildBoulder(kit, [towerX, -1.2, towerZ], 1.7, [1.3, 1.1, 1.3, 0], [1, 1.1, 1]);
-  for (let index = 0; index < 26; index += 1) {
-    const angle = random() * Math.PI * 2;
-    const far = 0.5 + random() * 1.1;
-    const high = 1.6 + random() * 2.6;
-    builder.block("panel", { at: [towerX + Math.cos(angle) * far, -1.2 + high / 2, towerZ + Math.sin(angle) * far], size: [0.25 + random() * 0.6, high, 0.25 + random() * 0.6], turn: angle, tint: [1.2, 1.1, 1.4, 0] });
-  }
-  for (const [x, z, high] of [[0.3, 0.2, 6.6], [-0.5, 0.4, 5.2], [0.1, -0.7, 4.6]]) {
-    builder.block("panel", { at: [towerX + x, -1 + high / 2, towerZ + z], size: [0.12, high, 0.12], tint: [0.9, 0.8, 1, 0] });
   }
   // Upright plates at its back, as high as a house.
   for (const [x, z, size, turn] of [[-41.6, -6.5, [3.6, 4.8, 0.5], 1.2], [-21, -10.8, [2.8, 4.4, 0.5], -0.5], [-18.4, -4.5, [0.5, 5.2, 2.6], 0.2]]) {
@@ -264,126 +281,29 @@ function buildLower(kit) {
   }
 }
 
-/* The mossy spur, the Vex wall and the stairs. */
+/* The green balls. */
 
-// The spur of works that sticks out over the drop.
-function buildSpur(kit) {
-  const { THREE, builder, random, detail } = kit;
-  const land = LANDS.spur;
-  buildLand(kit, land, MOSS, { depth: 6, columns: 64, rows: 18, lip: 0.4, tintAt() { return [1, 1, 1, 0]; }, rockTint: [0.7, 0.85, 0.75, 0.5] });
-  // The long white slab that lies across the moss, half sunk, and loose ones beside it.
-  brokenBlock(kit, "slab", { at: [-5.6, 5, 24.6], size: [8.6, 0.34, 1.2], turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, 0.12, 0.17)), bite: 0.16, tint: WHITE, square: 0.9 });
-  brokenBlock(kit, "slab", { at: [-4.6, land.heightAt(-4.6, 29.8) + 0.1, 29.8], size: [2.2, 0.4, 1.8], turn: 0.9, bite: 0.3, tint: WHITE });
-  brokenBlock(kit, "slab", { at: [7.4, 6.6, 31.4], size: [5, 0.8, 3], turn: 0.3, bite: 0.35, tint: WHITE });
-  // Bumpy cushions in a heap at its left side, with lit tops.
-  for (let index = 0; index < 17; index += 1) {
-    const x = mixed(-13.2, -5.4, random());
-    const z = mixed(25.6, 31.4, random()) - (x + 13.2) * 0.12;
-    buildBall(kit, MOSS, [x, land.heightAt(x, z) + 0.1, z], 0.6 + random() * 0.6, [1.9, 1.75, 0.95, 0], { squash: 0.7, sides: 16, lump: 0.7 });
-  }
-  // Shiny balls in heaps, some of them on stalks.
-  for (const [x, z, count, size] of [[-12.2, 25, 5, 0.62], [-3.2, 19.6, 7, 0.6], [9.4, 32.2, 6, 0.95], [39.6, 27, 6, 0.9]]) {
-    let low = land.heightAt(x, z);
-    if (x > 20) {
-      low = 7;
-    }
-    for (let index = 0; index < count; index += 1) {
-      const angle = random() * Math.PI * 2;
-      const far = Math.sqrt(random()) * size * 1.5;
-      const own = size * (0.6 + random() * 0.5);
-      buildBall(kit, SMOOTH, [x + Math.cos(angle) * far, low + own * 0.7 + Number(index % 3 === 0) * size * 1.4, z + Math.sin(angle) * far], own, GREEN);
-    }
-    buildStalk(kit, [x + size, low, z + size * 0.4], 2.4 + random() * 1.4, size * 0.6, GREEN, SMOOTH);
-    for (let index = 0; index < 2 + detail * 5; index += 1) {
-      buildFern(kit, [x + (random() - 0.5) * 3.6, low, z + (random() - 0.5) * 3], 0.8 + random() * 0.8, [0.75, 0.9, 0.35, 0]);
-    }
-  }
-  // The bright green balls with dark holes in them.
+// Smooth green eggs with deep dark hollows, on thick twisted stalks.
+function buildBulbs(kit) {
+  const { builder, random } = kit;
   for (const [x, y, z, size] of NEW_BULBS) {
-    for (const [ballX, ballY, ballZ, own] of [[x, y, z, size], [x - size * 0.5, y - size * 1.7, z + size * 1.4, size * 0.8], [x + size * 0.9, y - size * 0.9, z + size * 1.2, size * 0.6]]) {
-      buildBall(kit, FUNGUS, [ballX, ballY, ballZ], own, [2.4, 2.9, 1, 0], { sides: 22, lump: 0.2 });
-      for (const [turn, up] of [[2.5, 0.3], [3.4, -0.2], [1.7, -0.35], [4.3, 0.45], [1.2, 0.3], [0.6, -0.1]]) {
-        const out = [Math.cos(turn) * Math.cos(up), Math.sin(up), Math.sin(turn) * Math.cos(up)];
-        buildBall(kit, FUNGUS, [ballX, ballY, ballZ].map((value, axis) => { return value + out[axis] * own * 0.8; }), own * 0.24, [0.12, 0.16, 0.05, 0], { sides: 11 });
+    for (const [awayX, awayY, awayZ, own] of [[0, 0, 0, size], [-0.9, -1.7, 1.5, size * 0.72], [1.2, -1, 1.1, size * 0.56]]) {
+      const at = [x + awayX * size, y + awayY * size, z + awayZ * size];
+      buildBall(kit, SMOOTH, at, own, [2.7, 3, 0.95, 0], { sides: 22, lump: 0.14, squash: 1.12 });
+      for (const [turn, up, wide] of [[2.5, 0.3, 0.27], [3.4, -0.2, 0.2], [1.7, -0.35, 0.24], [4.3, 0.45, 0.2], [1.1, 0.35, 0.18], [0.5, -0.1, 0.24]]) {
+        const out = [Math.cos(turn) * Math.cos(up), Math.sin(up) * 1.12, Math.sin(turn) * Math.cos(up)];
+        buildBall(kit, SMOOTH, at.map((value, axis) => { return value + out[axis] * own * 0.8; }), own * wide, [0.16, 0.2, 0.07, 0], { sides: 11 });
       }
+      // The stalk winds down into the stone, and a thinner one curls beside it.
+      const low = [x + (random() - 0.5) * 0.6, y - size * 4.4, z + size * 0.8];
+      builder.limb("plant", [[at[0], at[1] - own * 0.9, at[2]], [mixed(at[0], low[0], 0.4) + own * 0.5, at[1] - own * 1.8, mixed(at[2], low[2], 0.4) - own * 0.3], [mixed(at[0], low[0], 0.75) - own * 0.4, mixed(at[1], low[1], 0.7), low[2] + own * 0.3], low], (v) => { return own * (0.2 + v * 0.16); }, { sides: 8, steps: 16, lump: 0.1, lumpSize: 0.4, leastDetail: 0.5, tintAt() { return [0.62, 0.86, 0.3, 0.1]; } });
     }
-  }
-  // Large net-veined balls on the rock at the left, as big as a person.
-  for (const [x, y, z, size] of [[-13, 5.4, 29.8, 1.4], [-12.4, 5, 27.4, 0.9], [-14.4, 6.7, 28.8, 1], [-10.6, 5.8, 31.8, 1.2]]) {
-    buildBall(kit, FUNGUS, [x, y, z], size, [0.8, 1.25, 1, 0]);
-  }
-  // Dark blue rock behind them, that a green cap grows on.
-  for (const [x, y, z, size] of [[-13.6, 5.4, 33, 2.6], [-13.8, 9.6, 33, 2.4]]) {
-    buildStone(kit, [x, y, z], size, [0.9, 1.2, 1.7, 0], { cuts: 10 });
-  }
-  buildBall(kit, FUNGUS, [-12.8, 12.6, 32.4], 1.9, [1, 1.3, 0.55, 0], { sides: 24, lump: 0.3 });
-  // The wall of Vex plates: square spirals cut one in the other, lamps, and brown layers on its top.
-  buildVexWall(kit, [1.7, 9.2, 18.4], [6.6, 7.8, 3], -0.8);
-  buildVexBox(kit, { at: [-2.6, 9.6, 15.6], size: [1.3, 9, 1.5], turn: -0.8, plates: 22, spirals: 0, hasDrips: false });
-  buildVexWall(kit, [13.4, 10.4, 32.6], [7.4, 8.4, 2.4], 2.6);
-  // Broad white steps beside the second one.
-  for (let step = 0; step < 7; step += 1) {
-    const placeAt = frameAt([20.6, 7, 31.4], 2.75);
-    brokenBlock(kit, "slab", { at: placeAt(0, 0.22 + step * 0.42, -0.4 - step * 0.62), size: [6.4 - step * 0.15, 0.46, 1.5], turn: 2.75, bite: 0.16, tint: WHITE });
-  }
-  // Cushions of moss over the inner side of the upper island, away from its paving.
-  for (let index = 0; index < 5 + detail * 16; index += 1) {
-    const angle = random() * Math.PI * 2;
-    const far = Math.sqrt(random()) * 4.6;
-    const size = 0.7 + random() * 1.4;
-    buildBall(kit, MOSS, [18.6 + Math.cos(angle) * far, 7.06, 13.6 + Math.sin(angle) * far * 0.8], size, [1.1, 1.2, 0.8, 0.4], { squash: 0.2 + random() * 0.12, sides: 14, lump: 0.7 });
-  }
-}
-
-// A wall of Vex works out of many blocks.
-function buildVexWall({ builder, random, detail }, at, [wide, high, deep], turn) {
-  const placeAt = frameAt(at, turn);
-  // One block of the wall, measured from its middle.
-  function put(x, y, z, size, shade, isBrown = false) {
-    let tint = [shade * 1.25, shade * 1.3, shade * 1.5, 0];
-    if (isBrown) {
-      tint = [shade * 1.7, shade * 1.2, shade, 0];
-    }
-    builder.block("panel", { at: placeAt(x, y, z), size, turn, tint });
-  }
-  put(0, 0, 0, [wide, high, deep], 0.7);
-  for (const side of [-1, 1]) {
-    // Tall plates that overlap, each with its own frames.
-    for (let index = 0; index < 5 + detail * 5; index += 1) {
-      const long = 1 + random() * 1.7;
-      const tall = 1.2 + random() * 3;
-      const x = (random() - 0.5) * (wide - long);
-      const y = (random() - 0.5) * (high - tall);
-      const thick = 0.14 + random() * 0.3;
-      const shade = 0.8 + random() * 0.6;
-      const front = side * (deep / 2 + thick / 2);
-      put(x, y, front, [long, tall, thick], shade);
-      for (let ring = 0; ring < 3; ring += 1) {
-        const share = 0.84 - ring * 0.24;
-        const bar = 0.09;
-        const out = front + side * (thick / 2 + 0.05);
-        put(x, y + (tall * share) / 2, out, [long * share, bar, 0.12], shade * 1.2);
-        put(x, y - (tall * share) / 2, out, [long * share, bar, 0.12], shade * 1.2);
-        put(x - (long * share) / 2, y, out, [bar, tall * share, 0.12], shade * 1.2);
-        if (ring < 2) {
-          put(x + (long * share) / 2, y, out, [bar, tall * share, 0.12], shade * 1.2);
-        }
-      }
-    }
-  }
-  // Pipes and open frames up its narrow sides.
-  for (const side of [-1, 1]) {
-    for (let index = 0; index < 5; index += 1) {
-      put(side * (wide / 2 + 0.16 + random() * 0.5), (random() - 0.5) * high * 0.3, (random() - 0.5) * deep, [0.14 + random() * 0.2, high * (0.5 + random() * 0.5), 0.14 + random() * 0.3], 0.7 + random() * 0.5);
-      put(side * (wide / 2 + 0.4), (random() - 0.5) * high * 0.8, 0, [0.9, 0.1, deep * 0.8], 1);
-    }
-  }
-  for (let layer = 0; layer < 4; layer += 1) {
-    put(0.2, high / 2 + 0.16 + layer * 0.3, 0.1, [wide * (1.02 + (layer % 2) * 0.09), 0.26, deep * (1.1 + layer * 0.07)], 0.8 + (layer % 2) * 0.3, true);
-  }
-  for (let rod = 0; rod < 5; rod += 1) {
-    const long = 1 + random() * 2;
-    put((random() - 0.5) * wide * 0.9, high / 2 + 1 + long / 2, 0, [0.16, long, 0.16], 0.8);
+    const curl = Array.from({ length: 9 }, (unused, index) => {
+      const share = index / 8;
+      const angle = share * 6.5;
+      return [x - size * 1.4 - Math.cos(angle) * 0.5 * (1.3 - share), y - size * 2.2 + share * 1.5 + Math.sin(angle) * 0.34, z + size * 0.4 + share * 0.3];
+    });
+    builder.limb("plant", curl, (v) => { return 0.13 * (1.2 - v * 0.8); }, { sides: 6, steps: 18, leastDetail: 0.6, tintAt() { return [0.8, 1.1, 0.36, 0]; } });
   }
 }
 
@@ -397,7 +317,7 @@ export async function buildMiddle(kit, rest) {
   buildRuins(kit);
   await rest();
   buildLower(kit);
-  buildSpur(kit);
+  buildBulbs(kit);
   await rest();
   const dust = [0.5, 0.42, 0.62];
   return {
@@ -410,8 +330,6 @@ export async function buildMiddle(kit, rest) {
       { from: [17, 60, -51], to: [18, -6, -51.4], wide: [2, 4.4], colour: [0.36, 0.54, 0.78], flow: 0.06 },
     ],
     flares: [
-      { at: [-0.8, 10.6, 17.9], size: 0.3, colour: [0.35, 1.7, 1.6] }, { at: [1.1, 9.4, 20], size: 0.36, colour: [0.6, 1.7, 1.6] }, { at: [-3.2, 8, 16.7], size: 0.2, colour: [0.5, 1.5, 1.6] },
-      { at: [12.2, 9.6, 30.8], size: 0.32, colour: [0.35, 1.7, 1.6] }, { at: [14.8, 12.2, 32], size: 0.28, colour: [0.35, 1.7, 1.6] },
       { at: [45.6, 5.6, -35.4], size: 0.5, colour: [2.6, 0.35, 0.22] }, { at: [38.8, 6.3, -37.6], size: 0.3, colour: [1.8, 1.9, 2.1] }, { at: [-41.2, -2, -5.9], size: 0.4, colour: [2.4, 0.25, 0.25] },
       // The lamp on the lower island's dish, and the one on top of the bridge's spine.
       { at: [-31, -4.4, -4], size: 1.3, colour: [0.5, 0.8, 0.9] },

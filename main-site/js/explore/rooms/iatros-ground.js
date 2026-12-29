@@ -1,6 +1,7 @@
 // Explore: where there is something to stand on in The Chambers besides the
 // three islands of the game's own scene: the whole bridge, the dusty cave in
-// the west, the mossy spur, the terrace before the tunnel in the east, the
+// the west, the moss and the terrace of the high island, the land with the
+// standing stone, the terrace before the tunnel in the east, the
 // ruins, and the white plaza on top of it all. Only sums, no 3D, so the
 // tests can ask it too.
 import { lumpsAt, noiseAt } from "../../play/iatros-scene-build.js";
@@ -66,6 +67,8 @@ export function plazaHeightAt(x, z) {
   return PLAZA_HEIGHT - share ** 1.2 * SLOPE + dune * fold ** 1.7 * 25 + small;
 }
 
+/* The lands. */
+
 // The lands inside. `edgeAt(angle)` is how far one goes from its middle, and
 // `heightAt(x, z)` how high it lies there.
 function landOf(at, wide, deep, seed, heightAt, bite = null) {
@@ -90,6 +93,123 @@ function driftAt(x, z, seed) {
   return (noiseAt(x / 6.5 + seed, 2, z / 5) - 0.42) * 1.7 + (noiseAt(x / 2.3, 6, z / 1.9 + seed) - 0.5) * 0.42;
 }
 
+/* The high island. */
+
+// The way from the island's middle to the ledge behind the tower on the terrace, as an angle.
+const TOWER_LEDGE = 1.16;
+const HIGH_MIDDLE = [24, 18];
+const HIGH_FLOOR = 7.05;
+// The round plate, and how far the pale ring round it reaches.
+export const DISC = { x: 28, z: 20, radius: 4.45, ring: 5.8 };
+// The paved road from the bridge to the plate, and half its width.
+export const ROAD = { line: [[20, 5.4], [21.6, 9.4], [24.4, 14.8]], half: 2.6 };
+// The terrace behind the plate: the line its wall stands on, how much higher
+// it lies, and the broad steps that lead up to it.
+export const TERRACE = {
+  wall: [[20.7, 24.5], [22.9, 26.1], [25.8, 27.5], [29, 27.9], [32, 27.1], [34.8, 25]],
+  rise: 1.32,
+  left: [11.4, 13.9],
+  right: [38.4, 35],
+};
+export const STEPS = { left: 14.1, right: 20.6, front: 24.4, back: 27.5, count: 7 };
+
+// How far a place is from a line through several points, flat on the ground.
+function gapToPath(x, z, line) {
+  let least = Infinity;
+  for (let index = 1; index < line.length; index += 1) {
+    const [fromX, fromZ] = line[index - 1];
+    const wayX = line[index][0] - fromX;
+    const wayZ = line[index][1] - fromZ;
+    const share = Math.min(1, Math.max(0, ((x - fromX) * wayX + (z - fromZ) * wayZ) / (wayX * wayX + wayZ * wayZ)));
+    least = Math.min(least, Math.hypot(x - fromX - wayX * share, z - fromZ - wayZ * share));
+  }
+  return least;
+}
+
+// How high the moss lies at the foot of the terrace. It is flat where the
+// plate and the road lie in it.
+export function mossHeightAt(x, z) {
+  const soft = HIGH_FLOOR + 0.1 + (noiseAt(x / 4.2, 1, z / 4.2) - 0.55) * 0.5 + (noiseAt(x / 1.3, 4, z / 1.3) - 0.5) * 0.14;
+  const fromDisc = ramp(DISC.ring - 0.2, DISC.ring + 2.2, Math.hypot(x - DISC.x, z - DISC.z));
+  const fromRoad = ramp(ROAD.half - 0.2, ROAD.half + 1.5, gapToPath(x, z, ROAD.line));
+  return mixed(HIGH_FLOOR, soft, fromDisc * fromRoad);
+}
+
+// Where the terrace begins, from the north, at this far east.
+export function terraceFrontAt(x) {
+  const { wall } = TERRACE;
+  if (x < STEPS.right) {
+    return STEPS.back;
+  }
+  for (let index = 1; index < wall.length; index += 1) {
+    if (x <= wall[index][0]) {
+      const share = (x - wall[index - 1][0]) / (wall[index][0] - wall[index - 1][0]);
+      return mixed(wall[index - 1][1], wall[index][1], Math.max(0, share));
+    }
+  }
+  return wall[wall.length - 1][1];
+}
+
+// How much higher the terrace is than the moss before it: it runs out at both ends.
+export function terraceRiseAt(x) {
+  const { rise, left, right } = TERRACE;
+  return rise * ramp(left[0], left[1], x) * (1 - ramp(right[1], right[0], x));
+}
+
+// How high one stands on the high island: on the moss, the steps or the terrace.
+function highHeightAt(x, z) {
+  const base = mossHeightAt(x, z);
+  if (z > terraceFrontAt(x)) {
+    return HIGH_FLOOR + 0.06 + terraceRiseAt(x) + (noiseAt(x / 2.6, 8, z / 2.6) - 0.5) * 0.3 * ramp(1.8, 4, z - terraceFrontAt(x));
+  }
+  if (x > STEPS.left && x < STEPS.right && z > STEPS.front) {
+    const step = Math.floor(((z - STEPS.front) / (STEPS.back - STEPS.front)) * STEPS.count) + 1;
+    return HIGH_FLOOR + 0.06 + (step / STEPS.count) * TERRACE.rise;
+  }
+  return base;
+}
+
+/* The land with the standing stone. */
+
+// Its tip, the way it runs from there, how long it is, half its width, and how
+// high the paved tongue and the moss behind the fine steps are.
+export const CHEST = {
+  tip: [-5, 18], way: [-0.4315, 0.9021], long: 27, half: 7.6, tipHalf: 4.4, tongue: 5.3, moss: 6.5,
+  tongueEnd: 6.6, stepsEnd: 9.2, disc: { along: 21, radius: 3.35 },
+};
+
+// The place on this land that is `along` its axis from the tip, and `across` it: positive is
+// left, seen from the ring.
+export function placeOnChest(along, across) {
+  const { tip, way } = CHEST;
+  return [tip[0] + way[0] * along + way[1] * across, tip[1] + way[1] * along - way[0] * across];
+}
+// The other way round: how far along and across a place is.
+function measureOnChest(x, z) {
+  const { tip, way } = CHEST;
+  const awayX = x - tip[0];
+  const awayZ = z - tip[1];
+  return [awayX * way[0] + awayZ * way[1], awayX * way[1] - awayZ * way[0]];
+}
+
+// How high one stands there.
+function chestHeightAt(x, z) {
+  const { tongue, moss, tongueEnd, stepsEnd, disc } = CHEST;
+  const [along, across] = measureOnChest(x, z);
+  if (along < tongueEnd) {
+    return tongue;
+  }
+  if (along < stepsEnd) {
+    return mixed(tongue, moss, (along - tongueEnd) / (stepsEnd - tongueEnd));
+  }
+  const fromDisc = Math.hypot(along - disc.along, across);
+  if (fromDisc < disc.radius) {
+    return moss + 0.14;
+  }
+  const soft = (noiseAt(x / 3.4, 1, z / 3.4) - 0.45) * 0.7 + (noiseAt(x / 1.2, 4, z / 1.2) - 0.5) * 0.14;
+  return moss + soft * ramp(disc.radius, disc.radius + 2, fromDisc) * ramp(stepsEnd, stepsEnd + 1.6, along);
+}
+
 export const LANDS = {
   // The dusty floor of the open cave, joined to the left of the middle island.
   // It keeps clear of the tower of boxes, which hangs over the drop.
@@ -98,17 +218,49 @@ export const LANDS = {
   }, (angle) => {
     return 1 - 0.46 * Math.exp(-(((angle + 0.02) / 0.42) ** 2));
   }),
-  // The mossy tongue from the upper island towards the lower one.
-  spur: landOf([1, 26.2], 16.5, 8.6, 57, (x, z) => {
-    // It falls away towards the low island, so that you look down on that.
-    return mixed(3.1, 7, ramp(-16, 8, x + (z - 26) * 0.9)) + (noiseAt(x / 3, 1, z / 3) - 0.5) * 0.5;
+  // The high island's mossy floor, with the paved road and the round plate flush in it.
+  high: {
+    at: HIGH_MIDDLE,
+    heightAt: highHeightAt,
+    // The rim of the game's own island, so that its rock hangs right under it. Only behind the
+    // tower on the terrace it goes further out, so that all of its foot stands on the moss.
+    edgeAt(angle) {
+      const ledge = 2.3 * Math.exp(-(((angle - TOWER_LEDGE) / 0.21) ** 2));
+      return 15 * (0.86 + noiseAt(Math.cos(angle) * 1.7 + 3, 3, Math.sin(angle) * 1.7) * 0.34) + ledge;
+    },
+  },
+  // The path that leads from the top of the steps to the land with the standing stone.
+  path: landOf([6.4, 31.6], 11.4, 3.8, 57, (x, z) => {
+    return mixed(6.7, 8.32, ramp(-3, 12.5, x)) + (noiseAt(x / 3, 1, z / 3) - 0.5) * 0.4;
   }),
+  // The land with the standing stone, whose paved tip points at the ring.
+  chest: {
+    at: placeOnChest(CHEST.long / 2, 0),
+    heightAt: chestHeightAt,
+    edgeAt(angle) {
+      const wayX = Math.cos(angle);
+      const wayZ = Math.sin(angle);
+      const along = Math.abs(wayX * CHEST.way[0] + wayZ * CHEST.way[1]);
+      const across = Math.abs(wayZ * CHEST.way[0] - wayX * CHEST.way[1]);
+      const isTowardsTip = wayX * CHEST.way[0] + wayZ * CHEST.way[1] < 0;
+      let half = CHEST.half;
+      if (isTowardsTip) {
+        half = mixed(CHEST.half, CHEST.tipHalf, along);
+      }
+      const box = 1 / Math.max(0.0000001, ((along / (CHEST.long / 2 + 0.8)) ** 3.4 + (across / half) ** 3.4)) ** (1 / 3.4);
+      return box * (0.95 + noiseAt(wayX * 3 + 9, 5, wayZ * 3) * 0.1);
+    },
+  },
   // The ground before the tunnel, and the garden of orange balls behind it.
   east: landOf([47, 1], 17, 18.5, 63, (x, z) => {
     return 7 + (noiseAt(x / 4, 1, z / 4) - 0.5) * 0.55 + ramp(52, 62, x) * 1.1;
   }),
   garden: landOf([68, -2], 21, 24, 71, (x, z) => {
     return 7.9 + (noiseAt(x / 4, 1, z / 4) - 0.5) * 1.1 + ramp(74, 88, x) * 3;
+  }),
+  // The grass between the middle island's plates and the ruins.
+  bank: landOf([28.4, -46], 7.2, 5.6, 91, (x, z) => {
+    return 2.35 + ramp(20, 33, x) * 1.5 + (noiseAt(x / 3, 1, z / 3) - 0.5) * 0.4;
   }),
   ruins: landOf([41, -33], 10.5, 11, 83, (x, z) => {
     return 2.6 + (noiseAt(x / 3, 1, z / 3) - 0.5) * 0.7;

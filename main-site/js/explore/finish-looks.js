@@ -69,7 +69,7 @@ export const FINISH_LOOKS = {
   // A bright, clear day with big white clouds that must not turn into glare.
   mothyards: {
     glowStrength: 0.35, glowFrom: 0.94, shaftStrength: 0.08, shaftColour: "#fff0dc", shaftFrom: 0.7, shaftTo: 1.05,
-    shadowTint: [0.002, 0.003, 0.006], saturation: 1.12, contrast: 1.12, vignette: 0.3, sharpness: 0.4,
+    shadowTint: [0.002, 0.003, 0.006], saturation: 1.02, contrast: 1.12, vignette: 0.3, sharpness: 0.4,
     darkTone: [0.96, 1, 1.05], lightTone: [1.02, 1, 0.97], depth: 0.2,
   },
   // Clear sun between tall houses: blue shade, lilac haze, glowing signs.

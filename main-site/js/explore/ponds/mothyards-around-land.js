@@ -7,6 +7,7 @@
 
 import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 import { KIND } from "./mothyards-around-look.js";
+import { CAVE, insideOf, shapeLand } from "./mothyards-around-plan.js";
 
 const SEED = 640;
 // How far out the land goes.
@@ -43,35 +44,6 @@ const PLACES = [
   [120, -330, 6.5, 12, 0.8, 0.1], [320, -230, 6, 12, 0.8, 0.1], [600, -230, 6, 20, 0.7, 0.1], [0, -500, 12, 20, 0.8, 0], [-400, -560, 13, 20, 0.8, 0], [420, -520, 9, 20, 0.8, 0],
   [0, -900, 13, 20, 0.6, 0], [-900, -900, 14, 20, 0.6, 0], [900, -800, 9, 20, 0.6, 0], [0, -1400, 26, 20, 0.4, 0.2], [1200, -1500, 22, 20, 0.4, 0.2], [-1300, -1500, 30, 20, 0.4, 0.2],
 ];
-
-// The dish hill's rock steps: [x, z, radius, height it adds].
-export const DISH_HILL = [118, 338];
-// Rock rows are given for a hill at this place.
-const HILL_BASE = [148, 392];
-const HILL_STEPS = [[0, 0, 104, 13], [6, 6, 82, 14], [2, 10, 62, 13]];
-
-// How far (metres) a place is from the edge of an area, above 0 inside it.
-function insideOf(area, pointX, pointZ) {
-  let nearest = Infinity;
-  let isInside = false;
-  for (let index = 0; index < area.length; index += 1) {
-    const from = area[index];
-    const to = area[(index + 1) % area.length];
-    const wayX = to[0] - from[0];
-    const wayZ = to[1] - from[1];
-    const share = Math.min(1, Math.max(0, ((pointX - from[0]) * wayX + (pointZ - from[1]) * wayZ) / (wayX * wayX + wayZ * wayZ)));
-    const offX = pointX - from[0] - wayX * share;
-    const offZ = pointZ - from[1] - wayZ * share;
-    nearest = Math.min(nearest, offX * offX + offZ * offZ);
-    if ((from[1] > pointZ) !== (to[1] > pointZ) && pointX < (to[0] - from[0]) * (pointZ - from[1]) / (to[1] - from[1]) + from[0]) {
-      isInside = !isInside;
-    }
-  }
-  if (isInside) {
-    return Math.sqrt(nearest);
-  }
-  return -Math.sqrt(nearest);
-}
 
 // How far a place is from the pond's own rock underfoot, 0 on it.
 function awayFromStart(pointX, pointZ) {
@@ -124,12 +96,7 @@ export function landAt(pointX, pointZ) {
   const part = height / tread - Math.floor(height / tread);
   const stepped = (Math.floor(height / tread) + smoothStep(0.62, 0.98, part)) * tread;
   height += (stepped - height) * 0.62 * smoothStep(18, 50, near) * smoothStep(2.6, 5, height);
-  for (const step of HILL_STEPS) {
-    const offX = pointX - DISH_HILL[0] - step[0];
-    const offZ = pointZ - DISH_HILL[1] - step[1];
-    const wobble = 1 + 0.36 * (fractalNoise(pointX * 0.03 + 9, pointZ * 0.03 + 9, SEED + step[2], 3) - 0.5);
-    height += step[3] * smoothStep(step[2] + 7, step[2] - 7, Math.hypot(offX, offZ * 1.12) / wobble);
-  }
+  height = shapeLand(pointX, pointZ, height, swell * 2.2 + small);
   // The shores wander, and the wide sheet of the lake lies between them.
   const wander = (fractalNoise(pointX * 0.06 + 15, pointZ * 0.06 + 15, SEED + 5, 3) - 0.5) * 9 * smoothStep(10, 40, awayFromStart(pointX, pointZ));
   const inside = Math.max(insideOf(NEAR_SHORE, pointX, pointZ), insideOf(FAR_SHORE, pointX, pointZ)) + wander;
@@ -151,6 +118,10 @@ export function landAt(pointX, pointZ) {
     }
     grass *= 0.25 + 0.75 * share;
     bare = Math.max(bare, 1 - share * 0.5);
+  }
+  if (pointX > 130 && pointX < 230 && pointZ > 290 && pointZ < 360) {
+    // Trodden soil before the cave's mouths.
+    grass *= smoothStep(4, 15, CAVE.near(pointX, pointZ).away);
   }
   return { height, grass, bare };
 }
@@ -216,18 +187,24 @@ function cellFor(quality) {
     return [11.5, 1.45, 3.8];
   }
   if (quality === "medium") {
-    return [5.9, 1.3, 1.5];
+    return [6.8, 1.36, 1.6];
   }
-  return [3.4, 1.19, 1];
+  return [4.4, 1.26, 1.2];
 }
 
-// Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn),
+// Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn), cell and hillCell (how wide its cells are, there and on the hill),
 // lay(yard, shadeAt) (puts it down; shadeAt(x, z) gives how light it is) }.
 export async function makeGround(quality, breathe) {
   const [cell, growth, close] = cellFor(quality);
-  const xs = linesFor(-150, 232, cell, growth, closeLines(-22, 22, close));
-  // Closer over the dish hill too, or its steps would be drawn out into furrows.
-  const zs = linesFor(-146, 170, cell, growth, closeLines(-7, 8, close * 0.7).concat(closeLines(184, 460, cell * 2.6)));
+  // All the way over the station hill, whose faces are steep: never too coarse there.
+  let hillAcross = [];
+  let hillBack = [];
+  if (quality === "low") {
+    hillAcross = closeLines(6, 228, cell);
+    hillBack = closeLines(236, 312, cell);
+  }
+  const xs = linesFor(-150, 232, cell, growth, closeLines(-22, 22, close).concat(closeLines(-330, -160, cell * 1.9), hillAcross));
+  const zs = linesFor(-146, 392, cell, growth, closeLines(-7, 8, close * 0.7).concat(closeLines(404, 440, cell * 2), hillBack));
   const columns = xs.length;
   const rows = zs.length;
   const heights = new Float32Array(columns * rows);
@@ -302,7 +279,12 @@ export async function makeGround(quality, breathe) {
     }, cells);
   }
 
-  return { heightAt, lay, cell };
+  // How wide its cells are on the station hill.
+  let hillCell = cell;
+  if (quality === "low") {
+    hillCell = cell * 0.6;
+  }
+  return { heightAt, lay, cell, hillCell };
 }
 
 /* ------------------------------------------------------------------ */
@@ -536,22 +518,42 @@ function layCliff(yard, random, ground, run, rows) {
 const ROCK_ROWS = [
   { way: [[-116, 44], [-130, 60], [-128, 80], [-122, 98], [-106, 114], [-86, 116]], wide: 6.5, high: 9 },
   { way: [[-40, 100], [-22, 92], [4, 86], [30, 84], [52, 78]], wide: 5, high: 5 },
-  { isHill: true, way: [[42, 398], [54, 350], [82, 310], [118, 290], [160, 288], [204, 300], [240, 332], [254, 380]], wide: 15, high: 15 },
-  { isHill: true, way: [[256, 392], [250, 436], [206, 474], [146, 486], [84, 466], [46, 424]], wide: 14, high: 13 },
-  { isHill: true, way: [[70, 396], [82, 352], [112, 322], [152, 314], [196, 326], [226, 362], [232, 400]], wide: 13, high: 15 },
-  { isHill: true, way: [[88, 402], [98, 366], [124, 344], [160, 342], [194, 356], [208, 394]], wide: 11, high: 14 },
 ];
+
+// A smooth round boulder, sunk into the ground.
+export function addBoulder(yard, sides, rows, place, size, turn, floors) {
+  yard.within(place, [turn, 0, 0], function build() {
+    const rings = [];
+    for (let row = 0; row <= rows; row += 1) {
+      const angle = -0.5 + row / rows * (Math.PI / 2 + 0.5);
+      const ring = [];
+      for (let side = 0; side < sides; side += 1) {
+        const round = side / sides * Math.PI * 2;
+        const flat = Math.max(0.03, Math.cos(angle));
+        // Rough all round, and even at the very top, so that it does not pucker.
+        const rough = 0.78 + 0.5 * fractalNoise(Math.cos(round) * flat * 0.9 + turn * 7, Math.sin(round) * flat * 0.9 + Math.sin(angle) * 1.3 + 5, SEED + 77, 2);
+        ring.push([Math.cos(round) * flat * size[0] * rough, Math.pow(Math.max(0, Math.sin(angle) + 0.48), 0.8) * size[1] * (0.75 + 0.4 * rough) - size[1] * 0.45, Math.sin(round) * flat * size[2] * rough]);
+      }
+      rings.push(ring);
+    }
+    yard.loft(rings, { kind: KIND.rock, a: 0.12, b: 0, c: 0, tint: [1.14, 1.06, 0.98] });
+  });
+  if (size[0] < 0.8) {
+    return;
+  }
+  floors.push({ x: place[0], z: place[2], turn, halfWide: size[0] * 0.75, halfDeep: size[2] * 0.75, top: place[1] + size[1] * 0.95, isRound: true });
+}
 
 // Lines the shore's cliffs with stacks, and strews single ones over the land.
 // `isFree(x, z, reach)` says whether nothing else stands at a place.
 export async function addRocks(yard, random, quality, ground, floors, isFree, breathe) {
-  let spacing = 15;
-  let sides = 12;
-  let loose = 46;
+  let spacing = 16.5;
+  let sides = 9;
+  let loose = 30;
   if (quality === "high") {
-    spacing = 10;
-    sides = 15;
-    loose = 80;
+    spacing = 12;
+    sides = 13;
+    loose = 50;
   }
   if (quality === "low") {
     spacing = 19;
@@ -595,13 +597,8 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
     }
     await breathe();
   }
-  // Rock faces inland: round the bowl (picture 09) and up the dish hill (01).
+  // Rock faces inland: round the bowl (picture 09).
   for (const row of ROCK_ROWS) {
-    // Those far up the dish hill need fewer corners.
-    let rowSides = sides;
-    if (row.isHill === true && quality === "medium") {
-      rowSides = 10;
-    }
     for (let index = 0; index < row.way.length - 1; index += 1) {
       const from = row.way[index];
       const to = row.way[index + 1];
@@ -609,24 +606,28 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
       const count = Math.max(1, Math.round(long / Math.max(spacing * 0.9, row.wide * 1.35)));
       for (let step = 0; step < count; step += 1) {
         const share = (step + 0.2 + random() * 0.6) / count;
-        let pointX = from[0] + (to[0] - from[0]) * share + (random() - 0.5) * 3;
-        let pointZ = from[1] + (to[1] - from[1]) * share + (random() - 0.5) * 3;
-        if (row.isHill === true) {
-          pointX += DISH_HILL[0] - HILL_BASE[0];
-          pointZ += DISH_HILL[1] - HILL_BASE[1];
-        }
-        const wide = row.wide * (0.75 + random() * 0.6);
+        const pointX = from[0] + (to[0] - from[0]) * share + (random() - 0.5) * 3;
+        const pointZ = from[1] + (to[1] - from[1]) * share + (random() - 0.5) * 3;
+        const wide = row.wide * (1.05 + random() * 0.6);
         const high = row.high * (0.65 + random() * 0.6);
-        addStack(yard, random, rowSides, {
-        ground,
+        addStack(yard, random, sides, {
+          ground,
           x: pointX, y: ground.heightAt(pointX, pointZ) - high * 0.42, z: pointZ, wide, deep: wide * (0.45 + random() * 0.35), high, turn: -Math.atan2(to[1] - from[1], to[0] - from[0]) + (random() - 0.5) * 0.6,
-          beds: Math.min(most, 3 + Math.floor(random() * 2)), grass: 0.35 + random() * 0.4, dark: 0.05 + random() * 0.3,
+          beds: Math.min(most + 1, 4 + Math.floor(random() * 3)), grass: 0.45 + random() * 0.4, dark: 0.05 + random() * 0.3,
         }, floors);
       }
     }
     await breathe();
   }
-  // The flat tables of rock inland, in twos and threes.
+  // Smooth worn boulders inland, in twos and threes, some beside a low table of
+  // broken beds.
+  let round = 11;
+  if (quality === "high") {
+    round = 15;
+  }
+  if (quality === "low") {
+    round = 7;
+  }
   let placed = 0;
   for (let attempt = 0; attempt < loose * 9 && placed < loose; attempt += 1) {
     const pointX = -190 + random() * 440;
@@ -635,25 +636,44 @@ export async function addRocks(yard, random, quality, ground, floors, isFree, br
     if (height < 1.2 || awayFromStart(pointX, pointZ) < 11 || !isFree(pointX, pointZ, 6)) {
       continue;
     }
-    const wide = 1.6 + random() * random() * 6.5;
-    const high = wide * (0.24 + random() * 0.3);
-    const twins = 1 + Math.floor(random() * 2.4);
-    for (let twin = 0; twin < twins && placed < loose; twin += 1) {
-      const besideX = pointX + twin * wide * (0.8 + random());
-      const besideZ = pointZ + twin * wide * (random() - 0.5) * 2;
-      if (!isFree(besideX, besideZ, wide)) {
-        continue;
-      }
-      const share = 1 - twin * 0.25;
+    if (placed % 3 === 0) {
+      const wide = 4 + random() * 4;
+      const high = 1.2 + random() * 1.5;
       addStack(yard, random, sides, {
         ground,
-        x: besideX, y: ground.heightAt(besideX, besideZ) - high * 0.22 - 0.2, z: besideZ, wide: wide * share, deep: wide * share * (0.55 + random() * 0.4), high: high * share * 1.25, turn: random() * 6.28,
-        beds: Math.min(most, 2 + Math.floor(random() * 2.4)), grass: 0.25 + random() * 0.4, dark: random() * 0.25,
+        x: pointX, y: height - high * 0.4 - 0.2, z: pointZ, wide, deep: wide * (0.45 + random() * 0.4), high: high * 1.4, turn: random() * 6.28,
+        beds: Math.min(most, 3), grass: 0.4 + random() * 0.3, dark: random() * 0.2,
       }, floors);
       placed += 1;
     }
+    const twins = 1 + Math.floor(random() * 2.6);
+    for (let twin = 0; twin < twins; twin += 1) {
+      const angle = random() * 6.28;
+      const wide = (1.1 + random() * 2.6) * (1 - twin * 0.22);
+      const besideX = pointX + Math.cos(angle) * (4.4 + random() * 3);
+      const besideZ = pointZ + Math.sin(angle) * (4.4 + random() * 3);
+      if (isFree(besideX, besideZ, wide)) {
+        addBoulder(yard, round, Math.max(3, Math.round(round * 0.4)), [besideX, ground.heightAt(besideX, besideZ) - 0.15, besideZ], [wide, wide * (0.42 + random() * 0.24), wide * (0.62 + random() * 0.3)], random() * 6.28, floors);
+      }
+    }
+    placed += 1;
     if (placed % 6 === 0) {
       await breathe();
+    }
+  }
+  // Small stones lie about in handfuls.
+  for (let index = 0; index < loose * 2.6; index += 1) {
+    const pointX = -240 + random() * 420;
+    const pointZ = -90 + random() * 310;
+    const height = ground.heightAt(pointX, pointZ);
+    if (height < 1.2 || awayFromStart(pointX, pointZ) < 7 || !isFree(pointX, pointZ, 1)) {
+      continue;
+    }
+    for (let stone = 0; stone < 3; stone += 1) {
+      const wide = 0.16 + random() * random() * 0.6;
+      const besideX = pointX + (random() - 0.5) * 3;
+      const besideZ = pointZ + (random() - 0.5) * 3;
+      addBoulder(yard, 5, 2, [besideX, ground.heightAt(besideX, besideZ) - 0.04, besideZ], [wide, wide * 0.7, wide * 0.8], random() * 6.28, floors);
     }
   }
 }

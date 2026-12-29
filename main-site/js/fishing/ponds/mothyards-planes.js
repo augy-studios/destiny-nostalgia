@@ -22,9 +22,9 @@ const FIN = [0.01, 0.01, 0.49, 0.49];
 const WING = [0.51, 0.01, 0.99, 0.49];
 
 // The colours of the planes.
-const RUST = [172, 86, 54];
-const DEEP_RUST = [92, 48, 38];
-const OLD_PAINT = [200, 172, 154];
+const RUST = [190, 104, 76];
+const DEEP_RUST = [122, 66, 52];
+const OLD_PAINT = [212, 186, 168];
 
 /* ------------------------------------------------------------------ */
 /* Their picture                                                        */
@@ -155,9 +155,9 @@ function paintPlaneSkin(random, tile, size) {
   const pen = canvas.getContext("2d");
   const half = size / 2;
   const quarter = size / 4;
-  paintRust(pen, tile, 0, 0, size, quarter, 0.5);
+  paintRust(pen, tile, 0, 0, size, quarter, 0.62);
   paintPanels(pen, random, size, quarter);
-  paintRust(pen, tile, 0, quarter, half, quarter, 0.5);
+  paintRust(pen, tile, 0, quarter, half, quarter, 0.6);
   paintRust(pen, tile, half, quarter, half, quarter, 0.4);
   // Seams on the fin and the wings.
   for (const left of [0, half]) {
@@ -345,8 +345,8 @@ const BODY = [
   [7, -0.09, 0.84], [7.7, -0.16, 0.6], [8.15, -0.22, 0.33], [8.35, -0.25, 0.06],
 ];
 
-// Its tall swept fin: [along, up].
-const TALL_FIN = [[-9.1, 0.72], [-5.0, 0.85], [-6.3, 1.35], [-8.5, 4.2], [-9.0, 4.4], [-9.9, 4.35], [-10.05, 4.0]];
+// Its tall straight fin: [along, up].
+const TALL_FIN = [[-9.2, 0.72], [-5.4, 0.85], [-6.7, 1.5], [-8.2, 4.8], [-8.6, 5.0], [-9.9, 4.95], [-9.9, 4.5]];
 
 // The parts of the plane that lies whole on the left bank: a torn wing hangs over its side,
 // and a tailplane reaches out toward the player.

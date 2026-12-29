@@ -8,13 +8,13 @@ import { lineGeometry, ribbonGeometry, RING_LOOKS } from "./iatros-scene-light.j
 const MINOTAUR_SPOTS = [
   [[16.6, 7.1, 10.4], [20.6, 7.1, 7.4], [13.2, 7.2, 14.4], [22.4, 7.1, 13]],
   [[3.4, 2.3, -27.4], [14.6, 2.3, -25.4], [8.4, 2.3, -24.6], [19.4, 2.3, -27]],
-  [[-26.4, -4.9, 2.6], [-24.6, -4.9, -4.6], [-32, -4.9, -7.6], [-22, -4.9, 0.6]],
+  [[-26.4, -4.9, 2.6], [-28, -4.9, -9.4], [-32, -4.9, -7.6], [-22, -4.9, 0.6]],
 ];
 const DROP_SPOTS = [[14.4, 7.4, 18.4], [8.4, 2.6, -28.6], [-33.6, -4.6, 0.8]];
 // Where Iatros stands when he's open, and where he paces while the count runs.
 const BOSS_SPOTS = [[19.4, 7.15, 12.4], [5.6, 2.25, -27.6], [-27, -4.85, -1.2]];
-const PACE_FROM = [3.4, 2.2, -47];
-const PACE_TO = [19.6, 2.2, -49];
+const PACE_FROM = [2.2, 2.2, -48.4];
+const PACE_TO = [20, 2.2, -47.6];
 const PACE_SECONDS = 19;
 // He faces you, but not quite straight on: this far to the side, as an angle.
 const BOSS_ASLANT = 0.12;

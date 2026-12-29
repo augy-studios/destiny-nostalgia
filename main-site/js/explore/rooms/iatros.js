@@ -4,11 +4,11 @@
 // The fields of `room` are explained in ../room-world.js.
 //
 // Beside this file: iatros-ground.js (where you can stand), -kit.js (what the
-// new parts are made with), -inside.js, -west.js, -middle.js and -east.js (the
-// cave), -under.js (the islands' undersides), -hollow.js
-// (the rock round it), -outside.js with -sky.js (the white
+// new parts are made with), -inside.js, -west.js, -high.js, -chest.js, -middle.js
+// and -east.js (the cave), -hourglass.js (the glass under the ring), -under.js
+// (the islands' undersides), -hollow.js (the rock round it), -outside.js with -sky.js (the white
 // island in the Periphery) and -pack.js (which makes it all smaller on the graphics card).
-import { builtHeightAt, PIT, PLAZA_HEIGHT, plazaHeightAt, rimAt } from "./iatros-ground.js";
+import { builtHeightAt, LANDS, landHeightAt, PIT, PLAZA_HEIGHT, plazaHeightAt, rimAt } from "./iatros-ground.js";
 import { buildHollow } from "./iatros-hollow.js";
 import { buildInside } from "./iatros-inside.js";
 import { createKit } from "./iatros-kit.js";
@@ -28,7 +28,7 @@ const VIEW = {
   role: "all",
   pillar: null,
   lit: null,
-  colour: null,
+  colour: "white",
   isPlateLit: false,
   beat: null,
   lag: 0,
@@ -76,7 +76,7 @@ const LOOK_STEP = 0.5;
 // three islands and their plates are known better: [x, z, radius, height].
 const FLOORS = [
   [28, 20, 4.4, 7.16], [12, -38, 5.3, 3.74], [-31, -4, 4, -4.86],
-  [24, 18, 12, 7], [12, -38, 15.5, 2.42], [-30, -2, 11, -5],
+  [24, 18, 12, 7.05], [12, -38, 15.5, 2.42], [-30, -2, 11, -5],
 ];
 const FLOOR_BAND = 1.6;
 // A ball of air that surely lies inside the cave's walls: its middle and half its size.
@@ -203,6 +203,11 @@ export const room = {
         }
       }
       const built = builtHeightAt(x, z, nearY + 1);
+      // The game's own solids know nothing of the land with the standing stone, and still
+      // have the old stack of boxes there.
+      if (landHeightAt(LANDS.chest, x, z) !== null || landHeightAt(LANDS.path, x, z) !== null) {
+        ground.kind = "none";
+      }
       if (built !== null && nearY - built < DEEPEST_LOOK && (ground.kind === "none" || built > ground.height - FLOOR_BAND)) {
         ground.kind = "land";
         ground.height = built;
