@@ -451,7 +451,7 @@ function stretchPlaces(THREE, geometry, times) {
 /* The sea                                                              */
 /* ------------------------------------------------------------------ */
 
-// The great swells further out: hills of dark green water that rise out of the
+// The great swells further out: steep hills of deep blue-green water that rise out of the
 // flat sea in front of them and hide the feet of the rigs, with a lacy net of
 // foam on their backs. Returns its uniforms.
 function addSwells(THREE, context, day) {
@@ -470,10 +470,10 @@ function addSwells(THREE, context, day) {
     time: { value: 0 },
     rough: { value: 0 },
     wetness: { value: 0 },
-    deepColour: { value: new THREE.Color("#121c0c") },
-    crestColour: { value: new THREE.Color("#33472a") },
-    foamColour: { value: new THREE.Color("#8d9c6c") },
-    glintColour: { value: new THREE.Color("#4f8f80") },
+    deepColour: { value: new THREE.Color("#0a2a31") },
+    crestColour: { value: new THREE.Color("#20666f") },
+    foamColour: { value: new THREE.Color("#8fc4be") },
+    glintColour: { value: new THREE.Color("#4fa6a8") },
     mistColour: { value: new THREE.Color("#4b633c") },
   }, day);
   const material = new THREE.ShaderMaterial({
@@ -487,13 +487,15 @@ function addSwells(THREE, context, day) {
       "// One long wave: its way, its length, its height and its speed.",
       "float swellAt(vec2 spot, vec2 way, float size, float speed, float lag) {",
       "  float turn = sin(dot(spot, normalize(way)) * 6.2832 / size + time * speed + lag);",
-      "  return turn * 0.5 + 0.5 * turn * abs(turn);",
+      "  float raised = turn * 0.5 + 0.5;",
+      // Long hollows and sharp crests.
+      "  return 1.9 * raised * raised * (0.55 + 0.45 * raised) - 0.72;",
       "}",
       "float seaHeight(vec2 spot) {",
       "  float away = -spot.y;",
       "  float grown = smoothstep(14.0, 44.0, away);",
-      "  float waves = 0.8 * swellAt(spot, vec2(0.45, 1.0), 43.0, 0.42, 0.6) + 0.42 * swellAt(spot, vec2(-0.7, 1.0), 25.0, 0.62, 2.1) + 0.16 * swellAt(spot, vec2(0.2, 1.0), 11.0, 0.95, 4.0);",
-      "  return " + WATER_LEVEL.toFixed(2) + " + mix(-0.75, 1.5 + 0.016 * clamp(spot.x, -40.0, 40.0), grown) + waves * mix(0.12, 1.0 + 0.45 * rough, grown);",
+      "  float waves = 1.5 * swellAt(spot, vec2(0.45, 1.0), 43.0, 0.42, 0.6) + 0.8 * swellAt(spot, vec2(-0.7, 1.0), 25.0, 0.62, 2.1) + 0.3 * swellAt(spot, vec2(0.2, 1.0), 11.0, 0.95, 4.0);",
+      "  return " + WATER_LEVEL.toFixed(2) + " + mix(-0.75, 1.15 + 0.016 * clamp(spot.x, -40.0, 40.0), grown) + waves * mix(0.1, 1.0 + 0.3 * rough, grown);",
       "}",
       "void main() {",
       "  vec3 point = position;",

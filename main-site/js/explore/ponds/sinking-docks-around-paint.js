@@ -27,7 +27,11 @@ export const INSIDE = 13;
 export const LAMP = 14;
 export const SCREEN = 15;
 export const UNDER = 16;
-const LAYERS = 17;
+export const WARNINGS = 17;
+// Red studded plates, and after them a crimson wall whose paint peels to lilac.
+export const STUDS = 18;
+const PEELED = 19;
+const LAYERS = 20;
 
 // Where the names are on their sheet: { sheet, box: [left, foot, right, top] }.
 export const SIGNS_HIGH = {
@@ -47,6 +51,17 @@ export const SIGNS_LOW = {
   diamond: { sheet: MARKS, box: [0.755, 0.255, 0.99, 0.49] },
   hazard: { sheet: MARKS, box: [0.51, 0.01, 0.99, 0.12] },
   checker: { sheet: MARKS, box: [0.51, 0.13, 0.99, 0.245] },
+};
+
+export const SIGNS_MORE = {
+  safety: { sheet: WARNINGS, box: [0.01, 0.805, 0.99, 0.995] },
+  smoking: { sheet: WARNINGS, box: [0.01, 0.655, 0.99, 0.795] },
+  crate: { sheet: WARNINGS, box: [0.01, 0.505, 0.49, 0.645] },
+  door: { sheet: WARNINGS, box: [0.51, 0.505, 0.75, 0.645] },
+  dots: { sheet: WARNINGS, box: [0.76, 0.505, 0.99, 0.645] },
+  triangles: { sheet: WARNINGS, box: [0.01, 0.01, 0.49, 0.495] },
+  chevrons: { sheet: WARNINGS, box: [0.51, 0.255, 0.99, 0.495] },
+  parking: { sheet: WARNINGS, box: [0.51, 0.01, 0.99, 0.245] },
 };
 
 /* ------------------------------------------------------------------ */
@@ -195,14 +210,42 @@ function paintRuns(pen, random, count, ink) {
 }
 
 function paintWhite(pen, tools) {
-  paintPlates(pen, tools.random, tools.wear, "#d6dccf", { plate: [64, 120], cloud: 0.2, runs: 0.34, rust: 0.05, scour: 0.24, ribs: 9, seamInk: "36, 46, 34" });
-  paintRuns(pen, tools.random, 7, "84, 66, 40");
-  paintRuns(pen, tools.random, 16, "60, 74, 58");
+  const { random } = tools;
+  paintPlates(pen, random, tools.wear, "#e2e1da", { plate: [86, 128], cloud: 0.16, runs: 0.2, rust: 0.05, scour: 0.2, ribs: 9, seamInk: "38, 42, 38" });
+  paintRuns(pen, random, 7, "96, 72, 50");
+  paintRuns(pen, random, 12, "58, 64, 56");
+  // Black mould eats at the paint in specks that crowd together into torn islands.
+  for (let island = 0; island < 11; island += 1) {
+    const [middle, down] = [random() * 256, random() * 256];
+    const spread = 7 + random() * 22;
+    for (let speck = 0; speck < 130; speck += 1) {
+      const away = random() * random() * spread;
+      const turn = random() * 6.3;
+      const size = 0.5 + random() * random() * 2.6;
+      pen.fillStyle = "rgba(26, 30, 26, " + (0.12 + random() * 0.4).toFixed(3) + ")";
+      pen.fillRect(middle + Math.cos(turn) * away, down + Math.sin(turn) * away * 1.4, size, size * (0.7 + random()));
+    }
+  }
+  // Some of it starts at the seams and runs down in torn threads.
+  for (let patch = 0; patch < 5; patch += 1) {
+    const [middle, top] = [random() * 256, Math.floor(random() * 2) * 128 + random() * 10];
+    const spread = 6 + random() * 20;
+    for (let thread = 0; thread < 34; thread += 1) {
+      const across = middle + (random() + random() - 1) * spread;
+      const start = top + random() * 24;
+      const long = 5 + random() * random() * 74;
+      const shade = pen.createLinearGradient(0, start, 0, start + long);
+      shade.addColorStop(0, "rgba(20, 28, 18, " + (0.1 + random() * 0.32).toFixed(3) + ")");
+      shade.addColorStop(1, "rgba(20, 28, 18, 0)");
+      pen.fillStyle = shade;
+      pen.fillRect(across, start, 0.7 + random() * 2.2, long);
+    }
+  }
 }
 
 function paintCrimson(pen, tools) {
-  paintPlates(pen, tools.random, tools.wear, "#7c1026", { cloud: 0.34, runs: 0.46, rust: 0.06, scour: 0.12, seamInk: "20, 8, 12" });
-  paintRuns(pen, tools.random, 26, "24, 14, 14");
+  paintPlates(pen, tools.random, tools.wear, "#8e1029", { plate: [86, 100], cloud: 0.26, runs: 0.24, rust: 0.06, scour: 0.12, seamInk: "20, 8, 12" });
+  paintRuns(pen, tools.random, 14, "24, 14, 14");
   paintRuns(pen, tools.random, 10, "150, 120, 100");
 }
 
@@ -225,17 +268,17 @@ function paintTeal(pen, tools) {
 // Big deck plates: some a little darker, scraped, oil-stained, with dark gaps.
 function paintDeck(pen, tools) {
   const { random, wear } = tools;
-  fillShape(pen, SQUARE, "#96a298");
+  fillShape(pen, SQUARE, "#a9aeaa");
   let down = 0;
   while (down < 256) {
-    const high = Math.min(256 - down, 32 + Math.floor(random() * 34));
+    const high = Math.min(256 - down, 52 + Math.floor(random() * 44));
     let across = 0;
     while (across < 256) {
-      const wide = Math.min(256 - across, 40 + Math.floor(random() * 60));
+      const wide = Math.min(256 - across, 60 + Math.floor(random() * 80));
       const tone = random() - 0.5;
       pen.fillStyle = "rgba(234, 240, 222, " + (0.2 * tone + 0.1).toFixed(3) + ")";
       if (tone < 0) {
-        pen.fillStyle = "rgba(24, 32, 28, " + (-tone * 0.5).toFixed(3) + ")";
+        pen.fillStyle = "rgba(24, 32, 28, " + (-tone * 0.3).toFixed(3) + ")";
       }
       pen.fillRect(across, down, wide, high);
       drawBroken(pen, random, [across, down], [across + wide, down], 1.7, "14, 20, 16", 0.85, 14);
@@ -246,23 +289,25 @@ function paintDeck(pen, tools) {
     down += high;
   }
   layDirt(pen, random, wear.scour, 0.4, 1, 1);
-  layDirt(pen, random, wear.cloud, 0.7, 1.4, 1);
-  layDirt(pen, random, wear.rust, 0.16, 1, 1);
+  layDirt(pen, random, wear.cloud, 0.34, 1.4, 1);
+  layDirt(pen, random, wear.rust, 0.14, 1, 1);
   // Oil, and the tracks of what was dragged over it.
-  for (let stain = 0; stain < 13; stain += 1) {
-    const [middle, top, radius] = [random() * 256, random() * 256, 5 + random() * 22];
-    const shade = pen.createRadialGradient(middle, top, 0, middle, top, radius);
-    shade.addColorStop(0, "rgba(16, 18, 14, 0.5)");
-    shade.addColorStop(0.7, "rgba(16, 18, 14, 0.24)");
-    shade.addColorStop(1, "rgba(16, 18, 14, 0)");
-    pen.fillStyle = shade;
-    pen.fillRect(middle - radius, top - radius, radius * 2, radius * 2);
+  for (let stain = 0; stain < 7; stain += 1) {
+    // Many thin blots one over another, so that no stain is round.
+    const [middle, top, radius] = [random() * 256, random() * 256, 5 + random() * 15];
+    for (let blot = 0; blot < 14; blot += 1) {
+      const [across, down] = [middle + (random() - 0.5) * radius * 2, top + (random() - 0.5) * radius * 1.3];
+      pen.fillStyle = "rgba(16, 18, 14, 0.07)";
+      pen.beginPath();
+      pen.ellipse(across, down, radius * (0.2 + random() * 0.6), radius * (0.15 + random() * 0.35), random() * 3, 0, 6.3);
+      pen.fill();
+    }
   }
-  for (let track = 0; track < 60; track += 1) {
+  for (let track = 0; track < 44; track += 1) {
     const [from, top] = [random() * 256, random() * 256];
     const turn = random() * 6.3;
-    const long = 6 + random() * 40;
-    drawBroken(pen, random, [from, top], [from + Math.cos(turn) * long, top + Math.sin(turn) * long], 0.5 + random() * 0.8, ["220, 226, 206", "26, 30, 24"][track % 2], 0.5, 7);
+    const long = 4 + random() * 22;
+    drawBroken(pen, random, [from, top], [from + Math.cos(turn) * long, top + Math.sin(turn) * long], 0.4 + random() * 0.5, ["220, 226, 206", "26, 30, 24"][track % 2], 0.34, 7);
   }
 }
 
@@ -375,7 +420,7 @@ function paintNames(pen, tools) {
   write(pen, "KEMPHAAN", 3, 53, 250, 47);
   write(pen, "POELRUITER", 3, 104, 250, 47);
   write(pen, "DEVERLOPER", 3, 155, 250, 47);
-  write(pen, "REG. 39-0812", 3, 207, 122, 22);
+  write(pen, "REG. 89-0812", 3, 207, 122, 22);
   write(pen, "S24", 132, 207, 60, 22);
   write(pen, "UTRECHT-HAVEN  39  DOK 02", 3, 233, 250, 20);
   wearOff(pen, tools, 0.5);
@@ -444,6 +489,112 @@ function paintMarks(pen, tools) {
     pen.fillRect(131 + square * 7.6, 194 + (square % 2) * 14, 7.6, 14);
   }
   wearOff(pen, tools, 0.45);
+}
+
+// Warnings, the crates' mark, and the patterns on the big containers.
+function paintWarnings(pen, tools) {
+  // The same narrow letters as the names, but thin and round.
+  function writeThin(text, left, top, wide, high) {
+    pen.save();
+    pen.font = "100px Arial, 'Liberation Sans', sans-serif";
+    pen.textAlign = "center";
+    pen.textBaseline = "alphabetic";
+    pen.lineJoin = "round";
+    pen.lineWidth = 5;
+    const size = pen.measureText(text).width;
+    pen.translate(left + wide / 2, top + high * 0.92);
+    pen.scale((wide * 0.95) / size, (high * 0.84) / 73);
+    pen.strokeStyle = "#ffffff";
+    pen.fillStyle = "#ffffff";
+    pen.fillText(text, 0, 0);
+    pen.strokeText(text, 0, 0);
+    pen.restore();
+  }
+  writeThin("SAFETY FIRST", 3, 2, 250, 47);
+  write(pen, "NO SMOKING", 3, 53, 250, 34);
+  write(pen, "VA-40", 3, 92, 122, 34);
+  writeThin("3E", 133, 93, 56, 32);
+  // A square card with nine dots.
+  pen.fillStyle = "#ffffff";
+  pen.fillRect(197, 94, 54, 32);
+  pen.globalCompositeOperation = "destination-out";
+  for (let dot = 0; dot < 9; dot += 1) {
+    pen.beginPath();
+    pen.arc(206 + (dot % 3) * 18, 100 + Math.floor(dot / 3) * 10, 3.6, 0, 6.3);
+    pen.fill();
+  }
+  pen.globalCompositeOperation = "source-over";
+  // Rows of three-cornered flags, each half its square.
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      const [left, top] = [4 + column * 40.6, 132 + row * 40.6];
+      if (row === 0 && column < 2) {
+        fillShape(pen, [[left, top + 28], [left + 40, top + 28], [left + 40, top + 40], [left, top + 40]], "#ffffff");
+      }
+      fillShape(pen, [[left + 40, top], [left + 40, top + 40], [left, top + 40]], "#ffffff");
+    }
+  }
+  // Two bent bands side by side.
+  for (const [left, wide] of [[150, 26], [186, 42]]) {
+    fillShape(pen, [[left, 130], [left + wide, 130], [left + wide, 148], [left + wide - 16, 168], [left + wide - 16, 191], [left - 16, 191], [left - 16, 168], [left, 148]], "#ffffff");
+  }
+  // The corner of a parking bay, hatched.
+  pen.fillStyle = "#ffffff";
+  pen.fillRect(131, 195, 122, 5);
+  pen.fillRect(131, 195, 5, 58);
+  for (let stripe = 0; stripe < 7; stripe += 1) {
+    const left = 140 + stripe * 16;
+    fillShape(pen, [[left + 12, 204], [left + 19, 204], [left + 5, 226], [left - 2, 226]], "#ffffff");
+  }
+  wearOff(pen, tools, 0.5);
+}
+
+// Red studded floor plates: rows of short raised ridges that lie to and fro.
+function paintStuds(pen, tools) {
+  const { random, wear } = tools;
+  fillShape(pen, SQUARE, "#a4a49c");
+  for (let row = 0; row < 16; row += 1) {
+    for (let column = 0; column < 16; column += 1) {
+      const [middle, down] = [column * 16 + 8, row * 16 + 8];
+      let way = 5;
+      if ((row + column) % 2 === 0) {
+        way = -5;
+      }
+      drawLine(pen, [[middle - 5, down - way + 1.4], [middle + 5, down + way + 1.4]], 3.4, "rgba(16, 14, 14, 0.75)");
+      drawLine(pen, [[middle - 5, down - way], [middle + 5, down + way]], 2.4, "#eeeee4");
+    }
+  }
+  for (const at of [0, 128]) {
+    pen.fillStyle = "rgba(10, 10, 10, 0.8)";
+    pen.fillRect(at, 0, 2, 256);
+    pen.fillRect(0, at, 256, 2);
+  }
+  layDirt(pen, random, wear.cloud, 0.8, 1.2, 1);
+  layDirt(pen, random, wear.scour, 0.4, 0.9, 1);
+}
+
+// Crimson paint in thick coats, peeled away to an old lilac one, with long wet runs.
+function paintPeeled(pen, tools) {
+  const { random, wear } = tools;
+  paintPlates(pen, random, wear, "#98142e", { cloud: 0.26, runs: 0.3, rust: 0.02, scour: 0.1, seamInk: "30, 6, 12", plate: [128, 128] });
+  const image = pen.getImageData(0, 0, tools.size, tools.size);
+  const step = SIZE / tools.size;
+  const broad = makeFineTile(random, 3, 3, 0.62);
+  for (let row = 0; row < tools.size; row += 1) {
+    for (let column = 0; column < tools.size; column += 1) {
+      const here = broad[Math.floor(row * step) * SIZE + Math.floor(column * step)];
+      const spot = (row * tools.size + column) * 4;
+      // The bare coat has a thin dark edge where the red breaks off.
+      const edge = smoothStep(0.722, 0.734, here) * (1 - smoothStep(0.74, 0.752, here));
+      const bare = smoothStep(0.738, 0.75, here);
+      [150, 118, 172].forEach((tone, channel) => {
+        const red = image.data[spot + channel] * (1 - 0.6 * edge);
+        image.data[spot + channel] = red * (1 - bare) + (tone + 40 * (here - 0.4)) * bare;
+      });
+    }
+  }
+  pen.putImageData(image, 0, 0);
+  paintRuns(pen, random, 18, "36, 6, 12");
 }
 
 /* ------------------------------------------------------------------ */
@@ -631,6 +782,9 @@ export async function paintSheets(THREE, { quality, random, breathe }) {
   painters[LAMP] = paintLamp;
   painters[SCREEN] = paintScreen;
   painters[UNDER] = paintUnder;
+  painters[WARNINGS] = paintWarnings;
+  painters[STUDS] = paintStuds;
+  painters[PEELED] = paintPeeled;
   const data = new Uint8Array(size * size * 4 * LAYERS);
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -643,7 +797,7 @@ export async function paintSheets(THREE, { quality, random, breathe }) {
     pen.setTransform(size / 256, 0, 0, size / 256, 0, 0);
     painters[layer](pen, tools);
     const picture = pen.getImageData(0, 0, size, size).data;
-    if (layer === GRIP || layer === SIGN || layer === MARKS) {
+    if (layer === GRIP || layer === SIGN || layer === MARKS || layer === WARNINGS) {
       fillOpenPlaces(picture, layer);
     }
     // The stack is read from the foot up.

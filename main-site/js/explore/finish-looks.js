@@ -113,9 +113,9 @@ export const FINISH_LOOKS = {
     shadowTint: [0.001, 0.003, 0.008], saturation: 0.94, contrast: 1.15, vignette: 0.4, sharpness: 0.4,
     darkTone: [0.95, 0.99, 1.07], lightTone: [1.02, 1, 0.97], depth: 0.16,
   },
-  // Teal air over olive mist; the light comes through torn cloud in the west.
+  // Teal air over olive mist; the light comes through torn cloud in the south-east.
   "sinking-docks": {
-    glowStrength: 0.5, glowFrom: 0.92, sun: [-0.52, 0.72, 0.46], shaftStrength: 0.06, shaftColour: "#eaf6d8", shaftFrom: 0.74, shaftTo: 1.1,
+    glowStrength: 0.5, glowFrom: 0.92, sun: [0.45, 0.72, 0.53], shaftStrength: 0.06, shaftColour: "#eaf6d8", shaftFrom: 0.74, shaftTo: 1.1,
     shadowTint: [0.001, 0.004, 0.003], saturation: 1.1, contrast: 1.17, vignette: 0.46, sharpness: 0.42,
     darkTone: [0.95, 1.02, 0.99], lightTone: [1.01, 1.01, 0.97], depth: 0.2,
   },

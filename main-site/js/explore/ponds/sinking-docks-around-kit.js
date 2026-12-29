@@ -11,7 +11,7 @@
 //   legs          [{ x, z, radius }]: where the sea breaks into foam
 
 import { ordered, sidesOf, widened } from "./midtown-around-shapes.js";
-import { CARGO, CRIMSON, DARK, DECK, GRIP, INSIDE, LAMP, ORANGE, SCREEN, SIGN, SIGNS_HIGH, SIGNS_LOW, STEEL, TEAL, UNDER, WHITE } from "./sinking-docks-around-paint.js";
+import { CARGO, CRIMSON, DARK, DECK, GRIP, INSIDE, LAMP, ORANGE, SCREEN, SIGNS_HIGH, SIGNS_LOW, SIGNS_MORE, STEEL, STUDS, TEAL, UNDER, WHITE } from "./sinking-docks-around-paint.js";
 
 // The surfaces, by name.
 export const LOOKS = {
@@ -26,7 +26,7 @@ export const LOOKS = {
   steel: { sheet: STEEL, tile: 3, colour: [0.52, 0.58, 0.54] },
   iron: { sheet: STEEL, tile: 3, colour: [0.17, 0.2, 0.18] },
   rust: { sheet: STEEL, tile: 3, colour: [0.27, 0.15, 0.1] },
-  redSteel: { sheet: STEEL, tile: 9, colour: [0.52, 0.035, 0.1] },
+  redSteel: { sheet: STEEL, tile: 9, colour: [0.54, 0.028, 0.085] },
   yellow: { sheet: STEEL, tile: 2, colour: [0.86, 0.66, 0.12] },
   cream: { sheet: STEEL, tile: 5, colour: [0.86, 0.88, 0.78] },
   cyanSteel: { sheet: STEEL, tile: 3, colour: [0.2, 0.55, 0.55] },
@@ -40,6 +40,18 @@ export const LOOKS = {
   grip: { sheet: GRIP, tile: 2.4, colour: [0.62, 0.68, 0.62] },
   net: { sheet: GRIP, tile: 4.4, colour: [0.56, 0.58, 0.47] },
   cargo: { sheet: CARGO, tile: 1, colour: [1, 1, 1] },
+  concrete: { sheet: WHITE, tile: 9, colour: [0.4, 0.42, 0.33] },
+  skirt: { sheet: WHITE, tile: 12, colour: [0.2, 0.29, 0.22] },
+  drum: { sheet: WHITE, tile: 9, colour: [1.35, 1.22, 0.8] },
+  studs: { sheet: STUDS, tile: 3, colour: [0.46, 0.014, 0.065] },
+  grating: { sheet: STUDS, tile: 3, colour: [0.25, 0.25, 0.25] },
+  peeled: { sheet: STUDS + 1, tile: 7, colour: [1, 1, 1] },
+  // What the sea has drowned over and over: brown weed on steel.
+  drowned: { sheet: STEEL, tile: 5, colour: [0.13, 0.13, 0.075] },
+  black: { sheet: STEEL, tile: 4, colour: [0.045, 0.05, 0.045] },
+  tarpaulin: { sheet: STEEL, tile: 2.4, colour: [0.5, 0.45, 0.3] },
+  growth: { sheet: STEEL, tile: 1.2, colour: [0.07, 0.068, 0.075] },
+  ember: { sheet: LAMP, tile: 1.4, colour: [1, 0.36, 0.06], glow: 2.2 },
 };
 
 // A surface in another tint.
@@ -284,9 +296,11 @@ export function wallSign(rig, wall, from, to, bottom, top, area, tint) {
 
 export const HIGH_SIGNS = SIGNS_HIGH;
 export const LOW_SIGNS = SIGNS_LOW;
+export const MORE_SIGNS = SIGNS_MORE;
 export const BLACK_PAINT = [0.05, 0.06, 0.055];
 export const WHITE_PAINT = [0.82, 0.85, 0.78];
 export const RED_PAINT = [0.62, 0.06, 0.08];
+export const SAND_PAINT = [0.74, 0.62, 0.34];
 
 /* ------------------------------------------------------------------ */
 /* Hulls and legs                                                       */
@@ -381,17 +395,18 @@ export function spanAt(outline, at, axis) {
 // paint, and black from where the waves reach.
 export function leg(rig, x, z, top, radius, options = {}) {
   const { yard } = rig;
-  const { black = 5.5, look = LOOKS.redSteel, flare = 1.75 } = options;
-  const sides = [9, 14, 18][rig.level];
+  const { black = 6.4, look = LOOKS.redSteel, flare = 2.1 } = options;
+  const sides = [10, 16, 22][rig.level];
   const rings = [[radius, black]];
-  const start = top - radius * 1.5;
-  const steps = [3, 4, 5][rig.level];
+  // It opens into a round arch under the hull.
+  const start = Math.max(black + 0.8, top - radius * 1.7);
+  const steps = [3, 5, 7][rig.level];
   for (let step = 0; step <= steps; step += 1) {
     const share = step / steps;
     rings.push([radius * (1 + (flare - 1) * (1 - Math.sqrt(1 - share * share))), start + (top - start) * share]);
   }
   yard.turned([x, z], rings, sides, look);
-  yard.turned([x, z], [[radius * 0.99, -14], [radius * 1.01, black]], sides, LOOKS.iron);
+  yard.turned([x, z], [[radius * 0.99, -16], [radius * 1.01, black]], sides, LOOKS.drowned);
   // Bands of welded plate.
   let bands = [black + 0.2, (black + start) * 0.55];
   if (rig.level === 0) {
@@ -413,7 +428,25 @@ export function crossPipe(rig, from, to, height, radius, hasWalk) {
   function at(along, y = height) {
     return [from[0] + way[0] * along, y, from[1] + way[1] * along];
   }
-  yard.pipe([at(2.2), at(3.4), at(4.4), at(long - 4.4), at(long - 3.4), at(long - 2.2)], [radius * 2, radius * 1.35, radius, radius, radius * 1.35, radius * 2], [8, 12, 14][rig.level], LOOKS.redSteel);
+  const sides = [8, 12, 16][rig.level];
+  yard.pipe([at(2.2), at(3.4), at(4.4), at(long - 4.4), at(long - 3.4), at(long - 2.2)], [radius * 1.5, radius * 1.2, radius, radius, radius * 1.2, radius * 1.5], sides, LOOKS.redSteel);
+  // The round knuckles it hangs by, and the rings where its lengths are welded.
+  if (rig.level > 0) {
+    for (const along of [2.8, long - 2.8]) {
+      const [knuckleX, , knuckleZ] = at(along);
+      const rings = [];
+      for (let step = 0; step <= 6; step += 1) {
+        const angle = (step / 6 - 0.5) * Math.PI;
+        rings.push([Math.max(0.02, Math.cos(angle) * radius * 1.75), height + Math.sin(angle) * radius * 1.75]);
+      }
+      yard.turned([knuckleX, knuckleZ], rings, sides, LOOKS.redSteel);
+    }
+    const lengths = Math.max(2, Math.round((long - 9) / 5));
+    for (let ring = 1; ring < lengths; ring += 1) {
+      const along = 4.5 + (long - 9) * ring / lengths;
+      yard.pipe([at(along - 0.12), at(along - 0.08), at(along + 0.08), at(along + 0.12)], [radius, radius * 1.07, radius * 1.07, radius], sides, LOOKS.rust);
+    }
+  }
   if (!hasWalk) {
     return;
   }
@@ -421,7 +454,9 @@ export function crossPipe(rig, from, to, height, radius, hasWalk) {
   const start = long * share;
   const end = start + 7.5;
   walkway(rig, at(start, height + radius + 0.22), at(end, height + radius + 0.12), 2.1, false);
-  rig.lamps.push({ at: at(start - 0.4, height + radius + 0.7), colour: "#ff3a20", size: 0.5, blink: 1.6 });
+  if (rig.level > 0 && long > 26) {
+    walkway(rig, at(end + 0.6, height + radius + 0.34), at(end + 6.8, height + radius + 0.2), 2.3, false);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -622,6 +657,7 @@ export function dish(rig, at, radius, turn, tilt) {
     backRadii.push(radius * share);
   }
   yard.pipe(back, backRadii, sides, LOOKS.steel);
+  yard.pipe([along(0), along(radius * 0.8)], [radius * 0.05, radius * 0.03], 4, LOOKS.iron);
   if (radius > 2) {
     yard.pipe([along(-radius * 0.34), along(-0.05)], [radius * 0.12, radius * 0.24], 8, LOOKS.iron, true);
     for (let strut = 0; strut < 3; strut += 1) {

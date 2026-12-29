@@ -1,5 +1,5 @@
 // Fishing: how the Sinking Docks looks and sounds (see ponds/looks.js).
-// Titan: a mesh deck over a rough green methane sea, under the glass dome of the
+// Titan: a mesh deck over a rough blue-green methane sea, under the glass dome of the
 // Arcology, in teal and olive mist.
 export const sinkingDocksLook = {
   scene: {
@@ -22,11 +22,11 @@ export const sinkingDocksLook = {
     shoreColour: "#1f3a33",
   },
   water: {
-    deep: "#0d160a", shallow: "#16240f", bottom: "#1a2a26", bottomAmount: 0.1, foam: "#a8b890",
+    deep: "#07171c", shallow: "#0d2f36", bottom: "#1a2a26", bottomAmount: 0.1, foam: "#a4c8c0",
     // The sky the sea mirrors and the way to its glint (build() hands them on).
-    glint: 0.4, sunDirection: [0.4, 0.42, -0.8], zenith: "#121c10", horizon: "#28361b",
+    glint: 0.4, sunDirection: [0.4, 0.42, -0.8], zenith: "#0d2426", horizon: "#1f4644",
     shoreHeight: 9, shoreAmount: 0.16,
-    swell: [[0.8, 0.6, 13.0, 0.075], [0.35, 0.95, 6.4, 0.028], [-0.5, 0.85, 3.1, 0.011]],
+    swell: [[0.8, 0.6, 13.0, 0.1], [0.35, 0.95, 6.4, 0.034], [-0.5, 0.85, 3.1, 0.011]],
     chop: 0.022, clarity: 1.2, foamAmount: 1, shoreWave: [4.4, 0.046, 0.5, 3.6],
     // The edge you stand on is a straight drop (scene-wall.js).
     wall: { line: [[-13, -4.93], [13, -4.93]], top: 0.16 },

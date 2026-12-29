@@ -10,21 +10,34 @@ export const SEA_LEVEL = -0.2;
 // The decks of the rigs.
 export const HOME_DECK = 22;
 export const KEMPHAAN_DECK = 24;
-export const POELRUITER_DECK = 26;
+export const POELRUITER_DECK = 27;
+export const DEVERLOPER_DECK = 39;
 export const ORANGE_DECK = 25;
 export const TEAL_DECK = 21;
-export const DOCK_DECK = 20;
 export const PUMP_DECK = 19;
+// The dark hall you come through, and the open deck of loose plates you arrive on.
+export const PARKING_DECK = 25.5;
+export const START_DECK = 27.2;
 
-// The great swells: heading, metres from crest to crest, metres high. Rain and storms
-// make them higher (uWaterWaveScale in js/fishing/scene-water.js).
-export const SWELLS = [[0.86, 0.5, 66, 1.3], [0.42, 0.91, 37, 0.6], [-0.5, 0.86, 19, 0.22]];
+// Where the rigs that stand aslant have their middles, and how far round they are
+// turned (radians, from +x toward +z).
+export const START_RIG = { x: 8, z: 59, turn: 0.5 };
+export const DEVERLOPER_RIG = { x: 30, z: -67, turn: 0.518 };
+export const POELRUITER_RIG = { x: -4, z: -196, turn: 0.4 };
+
+// The cross pipes hang above the highest calm crest.
+export const PIPE_HEIGHT = 9.1;
+
+// The great swells: heading, metres from crest to crest, metres above the middle.
+// Rain and storms make them higher, but only by as much as MOST_WAVE_SCALE allows.
+export const SWELLS = [[0.86, 0.5, 92, 3], [0.36, 0.93, 51, 1.15], [-0.5, 0.86, 24, 0.4]];
+export const MOST_WAVE_SCALE = 1.3;
 
 // Which box the shade map and the tops of the solid things cover.
-export const BOX = { fromX: -290, toX: 200, fromZ: -240, toZ: 210 };
+export const BOX = { fromX: -250, toX: 230, fromZ: -330, toZ: 150 };
 
-// The way to the light: high in the west, behind torn cloud.
-export const SUN_WAY = [-0.52, 0.72, 0.46];
+// The way to the light: high in the south-east, behind torn cloud.
+export const SUN_WAY = [0.45, 0.72, 0.53];
 
 // The rounded box between two corners, as an outline of [x, z] corners.
 export function roundedBox(fromX, fromZ, toX, toZ, radius, steps) {
@@ -44,31 +57,11 @@ export function plainBox(fromX, fromZ, toX, toZ) {
   return [[fromX, fromZ], [toX, fromZ], [toX, toZ], [fromX, toZ]];
 }
 
-// The part of the map a place is in: what stands apart is drawn apart.
+// The part of the map a place is in, for what isn't put into the part of a rig: what
+// stands apart is drawn apart.
 export function partOf(x, z) {
-  if (Math.abs(x) > 330 || z < -270 || z > 240) {
-    return "far";
-  }
-  if (x > 110) {
-    return "east";
-  }
-  if (z > 42) {
-    return "anchor";
-  }
-  if (x < -200) {
-    return "west";
-  }
-  if (x < -45) {
-    if (z < -135) {
-      return "orange";
-    }
-    return "teal";
-  }
-  if (z < -140) {
-    return "poelruiter";
-  }
-  if (z < -52) {
-    return "kemphaan";
+  if (z < -205) {
+    return "north";
   }
   return "home";
 }

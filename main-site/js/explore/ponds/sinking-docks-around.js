@@ -7,33 +7,38 @@
 //   sinking-docks-around-paint.js       the painted sheets
 //   sinking-docks-around-look.js        light, air, sky, steel, lamps, spray
 //   sinking-docks-around-sea.js         the sea
-//   sinking-docks-around-stormvogel.js  the Stormvogel 02, where one arrives
-//   sinking-docks-around-north.js       the Kemphaan 03, the Poelruiter 01, two dark rigs
-//   sinking-docks-around-west.js        the orange rig town and the row behind it
-//   sinking-docks-around-south.js       the white dock, the hose bridge, the pump tower
-//   sinking-docks-around-far.js         ships, wrecks, the white rig, the rigs in the east
-//   sinking-docks-around-arcology.js    the great dome, the Hive's growth, the sunken dome
+//   sinking-docks-around-frame.js       rigs that stand turned or tipped, ships' hulls
+//   sinking-docks-around-arrival.js     the open deck, the tipped house, the parking hall
+//   sinking-docks-around-stormvogel.js  the Stormvogel 02 in the middle
+//   sinking-docks-around-deverloper.js  the Deverloper 03 behind it
+//   sinking-docks-around-north.js       the Kemphaan and the Poelruiter
+//   sinking-docks-around-underdeck.js   the red hall with the great fan under the latter
+//   sinking-docks-around-west.js        the orange town, and the teal rig in the haze
+//   sinking-docks-around-south.js       the pump tower, the hose bridge, the pumps
+//   sinking-docks-around-far.js         the white rig and the wrecks in the west
+//   sinking-docks-around-arcology.js    the great dome, the Hive's growth, the broken dome
 //
 // The pond's own rigs are pictures that are only right from its edge, so all of them
 // are put away here and solid ones take their place, further up the pond's z.
 //
-// Which rig stands where, their colours, names and signs are read off pictures of the
-// real place. No picture shows the east side, the decks of the far rigs or most of the
-// undersides: those are guesses in the same style.
+// Which rig stands where, their colours, names and signs are read off a long walk through
+// the real place. Nobody ever saw the roofs from above, the far sides of the northern rigs
+// or what carries the deck one arrives on: those are guesses in the same style.
 
 import { seededRandom } from "../../fishing/fish-models.js";
 import { countFor } from "../../fishing/scene-parts.js";
 import { makeDay } from "../../fishing/scene-paintings.js";
 import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
 import { makeYard } from "./midtown-around-shapes.js";
-import { hangWindows, makeArcology } from "./sinking-docks-around-arcology.js";
+import { makeArcology } from "./sinking-docks-around-arcology.js";
+import { buildArrival } from "./sinking-docks-around-arrival.js";
+import { buildDeverloper } from "./sinking-docks-around-deverloper.js";
 import { buildFar } from "./sinking-docks-around-far.js";
-import { LOOKS, tinted } from "./sinking-docks-around-kit.js";
 import { SHADE_HIGH, airCode, makeLamps, makeSkyBall, makeSolidMaterial, makeSpray } from "./sinking-docks-around-look.js";
 import { buildNorth } from "./sinking-docks-around-north.js";
 import { paintNoise, paintSheets } from "./sinking-docks-around-paint.js";
 import { BOX, SEA_LEVEL, SHIFT, SUN_WAY, partOf } from "./sinking-docks-around-plan.js";
-import { makeSea, paintFoamMap } from "./sinking-docks-around-sea.js";
+import { makeSea } from "./sinking-docks-around-sea.js";
 import { buildSouth } from "./sinking-docks-around-south.js";
 import { buildStormvogel } from "./sinking-docks-around-stormvogel.js";
 import { buildWest } from "./sinking-docks-around-west.js";
@@ -340,6 +345,8 @@ export async function buildAround(THREE, options) {
   const simplest = countFor(quality, 0, 0.5, 0.9);
   const rig = { yard: makeYard(THREE, partOf, smallest, simplest), cut: makeYard(THREE, partOf, smallest, simplest), random, level, shade: [], pools: [], lamps: [], legs: [] };
   await buildStormvogel(rig, breathe);
+  await buildArrival(rig, breathe);
+  await buildDeverloper(rig, breathe);
   onProgress(0.4);
   await buildNorth(rig, breathe);
   await buildWest(rig, breathe);
@@ -347,12 +354,10 @@ export async function buildAround(THREE, options) {
   await buildSouth(rig, breathe);
   await buildFar(rig, breathe);
   const arcology = await makeArcology(THREE, { quality, air, random, lamps: rig.lamps, breathe });
-  docks.add(arcology.mesh);
-  hangWindows(rig, arcology.windows, tinted(LOOKS.coldLamp, 1.6, 1.05, 0.98));
+  docks.add(arcology);
   onProgress(0.6);
 
   const shadeMap = await paintShadeMap(THREE, rig, quality, breathe);
-  const foamMap = paintFoamMap(THREE, rig.legs, random);
   onProgress(0.75);
   const solidLook = makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, air, isCut: false });
   const cutLook = makeSolidMaterial(THREE, { sheets, shadeMap, quality, wetness, air, isCut: true });
@@ -377,7 +382,7 @@ export async function buildAround(THREE, options) {
   }
   onProgress(0.95);
 
-  const sea = makeSea(THREE, { scene: pond.group.parent, quality, air, shadeMap, foamMap });
+  const sea = makeSea(THREE, { scene: pond.group.parent, quality, air, shadeMap });
   group.add(sea.mesh);
   const lamps = makeLamps(THREE, rig.lamps, air);
   docks.add(lamps.mesh);
@@ -439,7 +444,6 @@ export async function buildAround(THREE, options) {
       sea.dispose();
       sheets.dispose();
       shadeMap.dispose();
-      foamMap.dispose();
       noise.dispose();
       disposeAround(group);
     },
