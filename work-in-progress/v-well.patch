@@ -32,7 +32,7 @@ index 6c1a2f5..9c57297 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
-index 4dbdb3f..98cd8b8 100644
+index 4dbdb3f..1806c38 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
 @@ -1,11 +1,12 @@
@@ -113,7 +113,7 @@ index 4dbdb3f..98cd8b8 100644
    };
 +  // The hole for the cleft is a little wider where the skin is coarse, so that none of
 +  // its corners stand out between the rocks.
-+  const spare = [1, 0.3, 0][works.detail];
++  const spare = [2, 0.3, 0][works.detail];
    const quarters = 4;
    const wide = columns / quarters;
    for (let quarter = 0; quarter < quarters; quarter += 1) {
@@ -492,7 +492,7 @@ index 4dbdb3f..98cd8b8 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..f6c4852
+index 0000000..5b335b0
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 @@ -0,0 +1,282 @@
@@ -623,7 +623,7 @@ index 0000000..f6c4852
 +  // Great smooth rocks lean on it on both sides of both its ends, and over it.
 +  // [x, y, z, wide, high, deep, how dark].
 +  const boulders = [
-+    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [10.4, 6.4, 109.6, 6.4, 22, 5.6, 0.7], [-6.4, 17.4, 108.4, 5, 15, 4.6, 0.74], [2.4, 32, 108.8, 15, 8, 5.4, 0.8],
++    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [10.4, 6.4, 109.6, 6.4, 22, 5.6, 0.7], [-7.3, 17.4, 108, 5, 15, 4.6, 0.74], [2.4, 32, 108.8, 15, 8, 5.4, 0.8],
 +    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [9.8, 8, 101.4, 6, 24, 5, 0.76], [-4.7, 19, 102, 4.8, 15, 5, 0.8], [2, 32.4, 101, 14, 9, 5, 0.86],
 +  ];
 +  boulders.forEach(([x, y, z, wide, high, deep, dark], index) => {
