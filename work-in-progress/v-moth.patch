@@ -45,10 +45,10 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..f9c950a
+index 0000000..c5a91d0
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
-@@ -0,0 +1,543 @@
+@@ -0,0 +1,553 @@
 +// Explore: the rock of the Mothyards' station hill and of the way in (see
 +// mothyards-around.js): tall faces of many broken beds with ledges between them, the
 +// crown of the hill with the cave through it, low banks beside the road, and the
@@ -57,7 +57,7 @@ index 0000000..f9c950a
 +import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 +import { KIND } from "./mothyards-around-look.js";
 +import { addBoulder, addStack } from "./mothyards-around-land.js";
-+import { CAVE, CROWN, CROWN_MOUTHS, HILL_EDGE, HILL_TOP, ROAD, ROAD_BANKS, crownPlace, crownTopAt, hillFallsAt, insidePlatform } from "./mothyards-around-plan.js";
++import { CAVE, CROWN, CROWN_MOUTHS, HILL_EDGE, HILL_TOP, ROAD, ROAD_BANKS, crownPlace, crownTopAt, hillFallsAt, insidePlatform, isOnLowerBlocks } from "./mothyards-around-plan.js";
 +
 +const SEED = 905;
 +
@@ -235,9 +235,9 @@ index 0000000..f9c950a
 +      const inland = Math.max(-2, from[0] - 3);
 +      const high = ground.heightAt(place.x + place.outX * inland, place.z + place.outZ * inland) + 0.4;
 +      const low = Math.min(ground.heightAt(x, z), ground.heightAt(x + place.outX * 2.5, z + place.outZ * 2.5)) - 1.4;
-+      const isStanding = high - low > 3.4 && ROAD.near(x, z).away > 11 && !(insidePlatform(x, z) > -3 && ground.heightAt(x, z) > 18.5 && high < 24);
++      const isStanding = high - low > 3.4 && !(fall === 0 && isOnLowerBlocks(x, z, 0)) && ROAD.near(x, z).away > 11 && !(insidePlatform(x, z) > -3 && ground.heightAt(x, z) > 18.5 && high < 24);
 +      const before = columns[columns.length - 1];
-+      if (before !== undefined && (x - before.x) * -place.outZ + (z - before.z) * place.outX < 0.4 * detail.stride && (x - before.x) * place.outZ - (z - before.z) * place.outX < 0.4 * detail.stride) {
++      if (before !== undefined && Math.abs((x - before.x) * place.outZ - (z - before.z) * place.outX) < 0.4 * detail.stride) {
 +        // Round a hollow bend the places crowd: one of them is enough.
 +        return;
 +      }
@@ -307,20 +307,18 @@ index 0000000..f9c950a
 +  });
 +  // Grey by the mouths, warm orange further in, as if lit by lamps on the floor.
 +  function glowAt(ring) {
-+    const share = (ring + 0.5) / count;
-+    const deep = smoothStep(0.12, 0.4, Math.min(share, 1 - share));
-+    return { kind: KIND.cave, a: deep, b: 0.35, tint: [0.7 + 0.2 * deep, 0.68 + 0.12 * deep, 0.66 + 0.04 * deep] };
++    const share = ring / count;
++    const deep = smoothStep(0.1, 0.42, Math.min(share, 1 - share));
++    return { kind: KIND.cave, a: deep, b: 0.35, tint: [0.74 + 0.16 * deep, 0.7 + 0.1 * deep, 0.66 + 0.04 * deep] };
 +  }
-+  for (let ring = 0; ring < count; ring += 1) {
-+    yard.loft([rings[ring], rings[ring + 1]], glowAt(ring), { isOpen: true });
-+    const near = rings[ring];
-+    const far = rings[ring + 1];
-+    let floor = glowAt(ring);
-+    if (ring === 0 || ring === count - 1) {
-+      floor = { kind: KIND.ground, a: 0, b: 0.1, tint: [0.56, 0.54, 0.52] };
-+    }
-+    yard.face([near[0], near[sides - 1], far[sides - 1], far[0]], floor);
-+  }
++  yard.loft(rings, glowAt(0), { isOpen: true, lookAt: glowAt });
++  // The floor from foot to foot; its first and last piece belong to the mouths.
++  const floor = rings.map(function across(ring) {
++    return [ring[0], ring[sides - 1]];
++  });
++  yard.loft(floor.slice(1, count), glowAt(1), { isOpen: true, lookAt(ring) {
++    return glowAt(ring + 1);
++  } });
 +  // Old wooden boxes on the floor inside, and the lamp that makes the light.
 +  for (const box of [[4, 1.9, 1.5, 0.3], [5, -2.1, 1.2, 1.1], [8, 2.2, 1.4, 2.2]]) {
 +    const place = places[Math.min(count, box[0])];
@@ -332,9 +330,9 @@ index 0000000..f9c950a
 +}
 +
 +// The rough rock round one mouth of the cave, from the tube's last ring to the frame
-+// that the crown's wall leaves open. `place`: the mouth's own place, `way`: 1 where
++// that the crown's wall leaves open. `inner`: the ring behind that one, `place`: the mouth's own place, `way`: 1 where
 +// the cave runs outwards there, -1 where it runs in. `half`: half the opening's width.
-+function addMouth(yard, random, detail, ring, place, way, half) {
++function addMouth(yard, random, detail, ring, inner, place, way, half) {
 +  const sides = ring.length;
 +  const upright = Math.round(sides * 0.3);
 +  const outX = place.wayX * way;
@@ -371,7 +369,7 @@ index 0000000..f9c950a
 +      const level = Math.floor((height - HILL_TOP) / 1.7 + 0.4 * fractalNoise(reach * 0.2, seed, SEED + 36, 1));
 +      const bed = fractalNoise(level * 2.3 + seed, reach * 0.09, SEED + 37, 2) - 0.5;
 +      const chips = fractalNoise(side * 1.3, share * 7 + seed, SEED + 38, 2) - 0.5;
-+      let push = 1 + bed * 4 + chips * 1.8 + 0.12 * (HILL_TOP + 9 - height);
++      let push = 1 + bed * 4.4 + chips * 2.6 + 0.12 * (HILL_TOP + 9 - height);
 +      push *= smoothStep(0, 0.12, share);
 +      if (share === 1) {
 +        push = -0.3;
@@ -379,13 +377,10 @@ index 0000000..f9c950a
 +      return [place.x - place.wayZ * reach + outX * push, height, place.z + place.wayX * reach + outZ * push, reach + seed];
 +    }));
 +  }
-+  const rock = { kind: KIND.rock, a: 0.3, b: 0.12, tint: [1.08, 1.03, 0.99] };
-+  const under = { kind: KIND.rock, a: 0, b: 0.62, tint: [0.98, 0.95, 0.92] };
-+  yard.loft(rings, rock, { isOpen: true, placeAt: pictureAt, looks(row) {
-+    if (row === 0) {
-+      return under;
-+    }
-+    return null;
++  yard.loft(rings, { kind: KIND.rock }, { isOpen: true, placeAt: pictureAt, lookAt(ring) {
++    // Darker towards the hole.
++    const light = smoothStep(0, 0.4, shares[ring]);
++    return { kind: KIND.rock, a: 0.3, b: 0.75 - 0.66 * light, tint: [1.12, 1.06, 1.01] };
 +  } });
 +  // The lip over it, which runs back into the crown.
 +  const lip = [rings[rings.length - 2], rings[rings.length - 1]].map(function part(own) {
@@ -405,7 +400,7 @@ index 0000000..f9c950a
 +  });
 +  yard.loft(lip, { kind: KIND.rock, a: 0.6, b: 0.05, tint: [1, 0.97, 0.93] }, { isOpen: true, placeAt: pictureAt });
 +  // Trodden soil that has washed out of it, down to the ground before it.
-+  const soil = [[-0.4, 0], [1.6, -0.07], [3.4, -0.16], [5.6, -0.5]].map(function lay(row, index) {
++  const soil = [[-0.4, 0.02], [1.6, -0.07], [3.4, -0.16], [5.6, -0.5]].map(function lay(row, index) {
 +    const across = [];
 +    for (let step = 0; step <= 6; step += 1) {
 +      const reach = (step / 3 - 1) * (3.9 + index * 0.75);
@@ -414,7 +409,18 @@ index 0000000..f9c950a
 +    }
 +    return across;
 +  });
-+  yard.loft(soil, { kind: KIND.ground, a: 0, b: 0.1, tint: [0.8, 0.78, 0.75] }, { isOpen: true });
++  // It goes on inside, darker and darker, as far as the cave's own floor.
++  soil.unshift([0, 1, 2, 3, 4, 5, 6].map(function between(step) {
++    const from = inner[sides - 1];
++    const to = inner[0];
++    return [0, 1, 2].map(function mix(axis) {
++      return from[axis] + (to[axis] - from[axis]) * step / 6;
++    });
++  }));
++  yard.loft(soil, { kind: KIND.ground }, { isOpen: true, lookAt(ring) {
++    const light = [0.34, 0.62, 0.86, 0.96, 1][ring];
++    return { kind: KIND.ground, a: 0, b: 0.1, tint: [light, light * 0.98, light * 0.96] };
++  } });
 +}
 +
 +// The crown of the hill: walls of beds all round, two mouths in them, and a rough
@@ -470,8 +476,8 @@ index 0000000..f9c950a
 +  }
 +  yard.loft(rings, { kind: KIND.ground, a: 0.55, b: 0.45, tint: [0.98, 0.96, 0.92] }, { endCap: true });
 +  const last = CAVE.places.length - 1;
-+  addMouth(yard, random, detail, tube[0], CAVE.places[0], -1, 9.3);
-+  addMouth(yard, random, detail, tube[last], CAVE.places[last], 1, 9.4);
++  addMouth(yard, random, detail, tube[0], tube[1], CAVE.places[0], -1, 9.3);
++  addMouth(yard, random, detail, tube[last], tube[last - 1], CAVE.places[last], 1, 9.4);
 +  floors.push({ isCrown: true, x: 181, z: 338, halfWide: 40, halfDeep: 40 });
 +  // Broken beds on its top, and blocks that have come down beside the mouths.
 +  const crownLand = { heightAt: topAt };
@@ -510,49 +516,53 @@ index 0000000..f9c950a
 +    }
 +  }
 +  const last = columns.length - 1;
-+  let beds = 5;
-+  if (detail.rows < 6) {
-+    beds = 2;
++  // How much of it stands at a column: both ends run out.
++  function endOf(index) {
++    return smoothStep(0, 1, Math.min(index, last - index) / Math.max(3, last * 0.26));
 +  }
 +  // [metres out, share of the height] from the foot by the road to the foot behind.
-+  const slope = [[10.5, -0.06], [7.6, 0.14], [5.2, 0.4], [3.4, 0.56]];
-+  const back = [[-3, 0.98], [-7, 0.7], [-13, 0.24], [-18, -0.08]];
-+  function ringFor(out, share, seed, chips = 0) {
++  const slope = [[10.5, -0.06], [7.6, 0.14], [5.2, 0.4], [3.4, 0.56], [1.6, 0.7]];
++  const back = [[1.4, 0.86], [-3, 0.98], [-7, 0.7], [-13, 0.24], [-18, -0.08]];
++  function ringFor(out, share, seed) {
 +    return columns.map(function put(column, index) {
 +      // Both ends narrow to a nose and go under the soil.
-+      const end = smoothStep(0, 1, Math.min(index, last - index) / Math.max(3, last * 0.26));
++      const end = endOf(index);
 +      const narrow = 0.3 + 0.7 * end;
 +      const high = bank.high * end * (0.86 + 0.28 * fractalNoise(index * 0.3, number * 9, SEED + 50, 2));
-+      const shift = (fractalNoise(index * 0.55, seed, SEED + 51, 2) - 0.5) * 2.4 + (fractalNoise(index * 1.9, seed + 2, SEED + 53, 1) - 0.5) * chips * end;
++      const shift = (fractalNoise(index * 0.55, seed, SEED + 51, 2) - 0.5) * 2.4;
 +      const pointX = column.x + column.outX * (out + shift) * narrow;
 +      const pointZ = column.z + column.outZ * (out + shift) * narrow;
 +      const foot = ground.heightAt(pointX, pointZ);
-+      return [pointX, foot + high * share + (fractalNoise(index * 0.9, seed + 4, SEED + 52, 2) - 0.5) * (0.7 + 0.16 * chips) * share * end - 0.12 - 1.5 * (1 - end), pointZ, column.along];
++      return [pointX, foot + high * share + (fractalNoise(index * 0.9, seed + 4, SEED + 52, 2) - 0.5) * 0.7 * share * end - 0.12 - 1.5 * (1 - end), pointZ, column.along];
 +    });
 +  }
 +  yard.loft(slope.map(function lay(row, index) {
 +    return ringFor(row[0], row[1], index * 3);
 +  }), { kind: KIND.ground, a: 0.34, b: 0.05, tint: [0.96, 0.92, 0.88] }, { isOpen: true });
-+  // The beds: each stands out at its top and is cut back under it.
-+  const rings = [ringFor(3.4, 0.55, 9)];
-+  for (let bed = 0; bed < beds; bed += 1) {
-+    const low = 0.55 + 0.45 * bed / beds;
-+    const reach = 4.2 - 2.6 * bed / beds + random() * 1.5;
-+    rings.push(ringFor(reach - 1.3, low + 0.015, bed * 7 + 20, 1.6), ringFor(reach, low + 0.05, bed * 7 + 21, 3.4), ringFor(reach - 0.2, low + 0.42 / beds, bed * 7 + 21, 3.4));
++  // The beds that look out of its crest: a low face like the hill's.
++  function surfaceAt(pointX, pointZ) {
++    let away = Infinity;
++    let share = 0;
++    columns.forEach(function look(column, index) {
++      const far = Math.hypot(pointX - column.x, pointZ - column.z);
++      if (far < away) {
++        away = far;
++        share = endOf(index);
++      }
++    });
++    return ground.heightAt(pointX, pointZ) + bank.high * share * (1 - 0.02 * away) - 1.5 * (1 - share);
 +  }
-+  const light = 1.04 + random() * 0.1;
-+  const face = { kind: KIND.rock, a: 0.3, b: 0.05, tint: [light, light * 0.97, light * 0.94] };
-+  const under = { kind: KIND.rock, a: 0, b: 0.8, tint: [light, light, light] };
-+  yard.loft(rings, face, { isOpen: true, placeAt: pictureAt, looks(row) {
-+    if (row % 3 === 1) {
-+      return under;
-+    }
-+    return null;
-+  } });
-+  const top = [rings[rings.length - 1]].concat(back.map(function lay(row, index) {
++  const line = columns.map(function put(column, index) {
++    const end = endOf(index);
++    const x = column.x + column.outX * 2.6;
++    const z = column.z + column.outZ * 2.6;
++    const foot = ground.heightAt(x, z);
++    return { x, z, outX: column.outX, outZ: column.outZ, low: foot + bank.high * 0.44 * end - 1.2, high: foot + bank.high * (0.92 + 0.2 * fractalNoise(index * 0.3, number * 9, SEED + 50, 2)), back: 4.4, number: column.along, end, tuck: 0 };
++  });
++  layLine(yard, line, makeBeds(random, Math.max(3, detail.beds - 1)), 0.05, surfaceAt);
++  yard.loft(back.map(function lay(row, index) {
 +    return ringFor(row[0], row[1], index * 3 + 60);
-+  }));
-+  yard.loft(top, { kind: KIND.ground, a: 0.75, b: 0.1, tint: [0.94, 0.94, 0.9] }, { isOpen: true });
++  }), { kind: KIND.ground, a: 0.75, b: 0.1, tint: [0.94, 0.94, 0.9] }, { isOpen: true });
 +}
 +
 +// Puts down all the rock of the hill, the cave and the road's banks.
@@ -899,7 +909,7 @@ index b99b7ae..86031c2 100644
    await breathe();
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-land.js b/main-site/js/explore/ponds/mothyards-around-land.js
-index 5678e52..ea23292 100644
+index 5678e52..0585f9e 100644
 --- a/main-site/js/explore/ponds/mothyards-around-land.js
 +++ b/main-site/js/explore/ponds/mothyards-around-land.js
 @@ -7,6 +7,7 @@
@@ -979,7 +989,7 @@ index 5678e52..ea23292 100644
 +    return [6.3, 1.3, 1.5];
    }
 -  return [3.4, 1.19, 1];
-+  return [4, 1.2, 1];
++  return [4.4, 1.26, 1.2];
  }
  
  // Measures the land on a grid. Returns { heightAt(x, z) (exactly what is drawn),
@@ -1063,7 +1073,7 @@ index 5678e52..ea23292 100644
 -    loose = 80;
 +    spacing = 12;
 +    sides = 13;
-+    loose = 56;
++    loose = 50;
    }
    if (quality === "low") {
      spacing = 19;
@@ -1543,10 +1553,10 @@ index e940837..f575b89 100644
      shader.vertexShader = SOLID_VERTEX + "\n" + shader.vertexShader.replace("#include <begin_vertex>", [
 diff --git a/main-site/js/explore/ponds/mothyards-around-plan.js b/main-site/js/explore/ponds/mothyards-around-plan.js
 new file mode 100644
-index 0000000..8f1fa3a
+index 0000000..bf2f827
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-plan.js
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,390 @@
 +// Explore: where everything stands round the Mothyards (see mothyards-around.js),
 +// after the owner's walk through the real place: the road that comes in from the
 +// south and climbs the station hill, the car tracks, the launch platform's long
@@ -1786,13 +1796,19 @@ index 0000000..8f1fa3a
 +export function hillFallsAt(along) {
 +  const rise = 0.6 * Math.sin(along / 23 + 1) + 0.4 * Math.sin(along / 9.7 + 4);
 +  const sink = 0.6 * Math.sin(along / 31 + 5) + 0.4 * Math.sin(along / 13 + 2);
-+  const ledge = 8 + 3 * Math.sin(along / 19 + 3);
++  const ledge = 10 + 3.5 * Math.sin(along / 19 + 3);
 +  const first = 0.66 + 0.09 * rise;
 +  const second = 0.31 + 0.11 * sink;
 +  return [
 +    [0, 1], [2.5, first], [2.5 + ledge, first - 0.06], [5 + ledge, second],
 +    [11 + ledge, second * 0.62], [18 + ledge, second * 0.2], [24 + ledge, 0],
 +  ];
++}
++
++// Whether a place is taken by the lower blocks of the station, which go down the rock.
++export function isOnLowerBlocks(pointX, pointZ, room) {
++  const [across, deep] = toStation(pointX, pointZ);
++  return across > -26 - room && across < 38 + room && deep > -93 - room && deep < -60 + room;
 +}
 +
 +// How much of the hill's height is left `out` metres from its edge.
@@ -2190,41 +2206,53 @@ index 26a9873..974baa3 100644
      if (detail.ribs === 0 && lone[0] > -60) {
        continue;
 diff --git a/main-site/js/explore/ponds/mothyards-around-plants.js b/main-site/js/explore/ponds/mothyards-around-plants.js
-index 5195e9c..4a313db 100644
+index 5195e9c..d66f112 100644
 --- a/main-site/js/explore/ponds/mothyards-around-plants.js
 +++ b/main-site/js/explore/ponds/mothyards-around-plants.js
 @@ -6,6 +6,7 @@ import { countFor, shadeColour } from "../../fishing/scene-parts.js";
  import { joinGeometries, makeCardMaterial, makeCrossedQuads, makeGrassMaterial, placeMany, shadeByHeight, taperedTube } from "../../fishing/scene-plants.js";
  import { fractalNoise } from "../../fishing/scene-terrain.js";
  import { placeInSectors } from "./around-kit.js";
-+import { CAVE, HILL_EDGE, HILL_HUT, PLATFORM_EDGE, PLATFORM_TOP, ROAD, ROAD_BANKS, awayFromTracks, fromStation } from "./mothyards-around-plan.js";
++import { CAVE, HILL_EDGE, HILL_HUT, PLATFORM_EDGE, PLATFORM_TOP, ROAD, ROAD_BANKS, awayFromTracks, crownTopAt, fromStation, hillFallsAt, isOnLowerBlocks } from "./mothyards-around-plan.js";
  import { makeGrassPicture, makeGrovePicture, makeLeafPicture } from "./mothyards-around-look.js";
  
  const FULL_TURN = Math.PI * 2;
-@@ -18,6 +19,10 @@ const NEEDLES = { colours: ["#5a593a", "#706a44", "#424630", "#857a50", "#363a28
+@@ -18,9 +19,22 @@ const NEEDLES = { colours: ["#5a593a", "#706a44", "#424630", "#857a50", "#363a28
  const BIRCHES = [
    [-104, -104, 4, 6, 12], [-124, -96, 4, 7, 11], [-84, -88, 2, 3, 8], [-112, -52, 3, 7, 10], [178, 86, 3, 2.4, 17], [102, 62, 2, 4, 9], [182, 92, 3, 5, 11],
    [-8, 58, 1, 1, 11], [-2, 84, 2, 4, 9], [-118, 64, 3, 8, 8], [-134, 92, 3, 9, 8], [26, 74, 3, 6, 10], [60, 58, 2, 4, 9], [-64, 128, 3, 8, 9], [8, 132, 4, 9, 10], [80, 128, 3, 7, 10],
 +  // In the field, before the platform, along the road and on the station hill.
 +  [-162, 176, 3, 4, 14], [-170, 168, 2, 3, 12], [-112, 206, 3, 4, 15], [-56, 222, 3, 4, 14], [-68, 214, 2, 3, 11], [-12, 238, 2, 4, 12], [-100, 176, 2, 3, 12], [-90, 134, 3, 5, 12],
 +  [-206, 166, 2, 3, 13], [-236, 176, 3, 5, 12], [-248, 128, 2, 4, 10], [24, 196, 3, 5, 13], [96, 152, 3, 5, 12], [136, 178, 3, 5, 13], [62, 186, 2, 4, 11], [166, 214, 2, 3, 12],
-+  [192, 236, 2, 3, 12], [204, 270, 3, 4, 13], [140, 268, 2, 3, 12], [146, 288, 2, 3, 11], [206, 304, 2, 3, 12], [128, 280, 2, 3, 10], [58, 272, 2, 4, 11], [212, 330, 3, 5, 12],
++  [192, 236, 2, 3, 12], [204, 270, 3, 4, 13], [140, 268, 2, 3, 12], [146, 288, 2, 3, 11], [128, 280, 2, 3, 10], [58, 262, 2, 4, 11],
    [-60, -26, 1, 1, 7], [-128, -20, 3, 8, 10], [34, 34, 2, 3, 8], [226, 108, 4, 8, 10], [-14, 34, 1, 1, 7],
  ];
  
-@@ -64,9 +69,9 @@ function addCard(THREE, cards, random, middle, size, outward, light) {
++// Birches on the station hill's ledges and on the slope under them: [metres round its
++// edge (see hillFallsAt), true on the upper ledge, how many, height].
++const LEDGE_BIRCHES = [
++  [34, true, 2, 8], [58, false, 3, 10], [77, true, 3, 9], [96, true, 1, 7], [104, false, 2, 11], [128, true, 3, 9], [149, false, 3, 10], [166, true, 2, 8], [330, true, 2, 9],
++  [352, false, 2, 10], [382, true, 3, 9], [418, true, 2, 8], [440, false, 3, 10], [474, true, 2, 9],
++];
++// And on the crown over the cave: [x, z, height].
++const CROWN_BIRCHES = [[197, 333, 8], [199.4, 335, 6.6], [173, 346, 8], [170.6, 348, 6.8], [187, 346, 7.4], [160, 330, 6.4]];
++
+ // Single bushes on the rock one starts on: [x, z, size].
+ const ROCK_BUSHES = [[-7.6, -1.2, 1.9], [-9.2, -0.4, 2.2], [-8.4, 0.8, 1.5], [-10.8, 0.6, 1.7], [-6.4, -1.9, 1.2], [9.6, -1.4, 1.5], [11, -0.6, 1.9], [-14, 2.4, 1.8]];
+ // Where dry grass grows thickest: [x, z, how far it spreads].
+@@ -64,9 +78,9 @@ function addCard(THREE, cards, random, middle, size, outward, light) {
  // branches, and a narrow, open crown. Returns { crown, trunk }.
  function makeBirch(THREE, random, quality) {
    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.4, 0), new THREE.Vector3(0.18, 3.4, 0.1), new THREE.Vector3(-0.1, 6.8, -0.14), new THREE.Vector3(0.12, 9.6, 0.06)]);
 -  const parts = [taperedTube(THREE, curve, countFor(quality, 6, 4, 3), countFor(quality, 6, 4, 3), 0.17, 0.035)];
-+  const parts = [taperedTube(THREE, curve, countFor(quality, 22, 9, 4), countFor(quality, 6, 4, 3), 0.17, 0.035)];
++  const parts = [taperedTube(THREE, curve, countFor(quality, 11, 8, 4), countFor(quality, 5, 4, 3), 0.17, 0.035)];
    const cards = [];
 -  const count = countFor(quality, 46, 30, 13);
 +  const count = countFor(quality, 44, 23, 11);
    const branches = countFor(quality, 8, 4, 0);
    for (let branch = 0; branch < branches; branch += 1) {
      const start = curve.getPointAt(0.34 + 0.5 * branch / branches);
-@@ -77,8 +82,8 @@ function makeBirch(THREE, random, quality) {
+@@ -77,8 +91,8 @@ function makeBirch(THREE, random, quality) {
    }
    for (let index = 0; index < count; index += 1) {
      const share = (index + random()) / count;
@@ -2235,7 +2263,7 @@ index 5195e9c..4a313db 100644
      const angle = random() * FULL_TURN;
      const size = (1.5 + random() * 1.1) * countFor(quality, 0.92, 1.08, 1.5);
      const middle = [Math.cos(angle) * reach, height, Math.sin(angle) * reach];
-@@ -86,14 +91,22 @@ function makeBirch(THREE, random, quality) {
+@@ -86,14 +100,22 @@ function makeBirch(THREE, random, quality) {
      addCard(THREE, cards, random, middle, size, [Math.cos(angle) * 0.6, 0.75, Math.sin(angle) * 0.6], light);
    }
    const trunk = joinGeometries(THREE, parts);
@@ -2256,11 +2284,11 @@ index 5195e9c..4a313db 100644
  function makeBush(THREE, random, quality) {
    const cards = [];
 -  const count = countFor(quality, 20, 13, 6);
-+  const count = countFor(quality, 20, 11, 6);
++  const count = countFor(quality, 17, 11, 6);
    for (let index = 0; index < count; index += 1) {
      const angle = index * 2.4 + random();
      const reach = Math.sqrt((index + 0.5) / count) * 0.52;
-@@ -103,6 +116,91 @@ function makeBush(THREE, random, quality) {
+@@ -103,48 +125,230 @@ function makeBush(THREE, random, quality) {
    return joinGeometries(THREE, cards);
  }
  
@@ -2293,7 +2321,7 @@ index 5195e9c..4a313db 100644
 +
 +// Bushes that belong to one spot, `stride` metres apart along the platform. Returns
 +// [[x, z, size, height or null], ...].
-+function plantedPlaces(random, stride) {
++function plantedPlaces(random, stride, ground) {
 +  const places = [];
 +  for (let index = 0; index < PLATFORM_EDGE.length - 1; index += 1) {
 +    const from = PLATFORM_EDGE[index];
@@ -2327,10 +2355,31 @@ index 5195e9c..4a313db 100644
 +      }
 +    }
 +  }
++  let way = -1;
 +  for (const end of [CAVE.places[0], CAVE.places[CAVE.places.length - 1]]) {
-+    for (let index = 0; index < 5; index += 1) {
-+      const angle = random() * FULL_TURN;
-+      places.push([end.x + Math.cos(angle) * (4 + random() * 3), end.z + Math.sin(angle) * (4 + random() * 3), 0.8 + random() * 0.8, null]);
++    // On both sides of the mouths, never in the way.
++    for (let index = 0; index < 6; index += 1) {
++      const side = Math.sign(index - 2.5) * (6 + random() * 4);
++      const out = (0.6 + random() * 3) * way;
++      places.push([end.x - end.wayZ * side + end.wayX * out, end.z + end.wayX * side + end.wayZ * out, 0.8 + random() * 0.8, null]);
++    }
++    way = 1;
++  }
++  // Along the hill's upper ledge, over its edge, and on the crown.
++  for (let along = 6; along < 560; along += stride * (1 + random())) {
++    const [pointX, height, pointZ] = placeOnLedge(ground, along, random() * 2.4 - 0.6);
++    places.push([pointX, pointZ, 0.9 + random() * 1.3, height]);
++  }
++  for (let along = 0; along < 560; along += stride * 1.6 * (1 + random())) {
++    const [pointX, pointZ] = placeOnHill(along, -1 - random() * 2);
++    places.push([pointX, pointZ, 0.7 + random() * 1, null]);
++  }
++  for (let index = 0; index < 60 / stride; index += 1) {
++    const pointX = 150 + random() * 60;
++    const pointZ = 312 + random() * 60;
++    const top = crownTopAt(pointX, pointZ);
++    if (top !== null) {
++      places.push([pointX, pointZ, 0.7 + random() * 1.1, top]);
 +    }
 +  }
 +  for (let index = 0; index < 12; index += 1) {
@@ -2343,36 +2392,122 @@ index 5195e9c..4a313db 100644
 +  }
 +  // None right before the eyes of somebody who arrives at one of the map's spots.
 +  return places.filter(function hasRoom(place) {
-+    return ARRIVALS.every(function isFar(spot) {
++    return !isOnLowerBlocks(place[0], place[1], 0) && ARRIVALS.every(function isFar(spot) {
 +      return Math.hypot(place[0] - spot[0], place[1] - spot[1]) > 7;
 +    });
 +  });
 +}
 +
++// A place `out` metres from the hill's edge, `along` metres round it: [x, z].
++function placeOnHill(along, out) {
++  let left = along;
++  for (let index = 0; index < HILL_EDGE.length; index += 1) {
++    const from = HILL_EDGE[index];
++    const to = HILL_EDGE[(index + 1) % HILL_EDGE.length];
++    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
++    if (left < long) {
++      const wayX = (to[0] - from[0]) / long;
++      const wayZ = (to[1] - from[1]) / long;
++      return [from[0] + wayX * left + wayZ * out, from[1] + wayZ * left - wayX * out];
++    }
++    left -= long;
++  }
++  return HILL_EDGE[0];
++}
++
++// A place on the upper ledge, `back` metres in from where its rock begins, with its
++// height: [x, height, z]. The rock there carries more ledge than the land under it.
++function placeOnLedge(ground, along, back) {
++  const out = hillFallsAt(along)[2][0];
++  const [pointX, pointZ] = placeOnHill(along, out + 1.4 - back);
++  const [inlandX, inlandZ] = placeOnHill(along, out - 3);
++  return [pointX, ground.heightAt(inlandX, inlandZ) + 0.2, pointZ];
++}
++
++// Whether a tree or a bush can stand at a place: on ground that is not too steep, and
++// not in the middle of a rock (`floors`: the tops of all solid things).
++function isOpenGround(ground, floors, pointX, pointZ) {
++  const height = ground.heightAt(pointX, pointZ);
++  for (const side of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) {
++    if (Math.abs(ground.heightAt(pointX + side[0], pointZ + side[1]) - height) > 1.7) {
++      return false;
++    }
++  }
++  return floors.every(function isBeside(floor) {
++    if (floor.isRound !== true || floor.top < height + 0.5) {
++      return true;
++    }
++    return Math.hypot(floor.x - pointX, floor.z - pointZ) > Math.max(floor.halfWide, floor.halfDeep) * 1.35 + 0.3;
++  });
++}
++
  // Puts down everything that grows. `parts`: { group, random, quality, ground,
- // sway, isFree(x, z, room), awayFromStart, breathe }.
+-// sway, isFree(x, z, room), awayFromStart, breathe }.
++// sway, isFree(x, z, room), awayFromStart, floors, breathe }.
  export async function addPlants(THREE, parts) {
-@@ -113,7 +211,7 @@ export async function addPlants(THREE, parts) {
+-  const { group, random, quality, ground, sway, isFree, breathe } = parts;
++  const { group, random, quality, ground, sway, isFree, floors, breathe } = parts;
+   const leaves = makeSoftCards(THREE, makeLeafPicture(THREE, quality, BIRCH_LEAVES, 88), sway, 0.012, "leaves");
+   const needles = makeSoftCards(THREE, makeLeafPicture(THREE, quality, NEEDLES, 91), sway, 0.03, "needles");
+   await breathe();
    const birch = makeBirch(THREE, random, quality);
    const trees = [];
++  // Puts one tree down, `tall` metres high or a little more or less.
++  function plant(pointX, height, pointZ, tall) {
++    const scale = tall / 10 * (0.85 + random() * 0.45);
++    trees.push({ x: pointX, y: height - 0.1, z: pointZ, sx: scale * 0.98, sy: scale * 1.06, sz: scale * 0.98, rotation: random() * FULL_TURN, tiltX: (random() - 0.5) * 0.12, tiltZ: (random() - 0.5) * 0.12, colour: shadeColour(THREE, 1.0 + random() * 0.4) });
++  }
    for (const row of BIRCHES) {
 -    const count = Math.ceil(row[2] * countFor(quality, 1.5, 1, 0.5));
 +    const count = Math.ceil(row[2] * countFor(quality, 1.3, 1, 0.7));
      for (let index = 0; index < count; index += 1) {
        const angle = random() * FULL_TURN;
        const out = Math.sqrt(random()) * row[3];
-@@ -123,8 +221,8 @@ export async function addPlants(THREE, parts) {
-       if (height < 1 || !isFree(pointX, pointZ, 0.8)) {
+       const pointX = row[0] + Math.cos(angle) * out;
+       const pointZ = row[1] + Math.sin(angle) * out;
+       const height = ground.heightAt(pointX, pointZ);
+-      if (height < 1 || !isFree(pointX, pointZ, 0.8)) {
++      if (height < 1 || !isFree(pointX, pointZ, 0.8) || !isOpenGround(ground, floors, pointX, pointZ)) {
++        continue;
++      }
++      plant(pointX, height, pointZ, row[4]);
++    }
++  }
++  for (const row of LEDGE_BIRCHES) {
++    for (let index = 0; index < row[2]; index += 1) {
++      const along = row[0] + index * 2.6 + random();
++      const falls = hillFallsAt(along);
++      if (row[1] === false) {
++        const [pointX, pointZ] = placeOnHill(along, falls[5][0] - 1 + random() * 5);
++        if (isFree(pointX, pointZ, 0.8)) {
++          plant(pointX, ground.heightAt(pointX, pointZ), pointZ, row[3]);
++        }
          continue;
        }
 -      const scale = row[4] / 10 * (0.75 + random() * 0.45);
 -      trees.push({ x: pointX, y: height - 0.1, z: pointZ, sx: scale * 1.12, sy: scale, sz: scale * 1.12, rotation: random() * FULL_TURN, tiltX: (random() - 0.5) * 0.12, tiltZ: (random() - 0.5) * 0.12, colour: shadeColour(THREE, 1.0 + random() * 0.4) });
-+      const scale = row[4] / 10 * (0.85 + random() * 0.45);
-+      trees.push({ x: pointX, y: height - 0.1, z: pointZ, sx: scale * 0.98, sy: scale * 1.06, sz: scale * 0.98, rotation: random() * FULL_TURN, tiltX: (random() - 0.5) * 0.12, tiltZ: (random() - 0.5) * 0.12, colour: shadeColour(THREE, 1.0 + random() * 0.4) });
++      const [pointX, height, pointZ] = placeOnLedge(ground, along, random() * 1.6);
++      if (isFree(pointX, pointZ, 0.8)) {
++        plant(pointX, height, pointZ, row[3]);
++      }
      }
    }
-   const crowns = placeMany(THREE, group, birch.crown, leaves, trees);
-@@ -135,16 +233,21 @@ export async function addPlants(THREE, parts) {
+-  const crowns = placeMany(THREE, group, birch.crown, leaves, trees);
+-  crowns.name = "around-birch-leaves";
+-  const bark = placeMany(THREE, group, birch.trunk, makeGrassMaterial(THREE, sway, 0.012, "grass"), trees);
+-  bark.name = "around-birch-stems";
++  for (const place of CROWN_BIRCHES) {
++    plant(place[0], crownTopAt(place[0], place[1]), place[1], place[2]);
++  }
++  const parted = countFor(quality, 4, 3, 1);
++  for (const mesh of placeInSectors(THREE, group, birch.crown, leaves, trees, parted, [60, 130])) {
++    mesh.name = "around-birch-leaves";
++  }
++  const stem = makeGrassMaterial(THREE, sway, 0.012, "grass");
++  for (const mesh of placeInSectors(THREE, group, birch.trunk, stem, trees, parted, [60, 130])) {
++    mesh.name = "around-birch-stems";
++  }
+   await breathe();
  
    // Bushes: thick by the shore where one starts, in drifts elsewhere.
    const bushes = [];
@@ -2396,13 +2531,13 @@ index 5195e9c..4a313db 100644
      if (height < 0.9 || drift < 0.53 || parts.awayFromStart(pointX, pointZ) < 2.5 || !isFree(pointX, pointZ, 0.4)) {
        continue;
      }
-@@ -156,6 +259,19 @@ export async function addPlants(THREE, parts) {
+@@ -156,6 +360,19 @@ export async function addPlants(THREE, parts) {
      const scale = place[2];
      bushes.push({ x: place[0], y: ground.heightAt(place[0], place[1]) - 0.2 * scale, z: place[1], sx: scale * 1.2, sy: scale, sz: scale * 1.2, rotation: place[0] * 2.3, tiltX: 0, colour: shadeColour(THREE, 1.25) });
    }
 +  // At the platform's foot and over its rim, at the wreck's mouth, by the cave and on
 +  // the station's yard: [x, z, size, height or null for the ground].
-+  for (const place of plantedPlaces(random, countFor(quality, 2.6, 4.6, 15))) {
++  for (const place of plantedPlaces(random, countFor(quality, 2.6, 4.6, 15), ground)) {
 +    let height = place[3];
 +    if (height === HEIGHT_ON_BANK) {
 +      height = ground.heightAt(place[0], place[1]) + 6.8;
@@ -2416,12 +2551,12 @@ index 5195e9c..4a313db 100644
    for (const mesh of placeInSectors(THREE, group, makeBush(THREE, random, quality), needles, bushes, countFor(quality, 3, 2, 1), [0, 20])) {
      mesh.name = "around-bushes";
    }
-@@ -165,17 +281,22 @@ export async function addPlants(THREE, parts) {
+@@ -165,17 +382,22 @@ export async function addPlants(THREE, parts) {
    const tuft = makeCrossedQuads(THREE, 1.5, 0.62);
    const dryGrass = makeSoftCards(THREE, makeGrassPicture(THREE, quality), sway, 0.09, "grass");
    const tufts = [];
 -  const blades = countFor(quality, 3400, 1700, 240);
-+  const blades = countFor(quality, 6800, 3500, 1300);
++  const blades = countFor(quality, 6200, 3500, 1300);
    for (let attempt = 0; attempt < blades * 7 && tufts.length < blades; attempt += 1) {
      const out = 8 + random() * random() * 130;
      const angle = random() * FULL_TURN;
@@ -2443,7 +2578,7 @@ index 5195e9c..4a313db 100644
        continue;
      }
      const scale = 0.7 + random() * 0.8 + (drift - 0.44) * 2;
-@@ -199,6 +320,10 @@ export async function addPlants(THREE, parts) {
+@@ -199,6 +421,10 @@ export async function addPlants(THREE, parts) {
        pointX = -520 + random() * 1000;
        pointZ = -250 - random() * 380;
      }
@@ -3762,10 +3897,10 @@ index a7ddb70..d85eb31 100644
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-station.js b/main-site/js/explore/ponds/mothyards-around-station.js
 new file mode 100644
-index 0000000..ba063f9
+index 0000000..140ffee
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-station.js
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,585 @@
 +// Explore: the radar station of the Mothyards on its hill, the paved yard before
 +// it and the hut on stilts beside the road (see mothyards-around.js).
 +//
@@ -3802,7 +3937,7 @@ index 0000000..ba063f9
 +  if (quality === "medium") {
 +    return { sides: 14, rows: 4, bay: 8, isPoor: false };
 +  }
-+  return { sides: 28, rows: 6, bay: 8, isPoor: false };
++  return { sides: 22, rows: 6, bay: 8, isPoor: false };
 +}
 +
 +// A railing of posts and two bars between two places on a roof.
@@ -4007,6 +4142,77 @@ index 0000000..ba063f9
 +  addContainer(yard, [middle + 2.4, 0, -20], [0.3, 0, 0], RUST_TINT, 0.85);
 +  addCrate(yard, [middle + 4.4, 0, -30.4], 0.5, 1.3, { kind: KIND.metal, a: 0.7, tint: [0.6, 0.5, 0.4] });
 +  addRubble(yard, random, [middle - 3, 0, -16.4], 0.2, [4.4, 1.1, 2], detail.isPoor);
++}
++
++// The lower parts of the station that go down the rock towards the field: a stained
++// retaining wall along the hill's edge, and two blocks, each standing further out and
++// lower than the last, with their pipes, rails and broken windows.
++function addLowerBlocks(yard, random, detail, floors) {
++  const wall = { kind: KIND.concrete, a: 0.6, c: 0.3, tint: [0.98, 0.96, 0.95] };
++  const panel = 6.5;
++  for (let index = 0; index < 9; index += 1) {
++    const across = -22 + index * panel;
++    const push = (fractalNoise(index * 1.9, 6, 77, 1) - 0.5) * 0.5;
++    yard.box([panel - 0.12, 15, 1.4], [across, -15.4, -68 + push], wall, 0, -0.03);
++    if (!detail.isPoor) {
++      yard.box([0.9, 15.4, 1.2], [across + panel / 2, -15.5, -68.6], SHADED, 0, -0.03);
++    }
++  }
++  yard.box([panel * 9 + 0.6, 0.6, 5.4], [4, -0.5, -66.8], CONCRETE);
++  addRailing(yard, [-25, 0.1, -69.2], [33, 0.1, -69.2], detail);
++  // [middle, width, height of its roof, height of its foot, back, front, sheets]
++  const blocks = [[12, 30, -3.6, -22, -68, -82, BLUE], [26, 21, -11.4, -28, -79, -92, OLD_BLUE], [-13, 14, -7.4, -23, -68, -80, RED]];
++  for (const block of blocks) {
++    const [middle, wide, top, foot, back, front, sheets] = block;
++    const deep = back - front;
++    const centre = (back + front) / 2;
++    const left = middle - wide / 2;
++    const right = middle + wide / 2;
++    const sill = top - 6.4;
++    // A dark core, concrete below, ribbed sheets above, and a band of panes between.
++    yard.box([wide - 0.5, top - foot - 0.4, deep - 0.5], [middle, foot, centre], { kind: KIND.metal, a: 0.9, tint: [0.12, 0.12, 0.14] });
++    yard.box([wide, sill - foot, deep], [middle, foot, centre], { kind: KIND.concrete, a: 0.8, c: 0.2, tint: [0.86, 0.84, 0.84] });
++    yard.box([wide + 0.5, 0.5, deep + 0.5], [middle, sill, centre], RUST);
++    yard.face([[left + 0.2, sill + 0.5, front + 0.12], [right - 0.2, sill + 0.5, front + 0.12], [right - 0.2, sill + 2.6, front + 0.12], [left + 0.2, sill + 2.6, front + 0.12]], PANES);
++    yard.box([wide + 0.1, 3.4, 0.3], [middle, sill + 2.6, front + 0.05], sheets);
++    for (const side of [left, right]) {
++      yard.box([0.3, 5.5, deep], [side, sill + 0.5, centre], sheets);
++    }
++    yard.box([wide + 1.3, 0.55, deep + 1.3], [middle, top - 0.45, centre], SHADED);
++    yard.box([wide + 1.4, 0.3, 0.3], [middle, top - 0.7, front - 0.6], RUST);
++    const bays = Math.max(2, Math.round(wide / 5.4));
++    for (let bay = 0; bay <= bays; bay += 1) {
++      const across = left + wide * bay / bays;
++      yard.box([0.6, top - foot - 0.8, 0.7], [across, foot, front - 0.1], CONCRETE);
++      if (detail.isPoor || bay === bays) {
++        continue;
++      }
++      // Under the rail some bays have a shutter, some a dark hole, some a vent.
++      const pick = (bay * 3 + Math.round(wide)) % 4;
++      const own = across + wide / bays / 2;
++      if (pick === 0) {
++        yard.box([wide / bays * 0.62, 3.2, 0.2], [own, sill - 5, front - 0.06], RED);
++      } else if (pick === 1) {
++        yard.box([wide / bays * 0.5, 2.2, 0.2], [own, sill - 4, front - 0.06], HOLLOW);
++        yard.box([wide / bays * 0.56, 0.3, 0.4], [own, sill - 1.8, front - 0.1], RUST);
++      } else if (pick === 2) {
++        yard.pipe([own, foot, front - 0.5], [own, top - 0.4, front - 0.5], 0.3, 0.3, 7, PIPE);
++      }
++    }
++    for (const pipe of [[sill - 0.7, 0.34, PIPE], [sill - 1.5, 0.2, RUST]]) {
++      yard.pipe([left, pipe[0], front - 0.7], [right, pipe[0], front - 0.7], pipe[1], pipe[1], 7, pipe[2]);
++    }
++    addRailing(yard, [left, top + 0.1, front - 0.3], [right, top + 0.1, front - 0.3], detail);
++    let vents = 5;
++    if (detail.isPoor) {
++      vents = 2;
++    }
++    for (let vent = 0; vent < vents; vent += 1) {
++      yard.box([1.4 + random() * 2, 0.8 + random() * 1.4, 1.2 + random() * 1.2], [left + 2 + (wide - 4) * (vent + random() * 0.6) / vents, top + 0.08, centre + (random() - 0.5) * deep * 0.5], [RUST, STEEL, OLD_BLUE][vent % 3], random() * 0.3);
++    }
++    const roof = yard.worldOf([middle, top, centre]);
++    floors.push({ x: roof[0], z: roof[2], turn: STATION.turn, halfWide: wide / 2 + 0.6, halfDeep: deep / 2 + 0.6, top: roof[1] + 0.1, isRound: false });
++  }
 +}
 +
 +// What stands on the roofs: two set-back storeys, the great dish, the dome with its
@@ -4272,6 +4478,7 @@ index 0000000..ba063f9
 +  yard.within([STATION.x, HILL_TOP, STATION.z], [STATION.turn, 0, 0], function station() {
 +    addRoofs(yard, random, detail);
 +    addYard(yard, random, detail, floors);
++    addLowerBlocks(yard, random, detail, floors);
 +  });
 +  await breathe();
 +  yard.within([HILL_HUT.x, HILL_TOP - 0.3, HILL_HUT.z], [HILL_HUT.turn, 0, 0], function hut() {
@@ -4395,7 +4602,7 @@ index 2cc5e72..7bf66b3 100644
      if (index % 8 === 7) {
        await breathe();
 diff --git a/main-site/js/explore/ponds/mothyards-around-yard.js b/main-site/js/explore/ponds/mothyards-around-yard.js
-index ffcc2c1..7c58759 100644
+index ffcc2c1..d63b35d 100644
 --- a/main-site/js/explore/ponds/mothyards-around-yard.js
 +++ b/main-site/js/explore/ponds/mothyards-around-yard.js
 @@ -12,8 +12,10 @@ export const TINT_MOST = 1.5;
@@ -4421,8 +4628,47 @@ index ffcc2c1..7c58759 100644
      let range = "near";
      if (Math.hypot(pointX, pointZ - 30) > NEAR_REACH) {
        range = "far";
+@@ -196,7 +201,8 @@ export function makeYard(THREE) {
+     },
+     // A skin over rings of places, all with the same count. `options`: { isOpen
+     // (the rings don't close), skips(ring, step) (true leaves a hole), looks(ring,
+-    // step) (another look for one cell), startCap, endCap, middle (metres round
++    // step) (another look for one cell), lookAt(ring) (the look of a ring's corners, so
++    // that one ring runs softly into the next; the kind must stay), startCap, endCap, middle (metres round
+     // where the picture's 0 lies, as a share of the way round), placeAt(place)
+     // (gives the two numbers of the picture itself) }.
+     loft(rings, look, options = {}) {
+@@ -216,6 +222,10 @@ export function makeYard(THREE) {
+         for (let step = 1; step <= cells; step += 1) {
+           lengths.push(lengths[step - 1] + distance(rings[ring][step % steps], rings[ring][step - 1]));
+         }
++        let ringLook = look;
++        if (options.lookAt !== undefined) {
++          ringLook = options.lookAt(ring);
++        }
+         const row = [];
+         for (let step = 0; step <= cells; step += 1) {
+           const here = rings[ring][step % steps];
+@@ -234,7 +244,7 @@ export function makeYard(THREE) {
+             first.set(0, 1, 0);
+           }
+           first.normalize();
+-          const entry = { here, normal: [first.x, first.y, first.z], across: lengths[step] - lengths[cells] / 2, along, number: -1 };
++          const entry = { here, normal: [first.x, first.y, first.z], across: lengths[step] - lengths[cells] / 2, along, number: -1, look: ringLook };
+           if (options.placeAt !== undefined) {
+             [entry.across, entry.along] = options.placeAt(here);
+           }
+@@ -244,7 +254,7 @@ export function makeYard(THREE) {
+       }
+       function numberOf(entry) {
+         if (entry.number < 0) {
+-          entry.number = corner(entry.here, entry.normal, entry.across, entry.along, look);
++          entry.number = corner(entry.here, entry.normal, entry.across, entry.along, entry.look);
+         }
+         return entry.number;
+       }
 diff --git a/main-site/js/explore/ponds/mothyards-around.js b/main-site/js/explore/ponds/mothyards-around.js
-index 2c42f00..e2b9b12 100644
+index 2c42f00..3e5cc22 100644
 --- a/main-site/js/explore/ponds/mothyards-around.js
 +++ b/main-site/js/explore/ponds/mothyards-around.js
 @@ -19,12 +19,14 @@ import { makeSwayUniforms } from "../../fishing/scene-plants.js";
@@ -4435,7 +4681,7 @@ index 2c42f00..e2b9b12 100644
  import { LAND_REACH, addMountains, addRocks, makeGround } from "./mothyards-around-land.js";
 -import { makeSolidMaterial, paintSurfaces } from "./mothyards-around-look.js";
 +import { makeSolidMaterial, paintSurfaces, paintWays } from "./mothyards-around-look.js";
-+import { CAVE, CROWN, awayFromRoad, awayFromTracks, crownTopAt, insideOf, insidePlatform } from "./mothyards-around-plan.js";
++import { CAVE, CROWN, awayFromRoad, awayFromTracks, crownTopAt, insideOf, insidePlatform, isOnLowerBlocks } from "./mothyards-around-plan.js";
  import { addWrecks, isOnWreck } from "./mothyards-around-planes.js";
  import { addPlants } from "./mothyards-around-plants.js";
 -import { addLaunchPad, isOnPad } from "./mothyards-around-ship.js";
@@ -4519,7 +4765,7 @@ index 2c42f00..e2b9b12 100644
    const shadows = [];
    function isFree(pointX, pointZ, room) {
 -    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && !isOnPad(pointX, pointZ, room) && awayFromRoad(pointX, pointZ) > 4 + room;
-+    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && insidePlatform(pointX, pointZ) < -room - 1 && awayFromRoad(pointX, pointZ) > 4 + room && (pointZ < 280 || (CAVE.near(pointX, pointZ).away > 6 + room && insideOf(CROWN, pointX, pointZ) < -2 - room));
++    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && insidePlatform(pointX, pointZ) < -room - 1 && awayFromRoad(pointX, pointZ) > 4 + room && !isOnLowerBlocks(pointX, pointZ, room) && (pointZ < 280 || (CAVE.near(pointX, pointZ).away > 6 + room && insideOf(CROWN, pointX, pointZ) < -2 - room));
    }
    await addWrecks(yard, random, quality, ground, floors, shadows, breathe);
    await addHouses(yard, random, quality, ground, floors, shadows, breathe);

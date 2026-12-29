@@ -1,9 +1,1289 @@
+diff --git a/main-site/js/explore/finish-looks.js b/main-site/js/explore/finish-looks.js
+index b788256..7ffb56d 100644
+--- a/main-site/js/explore/finish-looks.js
++++ b/main-site/js/explore/finish-looks.js
+@@ -139,8 +139,8 @@ export const FINISH_LOOKS = {
+   },
+   // Low sun on yellow metal, blue-green shadows, a rust-coloured sky.
+   "ishtar-chronoscopic-analysis": {
+-    glowStrength: 0.55, glowFrom: 1, sun: [-0.6, 0.6, 0.45], shaftStrength: 0.12, shaftColour: "#ffcf96",
+-    saturation: 1, contrast: 1.03, vignette: 0.42,
++    glowStrength: 0.55, glowFrom: 1, sun: [0.1, 0.6, 0.79], shaftStrength: 0.12, shaftColour: "#ffcf96",
++    saturation: 0.9, contrast: 1.03, vignette: 0.42,
+     darkTone: [0.9, 0.95, 1.1], lightTone: [1.03, 1, 0.94], depth: 0.3,
+   },
+   // One half turquoise light, one half near black, and tubes that shine.
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..da7cb19 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -652,18 +652,21 @@ export const EXPLORE_MAPS = [
+     reach: 300,
+     backdropReach: 960,
+     starts: startRows([
+-      [1.4, 1.8, 86, 0, 0.23], [-1.2, 1.8, 85, -0.02, 0.23], [4, 1.8, 85.4, 0.02, 0.23], [-3.8, 1.8, 87, -0.03, 0.23],
+-      [6.4, 1.8, 87.2, 0.04, 0.23], [0, 1.8, 88.6, 0, 0.23], [2.8, 1.8, 89, 0.01, 0.23], [-2.6, 1.8, 90.4, -0.02, 0.23],
++      [1, 1.9, 91, 0, 0.17], [-1.4, 1.9, 90, -0.02, 0.17], [3.4, 1.9, 90.4, 0.02, 0.17], [-3.6, 1.9, 92, -0.03, 0.17],
++      [5.4, 1.9, 92.2, 0.04, 0.17], [0, 1.9, 93.6, 0, 0.17], [2.4, 1.9, 94, 0.01, 0.17], [-2.2, 1.9, 95, -0.02, 0.17],
+     ]),
+     spots: [
+-      spot("street", "The street", [1.4, 1.8, 86], 0, 0.23),
++      spot("street", "The street", [1, 1.9, 91], 0, 0.17),
+       spot("hatch", "The hatch", [0, 1.8, 17], 0, 0.05),
+       spot("under-hatch", "Way down under the hatch", [0, -38.1, -28.6], 0, 0.12),
+       spot("left-hall", "The hall on the left", [-22, 1.7, 36], 0, 0),
++      spot("roof", "Up on the roofs", [-19.6, 9.1, 57], 0, -0.02),
++      spot("yard", "The yard behind the houses", [22, 2, 20.6], -1.45, 0.12),
++      spot("cloth-tunnel", "The cloth tunnel", [-29.6, 1.8, 12], 1.57, 0),
+       spot("ravine", "The ravine", [-47.6, 2.6, 12.9], 1.24, 0.07),
+       spot("cliff-path", "The gap in the cliffs", [112, -6.4, 160], 0.4, 0.09),
+       spot("spire-top", "On top of the Spire", [-24, 256, -341], -2.1, -0.32),
+-      spot("spire-foot", "The foot of the Spire", [150, -140, -155], 0.72, 0.24),
++      spot("spire-foot", "The foot of the Spire", [118, -84, -168], 0.64, 0.12),
+       spot("above", "High above it all", [-60, 120, -120], -2.74, -0.62),
+     ],
+     isOpen: true,
+diff --git a/main-site/js/explore/rooms/reestablish-power-around.js b/main-site/js/explore/rooms/reestablish-power-around.js
+index 39971e0..319ffa0 100644
+--- a/main-site/js/explore/rooms/reestablish-power-around.js
++++ b/main-site/js/explore/rooms/reestablish-power-around.js
+@@ -1,7 +1,7 @@
+ // Explore: the land round Ishtar Chronoscopic Analysis, after the pictures of
+ // the real one. The town lies on a shelf at the edge of a high plain of red
+ // rock. At its Spire end the land breaks off, and far below lies a basin full
+-// of dust and dunes, with the Spire in it and a round field beside its foot.
++// of dust and dunes, with the Spire in it on a wide round place of rings.
+ //
+ //   the plain    flat steps of rock on both sides of the street, over the
+ //                ravine, and on towards the canyon until the dust takes it
+@@ -11,7 +11,8 @@
+ //   the lip      the dune at the Spire end of the street
+ import { BUILDINGS, groundAt as townGroundAt, noiseAt } from "../../play/reestablish-power-scene-town.js";
+ import { stackBoulders } from "./reestablish-power-boulders.js";
+-import { FIELD_AT, SPIRE_AT, SPIRE_FOOT } from "./reestablish-power-spire.js";
++import { buildPillars } from "./reestablish-power-pillars.js";
++import { SPIRE_AT, SPIRE_FOOT } from "./reestablish-power-spire.js";
+ 
+ export const BASIN = SPIRE_FOOT;
+ // The game's own ground is cut off here; the lip goes on from there.
+@@ -42,18 +43,18 @@ const HEIGHTS = [
+   [-37, -40, 14], [-42, -26, 24], [-45, -8, 29], [-47, 16, 31], [-49, 40, 35], [-51, 60, 46], [-42, 86, 54], [-25, 104, 58], [-12, 126, 61], [-10, 160, 63], [0, 210, 65],
+   [-57, 32, 42], [-68, 36, 53], [-88, 28, 58], [-93, 2, 61], [-112, -18, 66], [-100, -42, 54], [-70, -54, 46], [-48, -46, 28], [-57, -24, 44], [-54, -4, 34],
+   [-140, -30, 54], [-162, 60, 60], [-160, 140, 66], [-260, 240, 72], [-600, 300, 78],
+-  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 9], [46, 86, 6.5], [38, 96, 6.5], [36, 108, 12], [24, 106, 33], [15, 126, 60], [16, 160, 62], [40, 210, 64],
++  [41, -22, 12], [44, -6, 17], [54, -14, 15], [54, 14, 20], [58, 34, 23], [62, 50, 13], [66, 58, 12], [57, 70, 9], [46, 86, 6.5], [38, 96, 6.5], [36, 108, 12], [24, 106, 33], [15, 126, 47], [16, 160, 54], [40, 210, 64],
+   [60, 140, 40], [76, 152, 44], [92, 170, 56], [140, 170, 50], [150, 110, 36], [170, 90, 30], [168, 250, 56], [190, 150, 38], [206, 110, 28], [236, 130, 30], [270, 230, 52], [600, 300, 70],
+   [0, 360, 72], [-300, 500, 86], [300, 500, 82], [0, 800, 96],
+ ];
+ // The peaks in the basin: [x, z, radius, height].
+-const PEAKS = [[232, -52, 118, 96], [330, 34, 150, 124], [150, -96, 58, 40], [-226, -176, 130, 82], [-330, -30, 170, 120], [-470, -300, 210, 110], [470, -330, 240, 96]];
++const PEAKS = [[238, -46, 112, 58], [330, 34, 150, 76], [-262, -150, 100, 48], [-330, -30, 170, 74], [-470, -300, 210, 66], [470, -330, 240, 58]];
+ 
+ // The lengths of the pieces by the level of detail.
+ const SIZES = {
+   low: { wall: 5.2, wallRows: 11, outer: 12, outerRows: 15, plain: 13, floor: 6, lip: 3.4, turns: 64, peak: 9, stackLow: -10 },
+-  medium: { wall: 2.7, wallRows: 21, outer: 6.6, outerRows: 27, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
+-  high: { wall: 1.9, wallRows: 30, outer: 4.4, outerRows: 40, plain: 5.5, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -28 },
++  medium: { wall: 2.9, wallRows: 19, outer: 7.2, outerRows: 24, plain: 9.6, floor: 4, lip: 1.7, turns: 120, peak: 15, stackLow: -24 },
++  high: { wall: 2.2, wallRows: 26, outer: 5.2, outerRows: 33, plain: 6.4, floor: 3, lip: 1.1, turns: 180, peak: 23, stackLow: -20 },
+ };
+ 
+ // The ground an orb feels out here, in squares of CELL metres.
+@@ -573,43 +574,85 @@ function duneHeight(x, z) {
+   const away = Math.hypot(x - SPIRE_AT[0], z - SPIRE_AT[2]);
+   const wide = noiseAt(x * 0.0052 + 3, 2, z * 0.0087) - 0.5;
+   const long = noiseAt(x * 0.013 + z * 0.006, 6, z * 0.024) - 0.5;
+-  const out = smooth(170, 400, away);
++  const out = smooth(195, 400, away);
+   const drift = (noiseAt(x * 0.021, 9, z * 0.021) - 0.62) * 17 * (1 - out);
+-  const dunes = 2 + (wide * 46 + long * 15) * out + drift + smooth(420, 1100, away) * 110 * (0.45 + 0.9 * noiseAt(x * 0.0035, 5, z * 0.0035));
+-  const onField = smooth(135, 96, Math.hypot(x - FIELD_AT[0], z - FIELD_AT[2]));
+-  return BASIN + mix(dunes, -3 + 9 * (noiseAt(x * 0.03, 9, z * 0.03) - 0.42), onField);
++  const dunes = 2 + (wide * 46 + long * 15) * out + drift + smooth(420, 1100, away) * 60 * (0.45 + 0.9 * noiseAt(x * 0.0035, 5, z * 0.0035));
++  // On the rings only a few thin drifts.
++  const onRings = smooth(204, 176, away);
++  return BASIN + mix(dunes, -3.4 + 9.4 * (noiseAt(x * 0.03, 9, z * 0.03) - 0.42), onRings);
+ }
+ 
+-// The paving round the Spire's foot, laid in a grid (11), and the field beside
+-// it: rings with raised rims and grooves between them (03). Both as [radius, height].
+-const PAVING_ROWS = [[30, 0.6], [62, 0.6], [88, 0.6], [104, 0.6], [105, 3], [108, 3], [109, -4]];
+-const FIELD_ROWS = [[1, 0.4], [18, 0.4], [34, 0.4], [35, 2.4], [38, 2.4], [39, -0.8], [51, -0.8], [52, 1.8], [54, 1.8], [55, -0.8], [68, -0.8], [69, 2.6], [73, 2.6], [74, -0.8], [85, -0.8], [86, 3.2], [90, 3.2], [91, -5]];
+-// The dunes, the paving and the field, all as rings.
+-function buildBasin(surface, turns) {
++// The rings round the Spire's foot as [radius, height, how pale]: a dark
++// smooth middle, pale rings, one with blocks on it and one that is cut into
++// slabs, and thin low rims between them (2m21, 3m24).
++const RING_ROWS = [
++  [24, 0, 0.8], [57, 0, 0.8], [57.6, 1.3, 1.3], [59.2, 1.3, 1.3], [59.8, 0.5, 1.18], [74, 0.5, 1.18], [74.6, 1.6, 1.32], [76, 1.6, 1.32], [76.6, 0.1, 0.96], [105, 0.1, 0.96],
++  [105.6, 1.4, 1.3], [107.2, 1.4, 1.3], [107.8, 0.6, 1.2], [133, 0.6, 1.2], [133.6, 1.7, 1.34], [135.4, 1.7, 1.34], [136, -0.9, 0.5], [163, -0.9, 0.5], [163.6, 1.8, 1.32], [166, 1.8, 1.32], [166.6, 0.1, 1.04], [192, 0, 1.04], [196, -4, 1],
++];
++// How many slabs the outer ring has, and the lines that run out from the middle.
++const SLABS = { low: 60, medium: 100, high: 104 };
++const LINES = 26;
++// A flat-topped block on the rings between two radii and two angles.
++function addSlab(surface, [near, far], [start, end], up, tone) {
++  const at = (radius, angle, height) => {
++    const x = SPIRE_AT[0] + Math.sin(angle) * radius;
++    const z = SPIRE_AT[2] + Math.cos(angle) * radius;
++    return { place: [x, BASIN + height, z], spot: [x / 24, z / 24], tint: [tone, tone * 0.93, tone * 0.8], sand: 0.22 };
++  };
++  const top = (radius, angle) => { return at(radius, angle, up); };
++  const foot = (radius, angle) => { return at(radius, angle, -1.2); };
++  surface.addNet([[top(far, start), top(far, end)], [top(near, start), top(near, end)]]);
++  surface.addNet([[foot(far, start), foot(far, end)], [top(far, start), top(far, end)]]);
++  surface.addNet([[foot(near, end), foot(near, start)], [top(near, end), top(near, start)]]);
++  surface.addNet([[foot(far, end), foot(near, end)], [top(far, end), top(near, end)]]);
++  surface.addNet([[foot(near, start), foot(far, start)], [top(near, start), top(far, start)]]);
++}
++
++// The dunes and the rings.
++function buildBasin(surface, turns, quality) {
+   const outer = [330, 360, 400, 445, 495, 550, 615, 690, 780, 890, 1020, 1180];
+-  const ring = (radius, heightOf, describe, middle = SPIRE_AT) => {
++  const ring = (radius, heightOf, describe) => {
+     return Array.from({ length: turns + 1 }, (unused, step) => {
+       const angle = (step / turns) * Math.PI * 2;
+-      const x = middle[0] + Math.sin(angle) * radius;
+-      const z = middle[2] + Math.cos(angle) * radius;
++      const x = SPIRE_AT[0] + Math.sin(angle) * radius;
++      const z = SPIRE_AT[2] + Math.cos(angle) * radius;
+       return { place: [x, heightOf(x, z), z], spot: [(angle * 86) / 24, radius / 24], ...describe(x, z) };
+     });
+   };
+-  const paving = PAVING_ROWS.map(([radius, up]) => {
+-    return ring(radius, () => { return BASIN + up; }, (x, z) => { return { tint: [1.12, 1.02, 0.86], sand: 0.3, spot: [x / 24, z / 24] }; });
++  const rings = RING_ROWS.map(([radius, up, pale]) => {
++    return ring(radius, () => { return BASIN + up; }, (x, z) => { return { tint: [pale, pale * 0.93, pale * 0.8], sand: 0.2, spot: [x / 24, z / 24] }; });
+   });
+-  surface.addNet(paving.reverse(), { isRound: true });
+-  const field = FIELD_ROWS.map(([radius, up]) => {
+-    return ring(radius, () => { return BASIN + up; }, () => {
+-      let pale = 1.24;
+-      if (up < 0) {
+-        pale = 0.8;
++  surface.addNet(rings.reverse(), { isRound: true });
++  // The slabs of the outer ring with dark slots between them.
++  const count = SLABS[quality];
++  for (let index = 0; index < count; index += 1) {
++    const [start, end] = [index + 0.1, index + 0.9].map((share) => { return (share / count) * Math.PI * 2; });
++    addSlab(surface, [137, 162], [start, end], 1.1, 1.12 + 0.14 * chance(index, 2, 5));
++  }
++  // Small raised blocks on the inner one, in three rows.
++  if (quality !== "low") {
++    [[79, 86], [88, 95], [97, 103.6]].forEach((reach, row) => {
++      const many = 54 + row * 6;
++      for (let index = 0; index < many; index += 1) {
++        const [start, end] = [index + 0.17, index + 0.83].map((share) => { return (share / many) * Math.PI * 2; });
++        addSlab(surface, reach, [start, end], 0.9 + 0.5 * chance(index, row, 7), 1.06 + 0.2 * chance(index, row, 9));
+       }
+-      return { tint: [pale, pale * 0.93, pale * 0.8], sand: 0.24 };
+-    }, FIELD_AT);
+-  });
+-  surface.addNet(field.reverse(), { isRound: true });
+-  const sandy = [60, 90, 120, 150, 175, 200, 225, 250, 275, 300, ...outer].map((radius) => {
++    });
++  }
++  // Thin straight lines from the middle across all rings, and a faint square
++  // grid outside them.
++  for (let index = 0; index < LINES; index += 1) {
++    const angle = ((index + 0.02) / LINES) * Math.PI * 2;
++    for (const [near, far, up] of [[40, 57, 0.4], [60, 74, 0.9], [108, 133, 1]]) {
++      const half = 0.5 / ((near + far) / 2);
++      addSlab(surface, [near, far], [angle - half, angle + half], up, 0.66);
++    }
++  }
++  for (let index = 0; index < LINES * 2; index += 1) {
++    const angle = ((index + 0.5) / LINES / 2) * Math.PI * 2;
++    addSlab(surface, [174, 191], [angle - 0.0035, angle + 0.0035], 0.45, 0.76);
++  }
++  const sandy = [60, 90, 120, 150, 175, 188, 200, 225, 250, 275, 300, ...outer].map((radius) => {
+     return ring(radius, duneHeight, (x, z) => { return { tint: [1.05, 1, 0.94], sand: 0.97, spot: [x / 12, z / 12] }; });
+   });
+   surface.addNet(sandy.reverse(), { isRound: true });
+@@ -718,7 +761,7 @@ export async function buildLand(THREE, quality, rest) {
+   buildWall(rock, [...RAVINE, RAVINE[0]].reverse(), { ...inner, step: sizes.wall * 2, rowCount: Math.round(sizes.wallRows * 0.6), low: -1.5, lean: -0.6, inset: 7, seed: 60, rough: 0.2, gap: TUNNEL });
+   buildMouth(rock);
+   await rest();
+-  const outer = { step: sizes.outer, rowCount: sizes.outerRows, low: BASIN - 8, topOf: plainHeight, lean: 16, rubble: [96, 74], coarse: 2.6 };
++  const outer = { step: sizes.outer, rowCount: sizes.outerRows, low: BASIN - 8, topOf: plainHeight, lean: 16, rubble: [60, 60], coarse: 2.6 };
+   // One wall all round the outside. Past the end of the street it only goes up
+   // to the lip.
+   buildWall(rock, [...OUTER_LEFT, ...FRONT.slice(1, -1), ...OUTER_RIGHT], {
+@@ -737,6 +780,7 @@ export async function buildLand(THREE, quality, rest) {
+   stackBoulders(rock, quality, LEDGE, { topAt() { return -4.5; }, low: sizes.stackLow - 8, out: 2, lean: 0.05, seed: 11, size: 1.3, hasBacks: true });
+   stackBoulders(rock, quality, OUTCROP, { topAt: plainHeight, low: sizes.stackLow, out: 1, lean: 0.1, seed: 17, size: 1.2 });
+   await rest();
++  buildPillars(rock, quality);
+   buildPlain(rock, sizes.plain);
+   await rest();
+   for (const peak of PEAKS) {
+@@ -745,7 +789,7 @@ export async function buildLand(THREE, quality, rest) {
+   buildFloor(floor, sizes.floor);
+   await rest();
+   buildLip(floor, sizes.lip);
+-  buildBasin(sand, sizes.turns);
++  buildBasin(sand, sizes.turns, quality);
+   const land = { rock: rock.build(), floor: floor.build(), sand: sand.build() };
+   await rest();
+   heights.fill(NO_GROUND);
+diff --git a/main-site/js/explore/rooms/reestablish-power-build.js b/main-site/js/explore/rooms/reestablish-power-build.js
+index 7a9faa4..8c20f74 100644
+--- a/main-site/js/explore/rooms/reestablish-power-build.js
++++ b/main-site/js/explore/rooms/reestablish-power-build.js
+@@ -4,12 +4,15 @@
+ // what the houses have on their far sides. Only this one visit's scene is
+ // changed; the game never sees any of it.
+ import { createShaper, joinPaints } from "../../play/reestablish-power-scene-shapes.js";
+-import { SUN } from "../../play/reestablish-power-scene-surface.js";
+-import { HATCH_HALF, HATCH_MIDDLE } from "../../play/reestablish-power-scene-town.js";
++import { HATCH_HALF, HATCH_MIDDLE, noiseAt } from "../../play/reestablish-power-scene-town.js";
+ import { LIP_START, buildLand, groundUnderHouses, streetGroundAt } from "./reestablish-power-around.js";
+-import { createOwnSurfaces, createSunMap, dressScene, redrawTownMaps } from "./reestablish-power-light.js";
++import { INSIDES, ROOMS, ROOM_LAMPS, buildRoofs } from "./reestablish-power-cabins.js";
++import { CUT_HEIGHT, buildLines, buildNodeFrames, moveNodes } from "./reestablish-power-hoses.js";
++import { buildHouses, buildLowHouse } from "./reestablish-power-houses.js";
++import { SUN, coolShade, createOwnSurfaces, createSunMap, dressScene, redrawTownMaps, turnSun } from "./reestablish-power-light.js";
+ import { SPIRE_AT, buildSpire } from "./reestablish-power-spire.js";
+ import { buildTownside } from "./reestablish-power-townside.js";
++import { buildCanopy, buildTunnelInside, buildYardAndStreet } from "./reestablish-power-yard.js";
+ 
+ export const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
+ const SUN_SIZES = { high: 3072, medium: 2048, low: 1024 };
+@@ -41,21 +44,35 @@ function meshesOf(scene, tools, zone, paints, isCaster) {
+   return found;
+ }
+ 
+-// What the game made up and the real place doesn't have, as [left, right,
+-// near, far, low]: its thin mast behind the left row, and the small house at
+-// the canyon end with its bridge, which stands in the way of picture 01. The
+-// cables that led to it end inside the cabin.
+-const OLD_MAST = [-37, -29.5, 23.5, 31, -1];
+-const OLD_HOUSE = [-28.9, -12.2, 51.7, 71, 0.75];
+-const OLD_BRIDGE = [-22.6, -18.4, 48.4, 56, 7.2];
+-const OLD_CABLES = [-28.9, -12.2, 44.6, 71, -1];
++// What the game has and the real place doesn't, as [left, right, near, far,
++// low, high]. Its thin mast behind the left row and its small house go; so does
++// everything over the eaves, because the bands, the roofs and all that stands
++// on them are built anew (reestablish-power-houses.js, -cabins.js).
++const NO_TOP = 60;
++const OLD_MAST = [-37, -29.5, 23.5, 31, -1, NO_TOP];
++const OLD_HOUSE = [-28.9, -12.2, 51.7, 71, 0.75, NO_TOP];
++const OLD_BRIDGE = [-22.6, -18.4, 48.4, 56, 7.2, NO_TOP];
++const OLD_HOUSE_FOOT = [-25.2, -17.2, 55.8, 67.2, -3, NO_TOP];
++const EAVES = 4.28;
++const OLD_ROOFS = [[-30.4, -11.6, -9.4, 18.4], [-30.4, -11.6, 21.6, 51.4], [11.6, 31.4, -9.4, 18.4], [11.6, 31.4, 21.6, 51.4]].map((box) => { return [...box, EAVES, NO_TOP]; });
++// The frame and the wall that shut the gap in the right row, the frame in the
++// left one, and four hoses that hung from the old bands.
++const OLD_GAPS = [[12.4, 22, 14.7, 26.2, EAVES, NO_TOP], [21.2, 22, 14.5, 25.6, -0.8, NO_TOP], [-15.1, -13, 16.1, 23.9, -1, NO_TOP]];
++const OLD_HOSES = [[-15.5, -12.3, 12.2, 13.4, -1, NO_TOP], [-15.5, -12.3, 41.4, 42.6, -1, NO_TOP], [12.3, 15.5, 43.8, 45, -1, NO_TOP], [12.3, 15.5, 13.2, 14.4, -1, NO_TOP]];
++// Things in the street that stand elsewhere in the real place: crates before
++// the canyon houses, the heap under its sheet.
++const OLD_THINGS = [[-16.4, -11.4, 51.2, 54.2, -1, 5], [12.4, 15.2, 51, 54, -1, 5], [9, 13.6, 29.4, 33.4, -1, 5]];
++// Nothing grows on the slabs in the middle of the street, and no stone lies there.
++const OLD_MIDDLE = [-8.4, 8.4, 14, 101, -1, 5];
++const OLD_THING_PAINTS = ["steel", "cells"];
+ // The street's ground under the tunnel, which has its own.
+-const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3];
+-const OLD_HOUSE_FOOT = [-25.2, -17.2, 55.8, 67.2, -3];
++const TUNNEL_FLOOR = [-44.2, -28.3, 7.6, 16.4, -3, NO_TOP];
++// Every cable over the roofs, and those that hang from their edges.
++const HIGH_CABLES = [[-60, 60, -30, 100, CUT_HEIGHT, NO_TOP]];
+ 
+ // Whether a place is in one of those boxes.
+-function isInBox([left, right, near, far, low], [x, y, z]) {
+-  return x > left && x < right && z > near && z < far && y > low;
++function isInBox([left, right, near, far, low, high], [x, y, z]) {
++  return x > left && x < right && z > near && z < far && y > low && y < high;
+ }
+ 
+ // Leaves out every triangle that lies past the lip or in one of the boxes.
+@@ -138,7 +155,12 @@ function plainCopy(THREE, geometry) {
+ // Draws several meshes that belong together in one go: two of the hatch's
+ // leaves, or the plates of all nodes of one part of the town.
+ function joinMeshes(THREE, group, meshes, material) {
+-  const [[, geometry]] = joinPaints(THREE, meshes.map((mesh) => { return ["one", plainCopy(THREE, mesh.geometry)]; }));
++  const [[, geometry]] = joinPaints(THREE, meshes.map((mesh) => {
++    const copy = plainCopy(THREE, mesh.geometry);
++    // Some nodes hang elsewhere here than where they were made.
++    copy.applyMatrix4(mesh.matrix);
++    return ["one", copy];
++  }));
+   const joined = new THREE.Mesh(geometry, material);
+   joined.userData.castsShade = meshes[0].userData.castsShade;
+   group.add(joined);
+@@ -163,12 +185,77 @@ function createNodeJoiner(THREE, scene, own) {
+   };
+ }
+ 
++// Takes the game's own rooms off the roofs, builds ours where the cabins stand
++// now, and hangs their lamps there. The nodes and their lights stay. The tunnel
++// gets its cloth.
++function rebuildRooms(THREE, scene, tools, detail) {
++  const paints = ["inner", "floor", "steel", "cells", "glow", "slab", "brown", "dark", "rock", "plants", "yellow"];
++  for (const zone of ["top", "small", "lab", "hut", "tunnel"]) {
++    const materials = new Set(paints.map((paint) => { return tools.materialFor(zone, paint); }));
++    const found = meshesByGroup(scene, (material) => {
++      return materials.has(material) || (zone !== "tunnel" && material.defines !== undefined && material.defines.IS_CABLE !== undefined && material.uniforms.uLampPlace === tools.materialFor(zone, "inner").uniforms.uLampPlace);
++    });
++    let group = null;
++    for (const [parent, meshes] of found) {
++      group = parent;
++      for (const mesh of meshes) {
++        mesh.geometry.dispose();
++        mesh.removeFromParent();
++      }
++    }
++    if (zone === "hut") {
++      continue;
++    }
++    const shaper = createShaper(THREE, detail);
++    if (zone === "tunnel") {
++      buildTunnelInside(shaper);
++    } else {
++      INSIDES[zone](shaper);
++      const { uLampPlace, uLampColour, uSkyLight, uGroundLight, uAirColour } = tools.materialFor(zone, "inner").uniforms;
++      ROOM_LAMPS[zone].forEach(({ at, reach, colour }, index) => {
++        uLampPlace.value[index].set(...at, reach);
++        uLampColour.value[index].setRGB(...colour);
++      });
++      uSkyLight.value.setRGB(0.1, 0.125, 0.155);
++      uGroundLight.value.setRGB(0.07, 0.085, 0.1);
++      uAirColour.value.setRGB(0.05, 0.075, 0.1);
++    }
++    for (const [paint, geometry] of shaper.build()) {
++      group.add(new THREE.Mesh(geometry, tools.materialFor(zone, paint)));
++    }
++  }
++  const ravine = createShaper(THREE, detail);
++  buildCanopy(ravine);
++  const [[ravineGroup]] = meshesByGroup(scene, (material) => { return material === tools.materialFor("ravine", "steel"); });
++  for (const [paint, geometry] of ravine.build()) {
++    ravineGroup.add(new THREE.Mesh(geometry, tools.materialFor("ravine", paint)));
++  }
++}
++
++// Keeps the middle of the street free of sand up to where one arrives: how
++// much lies there is the fourth number of the tint.
++function clearStreet(geometry) {
++  const places = geometry.attributes.position.array;
++  const tints = geometry.attributes.aTint.array;
++  for (let index = 0; index < places.length / 3; index += 1) {
++    const [x, y, z] = places.subarray(index * 3, index * 3 + 3);
++    if (y < 3 && z > 18 && z < 101 && Math.abs(x) < 16) {
++      const patches = noiseAt(x * 0.13, 5, z * 0.13);
++      const middle = Math.exp(-((x / 9.8) ** 4)) * Math.min(1, (101 - z) / 9) * Math.min(1, (z - 18) / 6);
++      tints[index * 4 + 3] = Math.min(tints[index * 4 + 3], 0.92 - middle * (0.7 + patches * 0.3));
++    }
++  }
++}
++
+ // Builds it all into the scene. Returns { hatch, update(isUnderground),
+ // dispose() }: `hatch` is the left and the right half of the door in the street.
+ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+   const detail = DETAIL[quality];
+   const own = [];
+   const sun = new THREE.Vector3(...SUN).normalize();
++  turnSun(THREE, sun, tools.materialFor("outside", "slab"));
++  coolShade(tools.materialFor("outside", "slab"));
++  moveNodes(THREE, scene);
+   const landSun = createSunMap(THREE, sun, { ...LAND_SHADOWS, size: SUN_SIZES[quality] });
+   const spireSun = createSunMap(THREE, sun, { ...SPIRE_SHADOWS, size: SUN_SIZES[quality] });
+   own.push(landSun, spireSun);
+@@ -185,19 +272,40 @@ export async function buildScenery({ THREE, scene, renderer, tools, quality }) {
+     }
+   }
+   for (const [paint, mesh] of nearby) {
++    const boxes = [...OLD_ROOFS, ...OLD_GAPS, ...OLD_HOSES, OLD_HOUSE];
+     if (paint !== "slab") {
+-      cutAway(THREE, mesh.geometry, [OLD_HOUSE, OLD_BRIDGE, OLD_HOUSE_FOOT], false);
++      boxes.push(OLD_BRIDGE, OLD_HOUSE_FOOT);
+     } else {
+-      cutAway(THREE, mesh.geometry, [OLD_HOUSE, TUNNEL_FLOOR], false);
++      boxes.push(TUNNEL_FLOOR);
++    }
++    if (paint === "plants" || paint === "rock") {
++      boxes.push(OLD_MIDDLE);
+     }
++    if (OLD_THING_PAINTS.includes(paint)) {
++      boxes.push(...OLD_THINGS);
++    }
++    cutAway(THREE, mesh.geometry, boxes, false);
+   }
++  const lines = createShaper(THREE, detail);
++  buildLines(lines);
+   const cables = meshesByGroup(scene, (material) => { return material.defines !== undefined && material.defines.IS_CABLE !== undefined; });
+   for (const cable of cables.get(nearby.get("slab").parent)) {
+-    cutAway(THREE, cable.geometry, [OLD_CABLES], false);
++    cutAway(THREE, cable.geometry, HIGH_CABLES, false);
++    [[, cable.geometry]] = joinPaints(THREE, [["cable", cable.geometry], ...lines.build()]);
+   }
++  await rest();
++  rebuildRooms(THREE, scene, tools, detail);
++  await rest();
+   liftGround(THREE, nearby.get("slab").geometry);
+   const townside = createShaper(THREE, detail);
+   buildTownside(townside);
++  buildHouses(townside, Object.values(ROOMS));
++  await rest();
++  buildRoofs(townside);
++  await rest();
++  buildNodeFrames(townside);
++  buildYardAndStreet(townside, (corners, top) => { buildLowHouse(townside, corners, top); });
++  clearStreet(nearby.get("slab").geometry);
+   await rest();
+   const land = await buildLand(THREE, quality, rest);
+   const townGroup = nearby.get("slab").parent;
+diff --git a/main-site/js/explore/rooms/reestablish-power-cabins.js b/main-site/js/explore/rooms/reestablish-power-cabins.js
+new file mode 100644
+index 0000000..077979d
+--- /dev/null
++++ b/main-site/js/explore/rooms/reestablish-power-cabins.js
+@@ -0,0 +1,710 @@
++// Explore: what stands on the roofs of Ishtar Chronoscopic Analysis: four long
++// cabins, tanks with white lids, tanks lying on their sides, the dark mast and
++// the bridge to the small house, all of it where the real place has it. And the
++// rooms inside three of the cabins.
++import { add } from "../../play/reestablish-power-scene-shapes.js";
++import { ROOF, noiseAt } from "../../play/reestablish-power-scene-town.js";
++import { BLACK, consoleRow, generator, lattice, lyingTank } from "../../play/reestablish-power-scene-parts.js";
++
++// The cabins as [left, right, near, far] and how high their roofs lie.
++export const CABINS = {
++  leftSpire: { box: [-28, -14.6, -6.8, 2], top: 11.3 },
++  leftSmall: { box: [-27.4, -14.6, 62, 73.4], top: 11.3 },
++  lab: { box: [15, 25.5, 26, 42], top: 11.2 },
++  hut: { box: [15.2, 28.6, 66.8, 73.4], top: 11.2 },
++};
++// The bridge between the left roofs: [left, right, near, far].
++export const BRIDGE = [-19.55, -17.05, 48.7, 58.4];
++// The floors inside, for the light.
++export const ROOMS = {
++  top: [-27.7, -14.9, -6.5, 1.7],
++  small: [-27.1, -14.9, 62.3, 73.1],
++  lab: [15.3, 25.2, 26.3, 41.7],
++};
++const CREAM = [0.98, 1.1, 1.8];
++const PLATE = [0.5, 0.52, 0.58];
++const FRAME = [0.36, 0.35, 0.36];
++const DARK_STEEL = [0.14, 0.14, 0.155];
++const DRUM_BLUE = [0.15, 0.185, 0.23];
++const WHITE = [1.75, 1.66, 1.48];
++
++/* The walls. */
++
++// A dark plate with a pressed cross, two of them one above the other.
++function crossPlates(shaper, left, wide, tall) {
++  for (const row of [0, 1]) {
++    const middle = [left + wide / 2, (row + 0.5) * (tall / 2), -0.1];
++    if (shaper.detail < 0.4) {
++      shaper.use("cells", PLATE, 0.02);
++      shaper.box(middle, [wide - 0.04, tall / 2 - 0.04, 0.2], { cells: { front: "braced" } });
++      continue;
++    }
++    shaper.use("steel", DARK_STEEL, 0.03);
++    shaper.box([middle[0], middle[1], -0.15], [wide - 0.04, tall / 2 - 0.04, 0.18]);
++    shaper.use("steel", [0.27, 0.27, 0.29], 0.03);
++    const [halfWide, halfHigh] = [wide / 2 - 0.16, tall / 4 - 0.16];
++    shaper.beam(add(middle, [-halfWide, -halfHigh, 0.06]), add(middle, [halfWide, halfHigh, 0.06]), 0.2, 0.07);
++    shaper.beam(add(middle, [-halfWide, halfHigh, 0.055]), add(middle, [halfWide, -halfHigh, 0.055]), 0.2, 0.07);
++    shaper.box(add(middle, [0, 0.08 - tall / 4, 0.05]), [wide - 0.2, 0.14, 0.14]);
++  }
++  if (shaper.detail >= 0.4) {
++    shaper.use("steel", [0.27, 0.27, 0.29], 0.03);
++    shaper.box([left + 0.1, tall / 2, -0.05], [0.18, tall - 0.04, 0.16]);
++  }
++}
++
++// A smooth panel with a seam, bolts and a scuffed foot.
++function smoothPanel(shaper, left, wide, tall, paint, tint) {
++  shaper.use(paint, tint, 0.02);
++  shaper.box([left + wide / 2, tall / 2, -0.09], [wide - 0.03, tall, 0.24], { bevel: 0.05 });
++  if (shaper.detail < 1) {
++    return;
++  }
++  shaper.use("steel", [0.4, 0.36, 0.3]);
++  for (const y of [0.4, tall / 2, tall - 0.55]) {
++    shaper.box([left + 0.16, y, 0.04], [0.07, 0.07, 0.03]);
++    shaper.box([left + wide - 0.16, y, 0.04], [0.07, 0.07, 0.03]);
++  }
++  shaper.use(paint, tint.map((value) => { return value * 0.6; }), 0.1);
++  shaper.box([left + wide / 2, 0.16, 0.04], [wide - 0.06, 0.24, 0.05]);
++}
++
++// A shut grey door with a louvred head.
++function shutDoor(shaper, left, wide, tall, paint, tint) {
++  const middle = left + wide / 2;
++  smoothPanel(shaper, left, wide, tall, paint, tint);
++  shaper.use("steel", FRAME, 0.03);
++  shaper.box([middle, tall * 0.36, 0.06], [wide - 0.3, tall * 0.7, 0.14], { bevel: 0.04 });
++  shaper.use("steel", [0.21, 0.23, 0.26], 0.02);
++  shaper.box([middle, tall * 0.36, 0.12], [wide - 0.62, tall * 0.62, 0.08]);
++  shaper.use("steel", [0.56, 0.54, 0.5], 0.03);
++  shaper.box([middle, tall * 0.8, 0.05], [wide - 0.3, tall * 0.18, 0.1]);
++  shaper.use("steel", [0.2, 0.19, 0.19]);
++  for (let index = 0; index < 5; index += 1) {
++    shaper.box([middle, tall * 0.73 + index * tall * 0.035, 0.11], [wide - 0.5, 0.05, 0.05]);
++  }
++}
++
++// An opening: ribbed jambs, a lintel, and the wall above it.
++function opening(shaper, left, wide, high, tall, paint, tint) {
++  const middle = left + wide / 2;
++  shaper.use(paint, tint, 0.02);
++  shaper.box([middle, (high + tall) / 2, -0.09], [wide, tall - high, 0.24], { bevel: 0.03 });
++  for (const [x, side] of [[left, 1], [left + wide, -1]]) {
++    shaper.use("steel", FRAME, 0.03);
++    shaper.box([x + side * 0.14, high / 2, -0.02], [0.32, high, 0.6], { bevel: 0.05 });
++    shaper.use("steel", [0.56, 0.55, 0.54], 0.02);
++    const ribs = Math.round(3 + 9 * shaper.detail);
++    for (let index = 0; index < ribs; index += 1) {
++      shaper.box([x + side * 0.14, (high * (index + 0.5)) / ribs, 0.3], [0.24, (high / ribs) * 0.45, 0.06]);
++    }
++  }
++  shaper.use("steel", DARK_STEEL, 0.03);
++  shaper.box([middle, high + 0.06, 0.02], [wide, 0.24, 0.66], { bevel: 0.05 });
++  shaper.box([middle, 0.03, 0], [wide, 0.1, 0.7]);
++}
++
++// A long row of dark panes between thin bars.
++function panes(shaper, left, wide, tall) {
++  shaper.use("brown", [0.62, 0.62, 0.66], 0.02);
++  shaper.box([left + wide / 2, tall / 2, -0.12], [wide, tall, 0.2]);
++  shaper.use("steel", [0.05, 0.065, 0.085]);
++  shaper.box([left + wide / 2, tall * 0.56, -0.02], [wide - 0.3, tall * 0.56, 0.1]);
++  shaper.use("steel", [0.3, 0.3, 0.32], 0.02);
++  const count = Math.max(1, Math.round(wide / 1.3));
++  for (let index = 0; index <= count; index += 1) {
++    shaper.box([left + 0.15 + ((wide - 0.3) * index) / count, tall * 0.56, 0.05], [0.09, tall * 0.58, 0.08]);
++  }
++  shaper.box([left + wide / 2, tall * 0.27, 0.05], [wide, 0.12, 0.14]);
++  shaper.box([left + wide / 2, tall * 0.85, 0.05], [wide, 0.12, 0.14]);
++}
++
++// One wall of a cabin from [x, z] to [x, z], its front on the left hand. Its
++// `parts` are [kind, share of its length] or, for an opening, also its height.
++function buildWall(shaper, from, to, tall, parts) {
++  const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
++  const right = [(to[0] - from[0]) / long, 0, (to[1] - from[1]) / long];
++  const total = parts.reduce((sum, part) => { return sum + part[1]; }, 0);
++  shaper.within({ at: [from[0], ROOF, from[1]], right, up: [0, 1, 0], front: [-right[2], 0, right[0]] }, () => {
++    let left = 0;
++    for (const [kind, share, high] of parts) {
++      const wide = (share / total) * long;
++      if (kind === "cross") {
++        const count = Math.max(1, Math.round(wide / 2.1));
++        for (let index = 0; index < count; index += 1) {
++          crossPlates(shaper, left + (index * wide) / count, wide / count, tall);
++        }
++      } else if (kind === "panes") {
++        panes(shaper, left, wide, tall);
++      } else if (kind === "door") {
++        shutDoor(shaper, left, wide, tall, "yellow", CREAM);
++      } else if (kind === "brownDoor") {
++        shutDoor(shaper, left, wide, tall, "brown", [0.9, 0.9, 0.9]);
++      } else if (kind === "open") {
++        opening(shaper, left, wide, high, tall, "yellow", CREAM);
++      } else if (kind === "brownOpen") {
++        opening(shaper, left, wide, high, tall, "brown", [0.9, 0.9, 0.9]);
++      } else {
++        const count = Math.max(1, Math.round(wide / 2.6));
++        for (let index = 0; index < count; index += 1) {
++          if (kind === "cream") {
++            smoothPanel(shaper, left + (index * wide) / count, wide / count, tall, "yellow", CREAM);
++          } else {
++            smoothPanel(shaper, left + (index * wide) / count, wide / count, tall, "brown", [0.95, 0.93, 0.9]);
++          }
++        }
++      }
++      left += wide;
++    }
++  });
++}
++
++// One of the low dark drums with an orange ring on a cabin's roof.
++function buildRingDrum(shaper, [x, y, z], radius) {
++  shaper.use("steel", [0.17, 0.165, 0.17], 0.03);
++  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.25], [radius * 0.98, 0.5], [radius * 0.94, 0.56]], 24);
++  shaper.use("steel", [1.7, 0.74, 0.3], 0.04);
++  shaper.turned([x, y, z], [[radius * 0.955, 0.56], [radius * 0.965, 0.8]], 24);
++  shaper.use("steel", [0.42, 0.38, 0.35], 0.2);
++  shaper.turned([x, y, z], [[radius, 0.78], [radius * 1.02, 0.94], [radius * 0.95, 1], [radius * 0.66, 0.95], [radius * 0.62, 0.86], [0.02, 0.84]], 24, { isHard: true });
++}
++
++// A cabin: its four walls, its flat roof with a thin ribbed rim, and drums on
++// it. `walls` are the parts of its sides to the canyon, the Spire, the right
++// and the left.
++function buildCabin(shaper, { box: [left, right, near, far], top }, { canyon, spire, onRight, onLeft, drums }) {
++  const tall = top - ROOF;
++  buildWall(shaper, [left, far], [right, far], tall, canyon);
++  buildWall(shaper, [right, near], [left, near], tall, spire);
++  buildWall(shaper, [right, far], [right, near], tall, onRight);
++  buildWall(shaper, [left, near], [left, far], tall, onLeft);
++  const middle = [(left + right) / 2, top, (near + far) / 2];
++  shaper.use("slab", [1, 0.95, 0.88], 0.2);
++  shaper.box([middle[0], top + 0.02, middle[2]], [right - left - 0.1, 0.2, far - near - 0.1]);
++  // Below the rim runs a dark line of ribs.
++  for (const [x, z, wide, long] of [[left, middle[2], 0, far - near], [right, middle[2], 0, far - near], [middle[0], near, right - left, 0], [middle[0], far, right - left, 0]]) {
++    shaper.use("steel", [0.34, 0.34, 0.36], 0.08);
++    shaper.box([x, top + 0.08, z], [wide + 0.42, 0.26, long + 0.42], { bevel: 0.06 });
++    shaper.use("steel", DARK_STEEL, 0.02);
++    shaper.box([x, top - 0.16, z], [wide + 0.26, 0.09, long + 0.26]);
++    if (shaper.detail >= 0.4) {
++      shaper.box([x, top - 0.32, z], [wide + 0.26, 0.07, long + 0.26]);
++    }
++  }
++  for (const [x, z, radius] of drums) {
++    buildRingDrum(shaper, [x, top + 0.12, z], radius);
++  }
++}
++
++/* Tanks. */
++
++// The white lid of a tank round the way up, from `radius` in to a dark hub,
++// with a ring of short slots (2m20, 3m40).
++function whiteLid(shaper, radius, tint = WHITE) {
++  shaper.use("steel", tint, 0.03);
++  shaper.turned([0, 0, 0], [[radius * 1.02, -0.1], [radius * 1.05, 0.06], [radius * 1.02, 0.2], [radius * 0.9, 0.31], [radius * 0.62, 0.42], [radius * 0.42, 0.45], [radius * 0.4, 0.38]], 32);
++  shaper.use("steel", DARK_STEEL, 0.02);
++  shaper.turned([0, 0, 0], [[radius * 0.41, 0.36], [radius * 0.33, 0.35], [radius * 0.3, 0.44], [radius * 0.2, 0.46], [radius * 0.18, 0.4], [radius * 0.1, 0.41], [radius * 0.08, 0.5], [0.01, 0.51]], 14, { isHard: true });
++  let slots = 28;
++  if (shaper.detail < 0.4) {
++    return;
++  }
++  if (shaper.detail < 1) {
++    slots = 16;
++  }
++  shaper.use("steel", [0.34, 0.32, 0.31]);
++  for (let index = 0; index < slots; index += 1) {
++    const angle = (index / slots) * Math.PI * 2;
++    const at = (far, up) => { return [Math.sin(angle) * radius * far, up, Math.cos(angle) * radius * far]; };
++    shaper.beam(at(0.72, 0.4), at(0.88, 0.335), 0.045, 0.04);
++  }
++}
++
++// A tank standing on a roof: a dark blue-grey body with belts, and that lid.
++export function buildWhiteTank(shaper, at, radius, high) {
++  shaper.use("steel", DRUM_BLUE, 0.02);
++  shaper.turned(at, [[radius * 0.94, 0], [radius * 0.94, high * 0.3], [radius, high * 0.34], [radius, high * 0.46], [radius * 0.94, high * 0.5], [radius * 0.94, high * 0.86], [radius * 1.01, high * 0.9], [radius * 1.01, high]], 28, { isHard: true });
++  if (shaper.detail === 1) {
++    shaper.use("steel", [0.3, 0.33, 0.37], 0.02);
++    for (let index = 0; index < 8; index += 1) {
++      const angle = index * 0.785 + 0.2;
++      shaper.box([at[0] + Math.sin(angle) * radius * 0.97, at[1] + high * 0.45, at[2] + Math.cos(angle) * radius * 0.97], [0.2, high * 0.8, 0.1], { yaw: (angle * 180) / Math.PI });
++    }
++  }
++  shaper.within({ at: add(at, [0, high, 0]) }, () => { whiteLid(shaper, radius); });
++}
++
++// A cream block with round corners and a dark ribbed rim, which tanks stand on.
++function buildBlock(shaper, [left, right, near, far], foot, high) {
++  const cut = 0.55;
++  const ring = (out, y) => {
++    const [west, east, north, south] = [left - out, right + out, near - out, far + out];
++    return [[west + cut, y, south], [east - cut, y, south], [east - cut * 0.3, y, south - cut * 0.3], [east, y, south - cut], [east, y, north + cut], [east - cut * 0.3, y, north + cut * 0.3], [east - cut, y, north], [west + cut, y, north], [west + cut * 0.3, y, north + cut * 0.3], [west, y, north + cut], [west, y, south - cut], [west + cut * 0.3, y, south - cut * 0.3]];
++  };
++  const top = foot + high;
++  shaper.use("steel", DARK_STEEL, 0.08);
++  shaper.grid([ring(0.05, foot - 0.1), ring(0.05, foot + 0.2)], { isRound: true });
++  shaper.use("yellow", CREAM, 0.02);
++  shaper.grid([ring(0, foot + 0.2), ring(0, top - 0.4)], { isRound: true, isLevel: true });
++  shaper.use("steel", [0.27, 0.27, 0.29], 0.05);
++  shaper.grid([ring(0.02, top - 0.42), ring(0.16, top - 0.36), ring(0.16, top - 0.22), ring(0.08, top - 0.2), ring(0.18, top - 0.16), ring(0.18, top), ring(-0.25, top + 0.02)], { isRound: true, isHard: true });
++  shaper.use("steel", [0.4, 0.39, 0.38], 0.22);
++  shaper.box([(left + right) / 2, top - 0.08, (near + far) / 2], [right - left - 0.4, 0.2, far - near - 0.4]);
++  // Seams, and a small hatch here and there.
++  shaper.use("steel", [0.32, 0.29, 0.25], 0.02);
++  const count = Math.max(1, Math.round((far - near) / 3.4));
++  for (let index = 1; index < count; index += 1) {
++    const z = near + ((far - near) * index) / count;
++    for (const x of [left - 0.01, right + 0.01]) {
++      shaper.box([x, foot + high / 2, z], [0.05, high - 0.7, 0.07]);
++      shaper.box([x, foot + high * 0.42, z + 0.7], [0.07, 0.5, 0.42]);
++    }
++  }
++}
++
++// A tank on its side along z: a dark mantle and white slotted ends (1m23).
++function buildLyingTank(shaper, at, radius, long) {
++  lyingTank(shaper, at, radius, long, { tint: [0.24, 0.26, 0.3], hasStand: false });
++  for (const [z, tilt] of [[0.34, 90], [-long - 0.3, -90]]) {
++    shaper.within({ at: add(at, [0, radius + 0.5, z]), tilt }, () => { whiteLid(shaper, radius * 0.96); });
++  }
++  shaper.use("steel", BLACK, 0.05);
++  for (let z = -long + 1; z < 0; z += 3.2) {
++    shaper.box(add(at, [0, 0.35, z]), [radius * 1.5, 0.7, 0.4], { bevel: 0.05 });
++  }
++}
++
++/* The mast. */
++
++// Two dark plates side by side that lean out of the mast, ribbed, on two arms.
++function buildMastPlates(shaper, wide) {
++  for (const side of [-1, 1]) {
++    shaper.within({ at: [(side * wide) / 4, 0, 0], yaw: side * 9 }, () => {
++      shaper.use("steel", [0.1, 0.1, 0.12], 0.02);
++      shaper.box([0, 0, 0], [wide / 2 - 0.08, 2.9, 0.34], { bevel: 0.07 });
++      shaper.use("steel", [0.2, 0.2, 0.22], 0.02);
++      for (const edge of [-1, 1]) {
++        shaper.box([edge * (wide / 4 - 0.16), 0, 0.2], [0.14, 2.94, 0.14]);
++        shaper.box([0, edge * 1.4, 0.2], [wide / 2, 0.13, 0.14]);
++      }
++      shaper.beam([0, 0.7, -0.1], [side * 0.3, 0.5, -1.5], 0.17);
++      shaper.beam([0, -0.8, -0.1], [side * 0.3, -0.2, -1.5], 0.13);
++    });
++  }
++}
++
++// The dark mast behind the left canyon house, against the cliff: four lattice
++// legs, two cabinets between their feet, rows of tilted plates on three sides
++// high up, and a thin lattice with a bundle of plates on top (0m35, 0m45).
++function buildMast(shaper, [x, foot, z]) {
++  const [half, tall] = [3, 21];
++  const steel = [0.2, 0.205, 0.225];
++  shaper.within({ at: [x, foot, z], yaw: 6 }, () => {
++    for (const cornerX of [-half, half]) {
++      for (const cornerZ of [-half, half]) {
++        shaper.use("steel", steel);
++        // The legs on the side of the cliff go down beside the house.
++        let low = 0;
++        if (cornerX < 0) {
++          low = -foot - 0.5;
++        }
++        lattice(shaper, [cornerX - Math.sign(cornerX) * 0.5, low, cornerZ - Math.sign(cornerZ) * 0.5], [cornerX - Math.sign(cornerX) * 0.5, tall, cornerZ - Math.sign(cornerZ) * 0.5], 0.5, Math.round((tall - low) / 1.5), 0.15);
++      }
++    }
++    for (const y of [6.2, 13.4, tall]) {
++      shaper.use("steel", steel);
++      for (const side of [-half, half]) {
++        shaper.beam([-half, y, side], [half, y, side], 0.3);
++        shaper.beam([side, y, -half], [side, y, half], 0.3);
++        shaper.beam([-half, y - 6, side], [half, y, side], 0.13);
++        shaper.beam([side, y - 6, half], [side, y, -half], 0.13);
++      }
++    }
++    for (const y of [9.6, 13.4, 18.2]) {
++      for (const turned of [-90, 180, 90]) {
++        shaper.within({ at: [0, y, 0], yaw: turned }, () => {
++          shaper.within({ at: [0, 0, half + 1.2], tilt: 11 }, () => { buildMastPlates(shaper, 5.4); });
++        });
++      }
++    }
++    const [topX, topZ] = [half - 0.6, half - 0.7];
++    shaper.use("steel", steel);
++    lattice(shaper, [topX, tall, topZ], [topX, tall + 3.4, topZ], 0.7, 4, 0.12);
++    for (const [cornerX, cornerZ] of [[-half, half], [-half, -half], [half, -half]]) {
++      shaper.beam([cornerX, tall, cornerZ], [topX, tall + 3.1, topZ], 0.13);
++    }
++    for (let side = 0; side < 6; side += 1) {
++      shaper.within({ at: [topX, tall + 5.6, topZ], yaw: side * 60 }, () => {
++        shaper.use("steel", [0.1, 0.1, 0.12], 0.02);
++        shaper.box([0, 0, 0.86], [0.9, 4.2, 0.22], { bevel: 0.06 });
++        shaper.use("steel", [0.2, 0.2, 0.22], 0.02);
++        shaper.box([0, 0, 0.99], [0.09, 4.1, 0.08]);
++      });
++    }
++    // Two cabinets with ribbed caps by the feet on the roof.
++    for (const cornerZ of [-half, half]) {
++      shaper.use("steel", [0.22, 0.225, 0.24], 0.04);
++      shaper.box([half - 0.5, 1.2, cornerZ - Math.sign(cornerZ) * 0.5], [1.5, 2.4, 1.6], { bevel: 0.1 });
++      shaper.use("steel", [0.34, 0.34, 0.36], 0.05);
++      for (const y of [2.5, 2.7, 2.9]) {
++        shaper.box([half - 0.5, y, cornerZ - Math.sign(cornerZ) * 0.5], [1.7 - (y - 2.5) * 0.7, 0.13, 1.8 - (y - 2.5) * 0.7]);
++      }
++    }
++    shaper.use("glow", [0.5, 0.85, 2.8]);
++    for (const y of [6.2, 13.4, 20.4]) {
++      for (const side of [-half, half]) {
++        shaper.box([side, y, half + 0.24], [0.14, 0.6, 0.14]);
++        shaper.box([side, y, -half - 0.24], [0.14, 0.6, 0.14]);
++      }
++    }
++  });
++}
++
++/* The left roofs. */
++
++// The dark open mesh bridge to the small house, without rails (0m41, 0m44).
++function buildBridge(shaper) {
++  const [left, right, near, far] = BRIDGE;
++  const y = ROOF + 0.78;
++  shaper.use("steel", [0.2, 0.205, 0.22], 0.03);
++  const across = Math.round(5 + 11 * shaper.detail);
++  const along = Math.round(14 + 34 * shaper.detail);
++  for (let index = 0; index <= across; index += 1) {
++    const x = left + ((right - left) * index) / across;
++    shaper.beam([x, y, near], [x, y, far], 0.045, 0.05);
++  }
++  for (let index = 0; index <= along; index += 1) {
++    const z = near + ((far - near) * index) / along;
++    shaper.beam([left, y - 0.02, z], [right, y - 0.02, z], 0.045, 0.05);
++  }
++  shaper.use("steel", [0.3, 0.3, 0.32], 0.04);
++  for (const x of [left, right]) {
++    shaper.beam([x, y - 0.06, near], [x, y - 0.06, far], 0.14, 0.24);
++  }
++  const bays = 4;
++  for (let index = 0; index < bays; index += 1) {
++    const from = near + ((far - near) * index) / bays;
++    const to = near + ((far - near) * (index + 1)) / bays;
++    shaper.beam([left, y - 0.2, from], [right, y - 0.2, to], 0.13);
++    shaper.beam([right, y - 0.21, from], [left, y - 0.21, to], 0.13);
++    shaper.beam([left, y - 0.16, to], [right, y - 0.16, to], 0.14, 0.2);
++  }
++  // Short ramps down to both roofs.
++  for (const [z, way] of [[near, -1], [far, 1]]) {
++    shaper.use("steel", [0.24, 0.24, 0.26], 0.08);
++    shaper.box([(left + right) / 2, ROOF + 0.4, z + way * 0.85], [right - left, 0.08, 1.9], { tilt: way * 23 });
++  }
++}
++
++// Panels let into a roof: a pale frame with sunk dark plates and a cross.
++function buildSunkPanels(shaper, [left, right, near, far], count) {
++  const wide = (right - left) / count;
++  for (let index = 0; index < count; index += 1) {
++    const x = left + (index + 0.5) * wide;
++    const middle = (near + far) / 2;
++    shaper.use("steel", [0.66, 0.64, 0.6], 0.12);
++    for (const side of [-1, 1]) {
++      shaper.box([x + side * (wide / 2 - 0.16), ROOF + 0.09, middle], [0.22, 0.16, far - near], { bevel: 0.03 });
++      shaper.box([x, ROOF + 0.085, middle + side * ((far - near) / 2 - 0.1)], [wide - 0.3, 0.15, 0.22], { bevel: 0.03 });
++    }
++    shaper.use("cells", [0.42, 0.43, 0.47], 0.1);
++    shaper.box([x, ROOF + 0.03, middle], [wide - 0.4, 0.1, far - near - 0.3], { cells: { top: "plate" } });
++  }
++}
++
++// A pale dome on a round plate (0m50).
++function buildDome(shaper, at) {
++  shaper.use("steel", [0.42, 0.42, 0.42], 0.1);
++  shaper.turned(at, [[2.1, 0], [2.1, 0.16], [1.5, 0.22], [1.45, 0.14], [0.1, 0.14]], 32, { isHard: true });
++  shaper.use("steel", WHITE, 0.03);
++  shaper.turned(at, [[0.95, 0.14], [0.98, 0.3], [0.95, 1.4], [0.86, 1.75], [0.62, 2.05], [0.3, 2.2], [0.02, 2.24]], 28);
++  shaper.use("steel", [0.36, 0.36, 0.38], 0.03);
++  shaper.turned(at, [[1.02, 1.2], [1.02, 1.34]], 28);
++  shaper.box(add(at, [0.92, 0.7, 0.2]), [0.3, 0.8, 0.6], { bevel: 0.05 });
++}
++
++// Yellow hoses that lie about in loops.
++export function buildHoses(shaper, lines, width = 0.13) {
++  shaper.use("steel", [1.35, 1.14, 0.56], 0.02);
++  for (const line of lines) {
++    const places = [];
++    for (let index = 0; index < line.length - 1; index += 1) {
++      const [from, to] = [line[index], line[index + 1]];
++      const before = line[Math.max(0, index - 1)];
++      const after = line[Math.min(line.length - 1, index + 2)];
++      const steps = Math.max(1, Math.round((2 + 3 * shaper.detail)));
++      for (let step = 0; step < steps; step += 1) {
++        const share = step / steps;
++        places.push([0, 1, 2].map((axis) => {
++          return 0.5 * (2 * from[axis] + (to[axis] - before[axis]) * share + (2 * before[axis] - 5 * from[axis] + 4 * to[axis] - after[axis]) * share ** 2 + (3 * from[axis] - before[axis] - 3 * to[axis] + after[axis]) * share ** 3);
++        }));
++      }
++    }
++    places.push(line[line.length - 1]);
++    shaper.tube(places, width, { sides: 8 });
++  }
++}
++
++// A drift of sand on a roof.
++function drift(shaper, at, [wide, deep, high]) {
++  shaper.use("slab");
++  const count = Math.round(5 + 7 * shaper.detail);
++  const rows = [];
++  for (let row = 0; row <= count; row += 1) {
++    const z = 1 - (row / count) * 2;
++    rows.push(Array.from({ length: count + 1 }, (unused, column) => {
++      const x = (column / count) * 2 - 1;
++      const far = Math.min(1, Math.hypot(x, z));
++      const up = high * (Math.cos(far * Math.PI) * 0.5 + 0.5) * (0.7 + 0.6 * noiseAt(x * 2 + at[0], 1, z * 2));
++      return [at[0] + x * wide, at[1] - 0.03 + up, at[2] + z * deep];
++    }));
++  }
++  shaper.grid(rows, { sandAt: () => { return 1; } });
++}
++
++const roof = (x, z, up = 0) => { return [x, ROOF + 0.14 + up, z]; };
++
++function buildLeftRoofs(shaper) {
++  // The Spire house: one cabin, open to the canyon (0m53).
++  buildCabin(shaper, CABINS.leftSpire, {
++    canyon: [["cream", 3], ["open", 5.4, 3.1], ["door", 2.1], ["cream", 2.9]],
++    spire: [["cream", 2.4], ["cross", 8.6], ["brown", 2.4]],
++    onRight: [["cream", 2.2], ["cross", 4.4], ["brown", 2.2]],
++    onLeft: [["brown", 2.2], ["cross", 4.4], ["brown", 2.2]],
++    drums: [[-17.4, -4, 1.7], [-21.4, -4.3, 1.7]],
++  });
++  drift(shaper, [-16.6, ROOF, 3.4], [2.6, 1.8, 0.7]);
++  buildHoses(shaper, [
++    [roof(-23.4, 1.2), roof(-23, 4), roof(-20.6, 6.4), roof(-22.6, 9.4), roof(-25.6, 10), roof(-26.2, 13), roof(-23.6, 14.6)],
++    [roof(-24.4, 1), roof(-24.8, 5), roof(-26.6, 7.4), roof(-26.8, 11), roof(-25, 15)],
++  ]);
++  // The canyon house: tanks along the cliff, machines, and an open slab.
++  buildBlock(shaper, [-27.6, -24, 34.6, 46], ROOF, 2.2);
++  for (const z of [36.8, 40.3, 43.8]) {
++    buildWhiteTank(shaper, [-25.8, ROOF + 2.2, z], 1.55, 1.1);
++  }
++  generator(shaper, [-17.8, ROOF, 32.4], 90);
++  generator(shaper, [-25.4, ROOF, 31.8], 0);
++  buildDome(shaper, [-22.4, ROOF, 25.8]);
++  buildSunkPanels(shaper, [-23.2, -20, 40, 47.4], 1);
++  buildSunkPanels(shaper, [-16.6, -14.4, 38, 47.4], 1);
++  buildSunkPanels(shaper, [-19.8, -16.8, 40.4, 46.4], 1);
++  buildMast(shaper, [-30.6, ROOF, 29]);
++  buildHoses(shaper, [
++    [roof(-17.4, 34), roof(-15.4, 36.6), roof(-15.6, 41), roof(-16.7, 44.6), roof(-16.7, 48)],
++    [roof(-20.2, 32), roof(-21.6, 34.6), roof(-20.6, 38.4), roof(-23, 39.2), roof(-24, 37)],
++    [roof(-16.4, 30.4), roof(-15.6, 27.2), roof(-18.6, 25.6), roof(-20.6, 28.4), roof(-23.4, 29.6)],
++  ]);
++  // The bent pipe at the end of the block (0m44).
++  shaper.use("steel", [0.5, 0.49, 0.48], 0.03);
++  shaper.tube([[-24.6, ROOF, 46.8], [-24.6, ROOF + 1.2, 46.8], [-24.4, ROOF + 1.6, 46.8], [-23.6, ROOF + 1.7, 46.8], [-22.8, ROOF + 1.5, 46.9], [-22.6, ROOF + 1, 46.9], [-22.6, ROOF, 46.9]], 0.3, { sides: 12 });
++  // The small house and the way to it.
++  buildBridge(shaper);
++  buildCabin(shaper, CABINS.leftSmall, {
++    canyon: [["cross", 6.4], ["cream", 6.4]],
++    spire: [["brown", 2.9], ["brownOpen", 1.8, 2.8], ["brownDoor", 1.8], ["cross", 4.4], ["brown", 1.9]],
++    onRight: [["cream", 2.4], ["panes", 6.2], ["brown", 2.8]],
++    onLeft: [["brown", 2.4], ["cross", 6.6], ["brown", 2.4]],
++    drums: [[-18.6, 67, 1.6], [-23, 66.6, 1.6]],
++  });
++  drift(shaper, [-23, ROOF, 60.8], [3.4, 1.9, 0.95]);
++  buildHoses(shaper, [[roof(-16.9, 48.2, 0.6), roof(-16.95, 53, 0.72), roof(-16.9, 58, 0.6), roof(-16.4, 60, 0.1), roof(-17, 62.4), roof(-18.4, 65), roof(-20, 68)]]);
++}
++
++function buildRightRoofs(shaper) {
++  // The Spire house: a row of white-lidded tanks, a walkway, and one long tank.
++  buildBlock(shaper, [15, 20, -6, 9.2], ROOF, 2.6);
++  for (const z of [-3.6, 0, 3.6, 7.1]) {
++    buildWhiteTank(shaper, [17.5, ROOF + 2.6, z], 1.62, 1.35);
++  }
++  shaper.use("steel", [0.95, 0.93, 0.85], 0.04);
++  for (const [x, y] of [[20.5, 7.2], [20.86, 7.2]]) {
++    shaper.tube([[x, y + 0.9, -5], [x, y + 0.2, -4.6], [x, y, -4], [x, y, 2], [x, y, 8], [x, y + 0.2, 8.6], [x, y + 1.2, 8.8]], 0.15, { sides: 8 });
++  }
++  buildBlock(shaper, [24, 28.4, -5.4, 11.4], ROOF, 2.8);
++  buildLyingTank(shaper, [26.2, ROOF + 2.4, 10.4], 1.85, 15);
++  // Pipes that stand up beside the long tank (2m20).
++  shaper.use("steel", [0.9, 0.88, 0.82], 0.03);
++  for (const x of [23.6, 23.2]) {
++    shaper.tube([[x, ROOF, 3], [x, ROOF + 2.8, 3], [x + 0.2, ROOF + 3.4, 2.8], [x + 1.2, ROOF + 3.6, 2.6]], 0.16, { sides: 8 });
++  }
++  buildSunkPanels(shaper, [15, 21, 10.6, 15.2], 2);
++  drift(shaper, [22, ROOF, 1.4], [1.3, 3.6, 0.35]);
++  // The canyon house: one long, low cabin with a walkway behind it (1m23).
++  buildCabin(shaper, CABINS.lab, {
++    canyon: [["cream", 1.6], ["door", 2.1], ["cross", 2.3], ["cream", 4.4]],
++    spire: [["cross", 4.6], ["brown", 1.6], ["cross", 4.4]],
++    onRight: [["cream", 1.4], ["cross", 10.8], ["brownOpen", 1.8, 2.8], ["brownDoor", 2]],
++    onLeft: [["brown", 1.6], ["panes", 11.6], ["brown", 2.8]],
++    drums: [[18.4, 38.4, 1.5], [22, 30, 1.5]],
++  });
++  buildHoses(shaper, [
++    [roof(23.4, 29), roof(25.6, 29), roof(27.4, 29.8), roof(27.8, 33), roof(26.7, 37), roof(27.2, 42), roof(26, 45)],
++    [roof(23, 28.6), roof(25.7, 28.5), roof(27.6, 27.4), roof(27.8, 25.6), roof(25, 24.9)],
++  ], 0.17);
++  // The hut before the canyon, with the ends of two black tanks (1m21).
++  buildCabin(shaper, CABINS.hut, {
++    canyon: [["cream", 5.4], ["cross", 8]],
++    spire: [["brown", 2], ["brownDoor", 2], ["brown", 9.4]],
++    onRight: [["brown", 6.6]],
++    onLeft: [["brown", 1.4], ["panes", 3.2], ["cream", 2]],
++    drums: [[20, 70.2, 1.5], [24.4, 70, 1.5]],
++  });
++  for (const [x, radius] of [[18.2, 1.6], [22, 1.85]]) {
++    lyingTank(shaper, [x, ROOF, 66.2], radius, 5, { tint: [0.17, 0.175, 0.2] });
++    shaper.within({ at: [x, ROOF + radius + 0.5, 60.86], tilt: -90 }, () => { whiteLid(shaper, radius * 0.98, [0.62, 0.55, 0.5]); });
++    // A cabinet of ribs before each, and an elbow into it.
++    shaper.use("steel", [0.21, 0.215, 0.235], 0.04);
++    shaper.box([x + 0.3, ROOF + 0.95, 60.1], [1.15, 1.9, 0.9], { bevel: 0.08 });
++    shaper.use("steel", [0.36, 0.36, 0.38], 0.03);
++    for (const y of [0.4, 0.75, 1.1, 1.45]) {
++      shaper.turned([x + 0.3, ROOF + y, 60.1], [[0.72, 0], [0.76, 0.06], [0.72, 0.12]], 14);
++    }
++    shaper.use("steel", [0.2, 0.2, 0.22], 0.02);
++    shaper.tube([[x, ROOF + radius + 0.5, 60.9], [x, ROOF + radius + 0.5, 60.4], [x + 0.2, ROOF + radius + 0.3, 60.1], [x + 0.3, ROOF + 1.9, 60.1]], 0.34, { sides: 12 });
++  }
++  generator(shaper, [26.6, ROOF, 53.6], 90);
++  buildWhiteTank(shaper, [27, ROOF, 61.4], 1.2, 1.4);
++  buildWhiteTank(shaper, [26.6, ROOF, 48.4], 1.3, 1.2);
++  buildSunkPanels(shaper, [15.4, 22.4, 43.6, 48], 2);
++}
++
++// The big tank in its black frame that fills the left gap (0m50, 1m56).
++function buildGapTank(shaper) {
++  const [x, z] = [-15.2, 20];
++  shaper.use("steel", [0.42, 0.42, 0.44], 0.06);
++  shaper.turned([x, 2.6, z], [[1.5, 0], [2.05, 0.5], [2.2, 1.1], [2.2, 2.9], [2.26, 3], [2.26, 3.2], [2.1, 3.3], [1.6, 3.75], [0.9, 4], [0.02, 4.08]], 36);
++  shaper.use("steel", [0.25, 0.25, 0.27], 0.05);
++  shaper.turned([x, 6.5, z], [[0.7, 0], [0.7, 0.28], [0.5, 0.34], [0.02, 0.34]], 18, { isHard: true });
++  // The frame: ribbed beams round the front, as high as the roof.
++  for (const [from, to] of [[[-12.95, 6.75, 16.9], [-12.95, 6.75, 23.1]], [[-12.95, -0.4, 17], [-12.95, 7, 17]], [[-12.95, -0.4, 23], [-12.95, 7, 23]], [[-12.95, 3.1, 17], [-12.95, 3.1, 23]], [[-12.95, 6.75, 17], [-17.4, 6.75, 17]], [[-12.95, 6.75, 23], [-17.4, 6.75, 23]]]) {
++    shaper.use("steel", DARK_STEEL, 0.03);
++    shaper.beam(from, to, 0.5, 0.5);
++    shaper.use("steel", [0.3, 0.3, 0.32], 0.03);
++    const way = add(to, from, -1);
++    const isUpright = Math.abs(way[1]) > 1;
++    for (const shift of [-0.14, 0, 0.14]) {
++      if (isUpright) {
++        shaper.beam(add(from, [0.27, 0, shift]), add(to, [0.27, 0, shift]), 0.06);
++      } else {
++        shaper.beam(add(from, [0.27, shift, 0]), add(to, [0.27, shift, 0]), 0.06);
++      }
++    }
++  }
++  shaper.within({ at: [-13.1, ROOF * 0.22, z], yaw: 90 }, () => {
++    for (const across of [-1.9, 0, 1.9]) {
++      shaper.use("cells", [0.42, 0.43, 0.46], 0.05);
++      shaper.box([across, -0.1, 0], [1.86, 3, 0.2], { cells: { front: "braced" } });
++    }
++  });
++}
++
++// Builds everything on the roofs with the town's own paints.
++export function buildRoofs(shaper) {
++  buildLeftRoofs(shaper);
++  buildRightRoofs(shaper);
++  buildGapTank(shaper);
++}
++
++/* Inside. */
++
++// Plain walls, floor and ceiling. `doors` leaves gaps in the walls: by side,
++// [from, to, height] along x or z.
++function buildShell(shaper, [left, right, near, far], doors, tint) {
++  const [low, high] = [ROOF + 0.05, ROOF + 3.95];
++  const sides = [
++    ["near", [left, near], [right, near]], ["far", [right, far], [left, far]], ["left", [left, far], [left, near]], ["right", [right, near], [right, far]],
++  ];
++  for (const [name, from, to] of sides) {
++    const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
++    const way = [(to[0] - from[0]) / long, 0, (to[1] - from[1]) / long];
++    shaper.within({ at: [from[0], 0, from[1]], right: way, up: [0, 1, 0], front: [-way[2], 0, way[0]] }, () => {
++      let pieces = [[0, long, low]];
++      const door = doors[name];
++      if (door !== undefined) {
++        const along = door.slice(0, 2).map((value) => {
++          if (name === "near" || name === "far") {
++            return Math.abs(value - from[0]);
++          }
++          return Math.abs(value - from[1]);
++        }).sort((one, two) => { return one - two; });
++        pieces = [[0, along[0], low], [along[1], long, low], [along[0], along[1], ROOF + door[2]]];
++      }
++      for (const [start, end, foot] of pieces) {
++        shaper.use("inner", tint, 0.02);
++        shaper.face([[start, foot, 0], [end, foot, 0], [end, high, 0], [start, high, 0]]);
++        if (foot === low) {
++          shaper.use("steel", [0.4, 0.42, 0.45], 0.04);
++          shaper.box([(start + end) / 2, low + 0.12, 0.05], [end - start, 0.24, 0.1]);
++          for (let x = start + 0.1; x < end; x += 2.2) {
++            shaper.box([x, (low + high) / 2, 0.05], [0.16, high - low, 0.12]);
++          }
++        }
++      }
++    });
++  }
++  shaper.use("floor", [0.8, 0.84, 0.88], 0.12);
++  shaper.face([[left, low, far], [right, low, far], [right, low, near], [left, low, near]]);
++  shaper.use("inner", [0.6, 0.62, 0.66]);
++  shaper.face([[left, high, near], [right, high, near], [right, high, far], [left, high, far]]);
++  shaper.use("steel", [0.3, 0.31, 0.33]);
++  for (let z = near + 1.6; z < far; z += 3) {
++    shaper.box([(left + right) / 2, high - 0.12, z], [right - left, 0.22, 0.22]);
++  }
++}
++
++// A low console with a dark screen (0m43).
++function buildLowConsole(shaper, at, yaw) {
++  shaper.within({ at, yaw }, () => {
++    shaper.use("steel", [0.36, 0.4, 0.44], 0.03);
++    shaper.box([0, 0.5, 0], [2.6, 1, 0.9], { bevel: 0.08 });
++    shaper.box([0, 1.2, -0.12], [2.5, 0.5, 0.62], { bevel: 0.1 });
++    shaper.use("steel", [0.05, 0.06, 0.075]);
++    shaper.box([0.62, 1.2, 0.22], [0.9, 0.36, 0.05]);
++    shaper.use("steel", [0.22, 0.25, 0.28]);
++    for (const x of [-0.95, -0.5]) {
++      shaper.box([x, 0.55, 0.46], [0.36, 0.6, 0.05]);
++    }
++  });
++}
++
++// The rooms by the name of their part of the town: a shaper goes in, and what
++// was the game's own there comes out.
++export const INSIDES = {
++  top(shaper) {
++    buildShell(shaper, ROOMS.top, { far: [-25, -19.6, 3.1] }, [0.6, 0.64, 0.7]);
++    consoleRow(shaper, [-25.8, ROOF, -1.6], 90, 3, { hasKeys: false, monitors: [0, 1, 0] });
++    buildLowConsole(shaper, [-17, ROOF, -5.8], 0);
++    shaper.use("steel", [0.24, 0.26, 0.29], 0.04);
++    for (const x of [-24.2, -18.8]) {
++      shaper.box([x, ROOF + 1.9, -6.2], [0.5, 3.7, 0.5], { bevel: 0.06 });
++    }
++    shaper.use("glow", [1.2, 1.9, 2.4]);
++    shaper.beam([-20, ROOF + 3.8, -3], [-24, ROOF + 3.8, -3], 0.08, 0.06);
++  },
++  small(shaper) {
++    buildShell(shaper, ROOMS.small, { near: [-19.3, -17.5, 2.8] }, [0.92, 0.98, 1.06]);
++    buildLowConsole(shaper, [-23.6, ROOF, 68], 90);
++    buildLowConsole(shaper, [-24, ROOF, 71], 60);
++    buildLowConsole(shaper, [-15.6, ROOF, 66.4], -90);
++    shaper.use("glow", [2.2, 2.6, 3]);
++    shaper.beam([-20.6, ROOF + 3.78, 64], [-20.6, ROOF + 3.78, 71.4], 0.12, 0.06);
++  },
++  lab(shaper) {
++    buildShell(shaper, ROOMS.lab, { right: [28, 29.8, 2.8] }, [0.62, 0.68, 0.76]);
++    consoleRow(shaper, [15.9, ROOF, 32], 90, 5, { monitors: [1, 0, 0, 1, 0] });
++    consoleRow(shaper, [15.9, ROOF, 38.4], 90, 3, { hasKeys: false, monitors: [0, 1, 0] });
++    consoleRow(shaper, [24.6, ROOF, 36.6], -90, 5, { monitors: [0, 1, 0, 0, 1] });
++    shaper.use("glow", [2.4, 2.5, 2.6]);
++    for (let z = 28; z < 41; z += 1.9) {
++      shaper.box([15.5, ROOF + 2.6, z], [0.06, 0.05, 0.16]);
++      shaper.box([25, ROOF + 2.3, z + 0.7], [0.06, 0.05, 0.16]);
++    }
++  },
++};
++// The lamps in those rooms: { at, reach, colour }.
++export const ROOM_LAMPS = {
++  top: [{ at: [-21, 9.6, 1.2], reach: 10, colour: [0.5, 0.75, 1] }, { at: [-21.4, 9.4, -4.6], reach: 6, colour: [0.35, 0.6, 1.3] }],
++  small: [{ at: [-20.6, 10.4, 67], reach: 13, colour: [1.7, 1.95, 2.2] }, { at: [-18.4, 9.2, 72], reach: 5, colour: [0.35, 0.6, 1.3] }],
++  lab: [{ at: [20.4, 10.2, 34], reach: 13, colour: [0.7, 0.85, 1.05] }, { at: [20.2, 9.4, 40], reach: 6, colour: [0.35, 0.6, 1.3] }],
++};
+diff --git a/main-site/js/explore/rooms/reestablish-power-hoses.js b/main-site/js/explore/rooms/reestablish-power-hoses.js
+new file mode 100644
+index 0000000..094911f
+--- /dev/null
++++ b/main-site/js/explore/rooms/reestablish-power-hoses.js
+@@ -0,0 +1,122 @@
++// Explore: the glowing cables over the roofs of Ishtar Chronoscopic Analysis,
++// and the four nodes that hang elsewhere than in the game, because the cabins
++// stand elsewhere. On the ground and in the halls the game's own cables stay;
++// these begin and end where those are cut off.
++import { add, cross, frameFor, smoothLine, unit } from "../../play/reestablish-power-scene-shapes.js";
++import { NODE_PLACES } from "../../play/reestablish-power-scene-cables.js";
++import { ORANGE } from "../../play/reestablish-power-scene-parts.js";
++import { ROOF } from "../../play/reestablish-power-scene-town.js";
++
++// Higher than this the game's cables are left out.
++export const CUT_HEIGHT = 6.3;
++const WIDTH = 0.15;
++// The nodes that move, by their numbers: their new middle and the way they face.
++export const MOVED = {
++  0: { at: [-18.4, 8.9, 72.98], faces: [0, 0, -1] },
++  1: { at: [-17.8, 8.75, 34.6], faces: [0, 0.12, 1] },
++  3: { at: [-21.6, 9.1, -6.36], faces: [0, 0, 1] },
++  4: { at: [-14.42, 8.9, -4.6], faces: [1, 0, 0] },
++  11: { at: [20.2, 8.9, 41.52], faces: [0, 0, -1] },
++  12: { at: [17.5, 8.5, 9.42], faces: [0, 0, 1] },
++};
++
++const roof = (x, z, up = 0) => { return [x, ROOF + 0.18 + up, z]; };
++// The cables as [number of the leg, share of it where this starts, share where
++// it ends, the way]. They all glow, so the shares only say how the glow runs.
++const LINES = [
++  [0, 0, 1, [[-18.4, 8, 72.7], roof(-18, 70), roof(-17.8, 66), roof(-18.3, 62.4), roof(-19.2, 60.4, 0.2), roof(-19.3, 58, 0.72), roof(-19.3, 53, 0.72), roof(-19.3, 49, 0.72), roof(-19.4, 46.6), roof(-20.4, 42), roof(-19.8, 38), roof(-18.4, 36), [-17.9, 7.9, 35]]],
++  [1, 0, 0.6, [[-17.6, 7.9, 35], roof(-17.2, 36), roof(-15.2, 35), roof(-14.9, 30), roof(-14.6, 28, 0.2), [-13.4, 7.9, 27.4], [-12.6, 7.4, 27.1], [-12.3, 6.2, 27.1]]],
++  [2, 0.45, 1, [[-13.02, 6.1, 19.92], [-13, 7.2, 19.4], [-13.4, 8, 17.6], roof(-14.8, 15.4), roof(-17, 12), roof(-18.2, 8), roof(-21, 5), roof(-22.6, 2), roof(-22.8, -2), roof(-22.2, -5), [-21.7, 8.2, -6]]],
++  [3, 0, 1, [[-21, 8.6, -6], roof(-20, -5), roof(-20, -1), roof(-20.4, 2.4), roof(-17, 3.4), roof(-14.8, 3, 0.2), [-14.1, 8, 1.6], [-14.1, 7.96, -2], [-14.24, 8.2, -4.1]]],
++  [4, 0, 0.5, [[-14.2, 8.2, -4.9], [-14, 7.95, -5.4], [-13.2, 7.86, -4.8], [-12.5, 7.3, -4.2], [-12.1, 6.2, -4]]],
++  [8, 0.68, 1, [[13.4, 6.2, 20.6], [13.5, 7.3, 22.4], [13.8, 7.96, 23.8], roof(15.4, 24.9), roof(20, 24.8), roof(25.4, 25), roof(27, 26.6), roof(26.8, 28.4), roof(24.6, 28.9), roof(22, 31), roof(21, 36), roof(20.3, 40), [20.2, 8, 41.3]]],
++  [9, 0, 1, [[20.4, 8, 41.3], roof(21.4, 39.6), roof(23.2, 34), roof(24.2, 29.4), roof(26.4, 28.8), roof(27.4, 26.8), roof(26.6, 25, 0.1), [24.6, 7.96, 23.8], [23.4, 7, 21.6], [22.4, 6.5, 19.8], [21.6, 7.2, 17.6], [21, 7.96, 16], roof(19.4, 13.4), roof(17.8, 11), [17.5, 7.6, 9.8]]],
++  [10, 0, 0.55, [[17.3, 7.6, 9.8], roof(16.6, 10.6), roof(14.6, 9), roof(14.5, 4), roof(14.4, 0), [13.9, 7.9, -1], [12.9, 7.7, -1.5], [12.2, 6.2, -1.8]]],
++];
++
++// The cables as one part of the scene's paint "cable".
++export function buildLines(shaper) {
++  shaper.use("cable");
++  const sides = Math.max(5, Math.round(9 * shaper.detail ** 0.66));
++  for (const [leg, start, end, places] of LINES) {
++    const line = smoothLine(places, 0.42 / shaper.detail ** 0.55);
++    const last = line.length - 1;
++    let side = null;
++    const rows = line.map((place, index) => {
++      const ahead = unit(add(line[Math.min(last, index + 1)], line[Math.max(0, index - 1)], -1));
++      if (side === null) {
++        [side] = frameFor(ahead);
++      }
++      const over = unit(cross(ahead, side));
++      side = unit(cross(over, ahead));
++      return Array.from({ length: sides }, (unused, step) => {
++        const angle = (step / sides) * Math.PI * 2;
++        return add(add(place, side, Math.cos(angle) * WIDTH), over, Math.sin(angle) * WIDTH);
++      });
++    });
++    shaper.grid(rows, { isRound: true, tintAt: (unused, row) => { return [leg, start + ((end - start) * row) / last, 1]; } });
++  }
++}
++
++// The box and the orange tubes round a node, facing `faces`.
++function buildNodeFrame(shaper, { at, faces }, size) {
++  const front = unit(faces);
++  const [right, up] = frameFor(front);
++  shaper.within({ at, right, up, front }, () => {
++    shaper.use("steel", [0.27, 0.26, 0.27], 0.02);
++    shaper.within({ at: [0, 0, -0.1], roll: 45 }, () => {
++      shaper.box([0, 0, 0], [size * 1.22, size * 1.22, 0.42], { bevel: 0.08 });
++    });
++    const corners = [[1, 0], [0, 1], [-1, 0], [0, -1]];
++    corners.forEach(([x, y], index) => {
++      const [nextX, nextY] = corners[(index + 1) % 4];
++      const from = [x * size, y * size, 0.1];
++      const to = [nextX * size, nextY * size, 0.1];
++      shaper.use("steel", ORANGE, 0.02);
++      shaper.tube([add(from, add(to, from, -1), 0.05), add(from, add(to, from, -1), 0.95)], 0.05, { sides: 7 });
++      shaper.use("steel", [0.3, 0.29, 0.29]);
++      shaper.box([x * size, y * size, 0.03], [0.15, 0.15, 0.22]);
++    });
++    shaper.use("steel", [0.1, 0.1, 0.13]);
++    shaper.within({ at: [0, 0, 0.12], roll: 45 }, () => {
++      shaper.box([0, 0, 0], [size * 1.16, size * 1.16, 0.06]);
++    });
++  });
++}
++
++// The frames of the moved nodes.
++export function buildNodeFrames(shaper) {
++  for (const [index, place] of Object.entries(MOVED)) {
++    buildNodeFrame(shaper, place, NODE_PLACES[index].size);
++  }
++}
++
++// A matrix whose axes are the ways a node at `place` looks.
++function standOf(THREE, { at, faces }) {
++  const front = unit(faces);
++  const [right, up] = frameFor(front);
++  return new THREE.Matrix4().set(right[0], up[0], front[0], at[0], right[1], up[1], front[1], at[1], right[2], up[2], front[2], at[2], 0, 0, 0, 1);
++}
++
++// Hangs the plates and the soft lights of those nodes where they belong now.
++export function moveNodes(THREE, scene) {
++  const things = [];
++  scene.traverse((thing) => {
++    if (thing.isMesh === true && thing.isInstancedMesh !== true) {
++      things.push(thing);
++    }
++  });
++  for (const [index, place] of Object.entries(MOVED)) {
++    const old = NODE_PLACES[index];
++    const move = standOf(THREE, place).multiply(standOf(THREE, old).invert());
++    const middle = new THREE.Vector3(...old.at);
++    for (const thing of things) {
++      const isNode = thing.material.defines !== undefined && thing.material.defines.IS_NODE !== undefined;
++      if (isNode && thing.geometry.boundingSphere !== null && thing.geometry.boundingSphere.center.distanceTo(middle) < 0.01) {
++        thing.applyMatrix4(move);
++      } else if (!isNode && thing.renderOrder === 3 && thing.position.distanceTo(middle) < 0.6) {
++        thing.position.applyMatrix4(move);
++      }
++    }
++  }
++}
 diff --git a/main-site/js/explore/rooms/reestablish-power-houses.js b/main-site/js/explore/rooms/reestablish-power-houses.js
 new file mode 100644
-index 0000000..cf854c8
+index 0000000..4b87867
 --- /dev/null
 +++ b/main-site/js/explore/rooms/reestablish-power-houses.js
-@@ -0,0 +1,387 @@
+@@ -0,0 +1,404 @@
 +// Explore: the six houses of Ishtar Chronoscopic Analysis from the outside:
 +// the cream bands that run round them, the lattice rims on top, the flat
 +// roofs, and the dark walls under the eaves. The two houses at the canyon end
@@ -27,9 +1307,9 @@ index 0000000..cf854c8
 +// The band from its lower lip to the flat top as [out, height], each piece
 +// with a tint of its own, because they meet in an edge.
 +const BAND = [
-+  { tint: [0.72, 0.68, 0.62], rows: [[-0.75, 4.86], [-0.12, 4.88], [0.04, 5]] },
-+  { tint: [1, 1, 1], rows: [[0.04, 5], [0.09, 5.3], [0.09, 5.8], [0.04, 6.2]] },
-+  { tint: [1.12, 1.1, 1.08], rows: [[0.04, 6.2], [-0.1, 6.34], [-0.7, 6.86], [-0.84, 6.95], [-1.15, 7]] },
++  { tint: [0.7, 0.78, 1.1], rows: [[-0.75, 4.86], [-0.12, 4.88], [0.04, 5]] },
++  { tint: [0.95, 1.08, 1.75], rows: [[0.04, 5], [0.09, 5.3], [0.09, 5.8], [0.04, 6.2]] },
++  { tint: [1.04, 1.17, 1.88], rows: [[0.04, 6.2], [-0.1, 6.34], [-0.7, 6.86], [-0.84, 6.95], [-1.15, 7]] },
 +];
 +const RIM = [[-1.15, 6.98], [-1.05, 7.68], [-1.12, 7.74], [-1.27, 7.74], [-1.33, 7.68], [-1.33, 6.98]];
 +const RAIL = [[-0.95, 4.3], [-0.42, 4.3], [-0.34, 4.38], [-0.34, 4.5], [-0.42, 4.56], [-0.95, 4.56]];
@@ -90,9 +1370,9 @@ index 0000000..cf854c8
 +    return { step: 5, turns: 4 };
 +  }
 +  if (shaper.detail < 1) {
-+    return { step: 2.8, turns: 6 };
++    return { step: 4, turns: 5 };
 +  }
-+  return { step: 1.7, turns: 8 };
++  return { step: 2.5, turns: 7 };
 +}
 +
 +// One ring round a house, `out` metres outside its outline.
@@ -116,24 +1396,24 @@ index 0000000..cf854c8
 +    const [from, to] = [edge[index - 1], edge[index]];
 +    along += Math.hypot(to.x - from.x, to.z - from.z);
 +    if (along >= next) {
-+      next = along + 3.4 + 2.8 * noiseAt(to.x * 0.7, 3, to.z * 0.7);
++      next = along + 4.4 + 3.4 * noiseAt(to.x * 0.7, 3, to.z * 0.7);
 +      count += 1;
 +      const yaw = (Math.atan2(to.outX, to.outZ) * 180) / Math.PI;
 +      shaper.within({ at: [to.x + to.outX * 0.06, 0, to.z + to.outZ * 0.06], yaw }, () => {
 +        shaper.use("steel", [0.22, 0.2, 0.18], 0.02);
 +        shaper.box([0, 5.55, 0.02], [0.07, 1.3, 0.05]);
-+        shaper.use("yellow", [0.78, 0.74, 0.68], 0.02);
-+        shaper.box([-0.16, 5.55, 0.02], [0.2, 1.16, 0.08], { bevel: 0.02 });
++        shaper.use("yellow", [0.74, 0.82, 1.25], 0.02);
++        shaper.box([-0.16, 5.55, 0.02], [0.2, 1.16, 0.08]);
 +        shaper.beam([-0.02, 6.2, -0.02], [-0.02, 6.9, -0.72], 0.08, 0.05);
 +        if (shaper.detail === 1) {
 +          shaper.use("steel", [0.24, 0.22, 0.2]);
-+          for (const y of [5.12, 5.55, 5.98]) {
++          for (const y of [5.12, 5.98]) {
 +            shaper.box([-0.16, y, 0.075], [0.07, 0.07, 0.04]);
 +          }
 +        }
 +        if (count % 3 === 1) {
 +          shaper.use("steel", [0.42, 0.38, 0.33], 0.04);
-+          shaper.box([1.1, 5.4, 0.02], [0.44, 0.52, 0.07], { bevel: 0.03 });
++          shaper.box([1.1, 5.4, 0.02], [0.44, 0.52, 0.07]);
 +          shaper.use("steel", [0.2, 0.18, 0.17]);
 +          shaper.box([1.1, 5.4, 0.06], [0.26, 0.34, 0.03]);
 +        }
@@ -166,7 +1446,7 @@ index 0000000..cf854c8
 +    shaper.use("yellow", tint, 0.02);
 +    shaper.grid(rows.map(([out, height]) => { return ringOf(edge, out, height, 1); }), { isRound: true, isLevel: true });
 +  }
-+  shaper.use("pressed", RIM_TINT, 0.02);
++  shaper.use("steel", RIM_TINT, 0.02);
 +  let rim = RIM;
 +  if (shaper.detail < 0.4) {
 +    rim = [RIM[0], RIM[1], RIM[4], RIM[5]];
@@ -391,3 +1671,1280 @@ index 0000000..cf854c8
 +    { at: [-12.4, 48.6], yaw: 78, wide: 0.9, low: 3.9, high: 8.2 }, { at: [12.4, 25.4], yaw: -92, wide: 1, low: 3.6, high: 8.1 },
 +  ]);
 +}
++
++// A lower house: a band under a flat roof at `top`, and dark walls.
++export function buildLowHouse(shaper, corners, top) {
++  const edge = edgeAround(corners, { ...finenessFor(shaper), radius: 2.4 });
++  shaper.use("yellow", [0.95, 1.08, 1.75], 0.03);
++  const rows = [[-0.7, top - 1.9], [0, top - 1.8], [0.06, top - 1.1], [0, top - 0.6], [-0.7, top - 0.06], [-1, top]];
++  shaper.grid(rows.map(([out, height]) => { return ringOf(edge, out, height, 1); }), { isRound: true, isLevel: true });
++  shaper.use("steel", RIM_TINT, 0.03);
++  shaper.grid([[-1, top - 0.02], [-0.95, top + 0.5], [-1.15, top + 0.5], [-1.15, top - 0.02]].map(([out, height]) => { return ringOf(edge, out, height); }), { isRound: true, isHard: true });
++  const [[right, far], [, near], [left]] = corners;
++  shaper.use("slab", [1.1, 1.06, 0.98], 0.4);
++  shaper.box([(left + right) / 2, top - 0.1, (near + far) / 2], [right - left - 2.1, 0.24, far - near - 2.1]);
++  buildLowerWall(shaper, [left + 1.4, near + 1.4], [left + 1.4, far - 1.4]);
++  buildLowerWall(shaper, [left + 1.4, far - 1.4], [right - 1.4, far - 1.4]);
++  buildLowerWall(shaper, [right - 1.4, far - 1.4], [right - 1.4, near + 1.4]);
++  buildLowerWall(shaper, [right - 1.4, near + 1.4], [left + 1.4, near + 1.4]);
++}
+diff --git a/main-site/js/explore/rooms/reestablish-power-light.js b/main-site/js/explore/rooms/reestablish-power-light.js
+index 48b41a9..fc5217a 100644
+--- a/main-site/js/explore/rooms/reestablish-power-light.js
++++ b/main-site/js/explore/rooms/reestablish-power-light.js
+@@ -4,6 +4,11 @@
+ // The changes are made to the finished materials of this one visit, so the
+ // game's own shaders stay as they are.
+ 
++// Where the sun stands: high over the canyon, a little to the right, so that
++// everything which looks at the canyon is bright, and the right row throws a
++// narrow shade on the street (0m16 to 0m18).
++export const SUN = [0.1, 0.6, 0.79];
++
+ // How far from its middle, on the line from the town to the Spire, the land
+ // starts to be lost in the dust, and where it's gone.
+ const LAND_MIDDLE = -130;
+@@ -20,7 +25,7 @@ const HAZE_HERE = `
+     if (uSunShare > 0.0) {
+       dusty = dustBetween(cameraPosition.y, vPlace.y) * mix(1.3, 0.85, smoothstep(0.2, 0.8, toEye.y));
+       // The air in the canyon is clear, and the dust stands over the basin (10, 03).
+-      through = far * far / (far + 150.0) * 1.3;
++      through = far * far / (far + 90.0) * 1.75;
+     }
+     float thick = 1.0 - exp(-through * uAir * dusty);
+     if (uSunShare > 0.0) {
+@@ -104,7 +109,7 @@ const ROCK_PAINT_HERE = `
+     }
+     float greyer = dot(chips, vec3(0.4, 0.45, 0.15));
+     float even = mix(greyer, 0.3, 0.72);
+-    vec4 painted = vec4(mix(even * vec3(1.46, 0.79, 0.485), chips, 0.12), 1.0);
++    vec4 painted = vec4(mix(even * vec3(1.5, 0.83, 0.61), chips, 0.12), 1.0);
+     painted.rgb *= (0.7 + 0.55 * flecks.g) * (0.45 + 0.55 * gaps) * (0.94 + 0.14 * big.y) * (0.95 + 0.12 * small.y);
+     painted.rgb *= mix(1.0, (0.86 + 0.2 * broke) * (0.78 + 0.44 * finest.g), isClose) * (0.72 + 0.28 * tiny.x) * (0.94 + 0.12 * tiny.y);
+     // How far the stone stands out: worn blocks, ledges and chips.
+@@ -169,8 +174,9 @@ const ROCK_BUMPS = `
+     `;
+ // Out here the dust is paler than the red sand of the street (03, 13).
+ const DUST_WORDS = "vec3(0.5, 0.186, 0.108)";
+-const ROCK_DUST = "vec3(0.47, 0.235, 0.128)";
+-const BASIN_DUST = "vec3(0.56, 0.29, 0.15)";
++const ROCK_DUST = "vec3(0.48, 0.25, 0.165)";
++const STREET_DUST = "vec3(0.5, 0.232, 0.152)";
++const BASIN_DUST = "vec3(0.56, 0.32, 0.19)";
+ 
+ // How the scene's shader reads the depth in the sun's map of the town.
+ const SUN_DEPTH_WORDS = "inMap.z * 220.0 - 0.07";
+@@ -188,7 +194,7 @@ const ROCK_SUN = "sun = sunAt(vPlace, broken, grain) * sunFacing * smoothstep(0.
+ const SHADE_WORDS = "float total = 0.0;";
+ const SHADE_HERE = `float total = 0.0;
+     vec2 fromCliff = abs(place.xz - vec2(59.0, 82.0));
+-    float shadeReach = mix(1000.0, 30.0, step(fromCliff.x, 22.0) * step(fromCliff.y, 38.0));`;
++    float shadeReach = mix(46.0, 30.0, step(fromCliff.x, 22.0) * step(fromCliff.y, 38.0));`;
+ const SUN_TAPS_WORDS = "total += step(depth, stored.r + stored.g);";
+ const SUN_TAPS_HERE = "total += max(step(depth, stored.r + stored.g), step(stored.r + stored.g, depth - shadeReach));";
+ 
+@@ -202,7 +208,7 @@ function change(shader, words, ours) {
+ 
+ // The sky is browner and darker overhead, with long torn clouds (01, 02, 05).
+ const SKY_WORDS = "mix(vec3(0.86, 0.45, 0.2), vec3(0.14, 0.06, 0.044), pow(high, 0.5))";
+-const SKY_HERE = "mix(vec3(0.95, 0.485, 0.205), vec3(0.128, 0.058, 0.05), 1.0 - exp(-high * 4.6))";
++const SKY_HERE = "mix(vec3(0.95, 0.62, 0.385), vec3(0.21, 0.115, 0.1), 1.0 - exp(-high * 4.2))";
+ const CLOUD_WORDS = "colour *= 0.82 + dust * 0.4;";
+ const CLOUDS_HERE = `
+     vec2 drift = vec2(way.x, way.z) / (0.16 + max(0.0, way.y));
+@@ -227,7 +233,7 @@ export function dressScene(scene) {
+     for (const material of [thing.material].flat()) {
+       if (!dressed.has(material) && typeof material.fragmentShader === "string" && material.fragmentShader.includes(HAZE_WORDS)) {
+         dressed.add(material);
+-        material.fragmentShader = thinUpwards(material.fragmentShader);
++        material.fragmentShader = thinUpwards(material.fragmentShader).replace(DUST_WORDS, STREET_DUST);
+         material.needsUpdate = true;
+       } else if (!dressed.has(material) && typeof material.fragmentShader === "string" && material.fragmentShader.includes(CLOUD_WORDS)) {
+         dressed.add(material);
+@@ -238,6 +244,19 @@ export function dressScene(scene) {
+   });
+ }
+ 
++// Moves the sun of this visit. Every material of the scene shares its place and
++// the way into its map with `material`.
++export function turnSun(THREE, sun, material) {
++  material.uniforms.uSun.value.copy(sun);
++  material.uniforms.uSunMatrix.value.copy(sunMatrixFor(THREE, sun, { middle: [0, 0, 24], half: TOWN_HALF, depth: TOWN_DEPTH }));
++}
++
++// The colours of the shade in the street: cold blue from above.
++export function coolShade(material) {
++  material.uniforms.uSkyLight.value.setRGB(0.165, 0.19, 0.262);
++  material.uniforms.uGroundLight.value.setRGB(0.125, 0.104, 0.105);
++}
++
+ // A material of our own out of one of the scene's. `sunMap` is one of those
+ // made below, `changes` more pairs of words, `settings` other uniforms. With
+ // `isOneSided` its back isn't drawn.
+@@ -299,7 +318,7 @@ export function createOwnSurfaces(THREE, tools, landSun, spireSun) {
+       [ROCK_SUN_WORDS, ROCK_SUN],
+       [ROCK_BUMPS_BEFORE, `${ROCK_BUMPS}${ROCK_BUMPS_BEFORE}`],
+       ["void main() {", BLOCKS],
+-      ["even * vec3(1.46, 0.79, 0.485)", "even * vec3(1.4, 0.62, 0.36)"],
++      ["even * vec3(1.5, 0.83, 0.61)", "even * vec3(1.62, 0.92, 0.62)"],
+     ], {}, true),
+     glow: tools.materialFor("outside", "glow"),
+   };
+@@ -341,6 +360,7 @@ const TWO_CHANNELS = 1030;
+ 
+ // How deep the town's own map is, as in the scene's shader.
+ const TOWN_DEPTH = 220;
++const TOWN_HALF = 64;
+ // The map from above goes from HIGHEST down by SKY_DEPTH, and its numbers are
+ // heights over LOWEST, as in the scene's shader.
+ const HIGHEST = 48;
+@@ -381,9 +401,8 @@ function drawDepths(THREE, renderer, target, { matrix, depth, heightAt = 0 }, th
+   }
+ }
+ 
+-// A map of the sun's shadows for a part of the land: `middle` and `half` its
+-// size in metres. Nothing here moves, so it's drawn once.
+-export function createSunMap(THREE, sun, { middle, half, depth, size }) {
++// The way from a place into a map of the sun's shadows.
++function sunMatrixFor(THREE, sun, { middle, half, depth }) {
+   const front = sun.clone();
+   const right = new THREE.Vector3(0, 1, 0).cross(front).normalize();
+   const up = front.clone().cross(right);
+@@ -392,7 +411,13 @@ export function createSunMap(THREE, sun, { middle, half, depth, size }) {
+   for (const [axis, reach] of [[right, half], [up, half], [front.clone().multiplyScalar(-1), depth / 2]]) {
+     rows.push(axis.x / reach / 2, axis.y / reach / 2, axis.z / reach / 2, 0.5 - axis.dot(centre) / reach / 2);
+   }
+-  const matrix = new THREE.Matrix4().set(...rows, 0, 0, 0, 1);
++  return new THREE.Matrix4().set(...rows, 0, 0, 0, 1);
++}
++
++// A map of the sun's shadows for a part of the land: `middle` and `half` its
++// size in metres. Nothing here moves, so it's drawn once.
++export function createSunMap(THREE, sun, { middle, half, depth, size }) {
++  const matrix = sunMatrixFor(THREE, sun, { middle, half, depth });
+   const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, format: TWO_CHANNELS });
+   const texel = (half * 2) / size;
+   return {
+diff --git a/main-site/js/explore/rooms/reestablish-power-pillars.js b/main-site/js/explore/rooms/reestablish-power-pillars.js
+new file mode 100644
+index 0000000..d6c8859
+--- /dev/null
++++ b/main-site/js/explore/rooms/reestablish-power-pillars.js
+@@ -0,0 +1,81 @@
++// Explore: the cliff behind the yard on the right of Ishtar Chronoscopic
++// Analysis: tall layered pillars side by side with deep clefts between them,
++// flat slabs lying across their heads and broken stone at their feet.
++import { noiseAt } from "../../play/reestablish-power-scene-town.js";
++import { addBoulder } from "./reestablish-power-boulders.js";
++
++// Where they stand, as [x, z]; the open air is on the side of the street.
++const LINE = [[45.4, 5.4], [48.4, 11], [50, 25], [51, 44], [50, 57], [45.6, 65]];
++const SHAPES = { low: { around: 5, layers: 3 }, medium: { around: 7, layers: 5 }, high: { around: 10, layers: 8 } };
++
++// The same number between 0 and 1 for the same two numbers.
++function chance(first, second) {
++  const value = Math.sin(first * 83.3 + second * 191.9) * 31337.137;
++  return value - Math.floor(value);
++}
++
++// One pillar out of layers that stand out and back by turns.
++function addPillar(surface, quality, { x, z, wide, deep, foot, top, yaw, seed }) {
++  const { around, layers } = SHAPES[quality];
++  const [turnX, turnZ] = [Math.sin(yaw), Math.cos(yaw)];
++  const heights = [[foot, 0.42]];
++  let y = foot;
++  for (let layer = 0; layer < layers; layer += 1) {
++    const high = ((top - foot) / layers) * (0.75 + 0.5 * chance(seed + layer, 3));
++    const out = (chance(seed + layer, 7) - 0.45) * 0.9;
++    heights.push([y + high * 0.07, out], [Math.min(top, y + high * 0.93), out - 0.12], [Math.min(top, y + high), out - 0.55]);
++    y = Math.min(top, y + high);
++  }
++  heights.push([top + 0.5, -Math.min(wide, deep) * 0.42]);
++  const lean = [(chance(seed, 11) - 0.5) * 0.06, (chance(seed, 12) - 0.5) * 0.05];
++  surface.addNet(heights.map(([height, out]) => {
++    return Array.from({ length: around + 1 }, (unused, step) => {
++      const angle = ((step % around) / around) * Math.PI * 2 + chance(seed, 5);
++      // Nearly square, with worn corners.
++      const square = 1 / (Math.abs(Math.sin(angle)) ** 3.4 + Math.abs(Math.cos(angle)) ** 3.4) ** (1 / 3.4);
++      const worn = (noiseAt(Math.sin(angle) * 1.4 + seed, height * 0.33, Math.cos(angle) * 1.4) - 0.5) * 1.5;
++      const across = Math.sin(angle) * (square * (wide / 2) + out + worn) + lean[0] * (height - foot);
++      const along = Math.cos(angle) * (square * (deep / 2) + out + worn) + lean[1] * (height - foot);
++      let open = 0.92;
++      if (out < -0.4) {
++        open = 0.5;
++      }
++      const tone = 0.9 + 0.2 * chance(seed, Math.floor(height / 4));
++      return { place: [x + across * turnZ + along * turnX, height, z - across * turnX + along * turnZ], open, sand: 0.03 + 0.2 * Math.max(0, 1 - (height - foot) / 1.5), tint: [tone * 1.02, tone, tone * 0.98], spot: [1, open] };
++    });
++  }), { isRound: true });
++}
++
++// The whole row, from the wall of the yard to the lower house.
++export function buildPillars(surface, quality) {
++  let count = 0;
++  for (let index = 0; index < LINE.length - 1; index += 1) {
++    const [[fromX, fromZ], [toX, toZ]] = [LINE[index], LINE[index + 1]];
++    const long = Math.hypot(toX - fromX, toZ - fromZ);
++    const [wayX, wayZ] = [(toX - fromX) / long, (toZ - fromZ) / long];
++    const yaw = Math.atan2(-wayZ, wayX);
++    let along = 0;
++    while (along < long) {
++      count += 1;
++      const wide = 3 + 2.8 * chance(count, 1);
++      const back = (chance(count, 2) - 0.5) * 2.6;
++      const x = fromX + wayX * (along + wide / 2) + wayZ * back;
++      const z = fromZ + wayZ * (along + wide / 2) - wayX * back;
++      const top = 17 + 8 * chance(count, 4) - 6 * Math.max(0, (z - 46) / 18);
++      addPillar(surface, quality, { x, z, wide, deep: 5 + 2 * chance(count, 6), foot: -1.4, top, yaw, seed: count * 7.7 });
++      if (count % 2 === 0) {
++        // A slab across the heads of two.
++        addBoulder(surface, quality, { at: [x + 0.5, top + 0.1, z + wide * 0.4], size: [wide * 1.7, 1.5 + chance(count, 8), 8.4], yaw: yaw + (chance(count, 9) - 0.5) * 0.5, seed: count * 4.9, tone: 1.06 });
++        addBoulder(surface, quality, { at: [x + 1.4, top + 1.2, z + wide * 0.3], size: [wide * 1.2, 1.2, 6], yaw: yaw + (chance(count, 10) - 0.5) * 0.8, seed: count * 5.3, tone: 1 });
++      }
++      // Broken stone at the foot.
++      const stones = { low: 1, medium: 2, high: 4 }[quality];
++      for (let stone = 0; stone < stones; stone += 1) {
++        const size = 0.7 + 1.7 * chance(count, 20 + stone);
++        const away = 3.2 + 3.4 * chance(count, 30 + stone);
++        addBoulder(surface, "low", { at: [x - away, size * 0.22 - 0.1, z + (chance(count, 40 + stone) - 0.5) * wide * 1.6], size: [size * 1.3, size, size], yaw: chance(count, 50 + stone) * 3, seed: count * 3.7 + stone, tone: 0.96 });
++      }
++      along += wide * (0.98 + 0.12 * chance(count, 60));
++    }
++  }
++}
+diff --git a/main-site/js/explore/rooms/reestablish-power-spire.js b/main-site/js/explore/rooms/reestablish-power-spire.js
+index c299b8b..6ea7f9c 100644
+--- a/main-site/js/explore/rooms/reestablish-power-spire.js
++++ b/main-site/js/explore/rooms/reestablish-power-spire.js
+@@ -10,9 +10,8 @@ import { add } from "../../play/reestablish-power-scene-shapes.js";
+ // Where it stands, and where its foot is lost in the sand.
+ // Pictures 01, 04 and 05 put it here if they were taken with the usual wide view.
+ export const SPIRE_AT = [0, 0, -325];
+-// The middle of the round field beside its foot (03).
+-export const FIELD_AT = [152, 0, -335];
+-export const SPIRE_FOOT = -178;
++// It stands in the middle of a wide round place of rings, down in the basin.
++export const SPIRE_FOOT = -110;
+ export const DECK_HEIGHT = 242;
+ // How far each arm reaches from the middle.
+ export const ARM_REACH = 105;
+@@ -166,12 +165,12 @@ function pod(shaper, at, size) {
+ // grille under the platform (02, 04).
+ function buildFoot(shaper) {
+   shaper.use("spire", CONCRETE);
+-  wall(shaper, SPIRE_FOOT - 6, 45, 14, 35);
++  wall(shaper, SPIRE_FOOT - 6, 38, 14, 35);
+   // The raised plate down the middle and the thick corners, with joints.
+-  const levels = [SPIRE_FOOT - 6, -142, -110, -76, -44, -17];
++  const levels = [SPIRE_FOOT - 6, -92, -68, -44, -17];
+   for (let index = 0; index < levels.length - 1; index += 1) {
+     const [low, high] = [levels[index] + 0.35, levels[index + 1] - 0.35];
+-    const outAt = (y) => { return 45 - ((y - SPIRE_FOOT + 6) / (20 - SPIRE_FOOT)) * 10; };
++    const outAt = (y) => { return 38 - ((y - SPIRE_FOOT + 6) / (20 - SPIRE_FOOT)) * 3; };
+     let tint = CONCRETE;
+     if (index % 2 === 0) {
+       tint = [0.93, 0.87, 0.76];
+@@ -187,6 +186,11 @@ function buildFoot(shaper) {
+       shaper.use("spire", SHADED);
+       shaper.beam([side * (22 - index), high, outAt(high) + 0.9], [side * (outAt(high) - 4), high, outAt(high) + 0.9], 0.8);
+       shaper.beam([side * (22 - index), high - 9, outAt(high) + 1], [side * (outAt(high) - 5), high, outAt(high) + 0.9], 0.5);
++      // An open strip of lattice up each side of the pale panel.
++      shaper.use("spire", BLACK_STEEL);
++      wedge(shaper, low, [side * 26 - 3, side * 26 + 3, outAt(low) - 1, outAt(low) + 0.2], high, [side * 26 - 3, side * 26 + 3, outAt(high) - 1, outAt(high) + 0.2]);
++      shaper.use("spire", MESH_GREY);
++      zigzag(shaper, [side * 26 - 2.8, low, outAt(low) + 0.7], [side * 26 - 2.8, high, outAt(high) + 0.7], [5.6, 0, 0], 6, 0.6);
+     }
+   }
+   for (const side of [-1, 1]) {
+@@ -682,30 +686,30 @@ function buildDeck(shaper) {
+   });
+ }
+ 
+-// Masts on the rim of the round field, pieces of fence between them, and low
+-// pale ruins half under the sand (02 at its lower right, 13).
++// What stands on the rings round its foot: masts, two rails past the outer
++// ring, and what is left of a few old buildings out in the sand.
+ function buildFieldThings(shaper) {
+-  const count = 7;
++  const count = 14;
+   for (let index = 0; index < count; index += 1) {
+-    shaper.within({ at: [FIELD_AT[0], SPIRE_FOOT + 1, FIELD_AT[2]], yaw: (index * 360) / count + 14 }, () => {
+-      shaper.use("spire", STEEL);
+-      mast(shaper, [-1.2, 0, 97], [-1.2, 19, 97], 2.4, 3.4);
+-      shaper.box([0, 19.6, 95.8], [4.4, 1.2, 4.4]);
+-      if (index % 3 === 0) {
+-        return;
++    shaper.within({ at: [SPIRE_AT[0], SPIRE_FOOT + 1, SPIRE_AT[2]], yaw: (index * 360) / count + 14 }, () => {
++      if (index % 2 === 0) {
++        shaper.use("spire", STEEL);
++        mast(shaper, [-1.2, 0, 170], [-1.2, 17, 170], 2.4, 3.4);
++        shaper.box([0, 17.6, 168.8], [4.4, 1.2, 4.4]);
+       }
+       for (let part = 0; part < 6; part += 1) {
+         const [from, to] = [part, part + 1].map((step) => {
+-          const angle = (step / 6) * 0.76;
+-          return [Math.sin(angle) * 97, 0, Math.cos(angle) * 97];
++          const angle = (step / 6) * ((Math.PI * 2) / count);
++          return [Math.sin(angle), 0, Math.cos(angle)];
+         });
+-        shaper.beam(from, add(from, [0, 6.5, 0]), 0.5);
+-        shaper.beam(add(from, [0, 6.5, 0]), add(to, [0, 6.5, 0]), 0.4);
+-        shaper.beam(add(from, [0, 3.4, 0]), add(to, [0, 3.4, 0]), 0.3);
++        shaper.use("spire", SHADED);
++        for (const far of [167, 172]) {
++          shaper.beam([from[0] * far, 1.2, from[2] * far], [to[0] * far, 1.2, to[2] * far], 0.7);
++        }
+       }
+     });
+   }
+-  for (const [x, z, yaw, size] of [[262, -205, 12, 1], [292, -227, 18, 0.8], [286, -181, 12, 0.7], [-250, -325, -20, 1], [-282, -301, -24, 0.8], [196, -509, 40, 0.9]]) {
++  for (const [x, z, yaw, size] of [[232, -215, 12, 1], [262, -237, 18, 0.8], [-230, -325, -20, 1], [-262, -301, -24, 0.8], [196, -509, 40, 0.9]]) {
+     shaper.within({ at: [x, SPIRE_FOOT + 3, z], yaw, scale: size }, () => {
+       shaper.use("spire", WORN);
+       shaper.box([0, 0, 0], [24, 5, 14]);
+diff --git a/main-site/js/explore/rooms/reestablish-power-townside.js b/main-site/js/explore/rooms/reestablish-power-townside.js
+index 4a30608..5be91fa 100644
+--- a/main-site/js/explore/rooms/reestablish-power-townside.js
++++ b/main-site/js/explore/rooms/reestablish-power-townside.js
+@@ -1,20 +1,12 @@
+ // Explore: what the houses of Ishtar Chronoscopic Analysis have where the game
+-// never looks: their back walls, the shell of the tunnel, and what stands on
+-// their roofs and beside them in the pictures of the real place.
+-import { crate, drum, lattice, lyingTank, scatter } from "../../play/reestablish-power-scene-parts.js";
++// never looks: their back walls, the shell of the tunnel, and the deck and the
++// crates at the Spire's end. The houses themselves are in
++// reestablish-power-houses.js and what stands on them in -cabins.js.
++import { crate, scatter } from "../../play/reestablish-power-scene-parts.js";
+ import { createRandom } from "../../play/reestablish-power-scene-paint.js";
+-import { BUILDINGS, ROOF, groundAt } from "../../play/reestablish-power-scene-town.js";
++import { BUILDINGS, groundAt } from "../../play/reestablish-power-scene-town.js";
+ import { LIP_START, lipGroundAt } from "./reestablish-power-around.js";
+ 
+-// How high the cabins at the canyon end go, and the foot of the mast on them.
+-export const CABIN_TOP = 13.6;
+-const MAST = [-18.6, CABIN_TOP, 46.4];
+-const MAST_DARK = [0.13, 0.125, 0.13];
+-const MAST_STEEL = [0.27, 0.27, 0.28];
+-const FRAME = [0.34, 0.3, 0.27];
+-const CREAM = [1.42, 1.5, 1.42];
+-const DARK = [0.62, 0.62, 0.64];
+-
+ // The outer wall behind one house: plates between posts, a plinth, a rail of
+ // pipes, vents and a hatch, with short returns to the walls beside it.
+ function buildBack(shaper, { side, back, near, far }, openings) {
+@@ -82,192 +74,8 @@ function buildTunnelShell(shaper) {
+   }
+ }
+ 
+-/* The cabins on the roofs (01, 10). */
+-
+-// One wall of a cabin from [x, z] to [x, z], its front on the left-hand side:
+-// two rows of dark plates with crosses, pale ones at the corners. `cream` says
+-// how many pale columns stand at its start and its end, `gap` is a doorway:
+-// [from, to, height] in metres along it.
+-function buildCabinWall(shaper, from, to, [low, high], { cream = [1, 1], gap = null } = {}) {
+-  const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
+-  const right = [(to[0] - from[0]) / long, 0, (to[1] - from[1]) / long];
+-  const front = [-right[2], 0, right[0]];
+-  const tall = high - low;
+-  const count = Math.max(1, Math.round(long / 2.7));
+-  const wide = long / count;
+-  shaper.within({ at: [from[0], low, from[1]], right, up: [0, 1, 0], front }, () => {
+-    for (let column = 0; column < count; column += 1) {
+-      const middle = (column + 0.5) * wide;
+-      const isPale = column < cream[0] || column >= count - cream[1];
+-      for (const row of [0, 1]) {
+-        const isInGap = gap !== null && middle > gap[0] && middle < gap[1] && row * (tall / 2) < gap[2] - 0.2;
+-        if (isInGap) {
+-          continue;
+-        }
+-        const at = [middle, (row + 0.5) * (tall / 2), -0.16];
+-        const size = [wide - 0.05, tall / 2 - 0.06, 0.28];
+-        if (isPale) {
+-          shaper.use("yellow", CREAM, 0.03);
+-          shaper.box(at, size, { bevel: 0.05 });
+-        } else {
+-          shaper.use("cells", DARK, 0.03);
+-          shaper.box(at, size, { bevel: 0.05, cells: { front: "braced", back: "braced" } });
+-        }
+-      }
+-      shaper.use("steel", FRAME, 0.05);
+-      shaper.box([column * wide, tall / 2, -0.1], [0.14, tall, 0.3]);
+-    }
+-    shaper.use("steel", FRAME, 0.05);
+-    shaper.box([long, tall / 2, -0.1], [0.16, tall, 0.32]);
+-    for (const [y, thick] of [[tall / 2, 0.12], [tall - 0.1, 0.26]]) {
+-      shaper.box([long / 2, y, -0.08], [long, thick, 0.32]);
+-    }
+-    if (gap === null || gap[0] > 0.1) {
+-      shaper.box([long / 2, 0.12, -0.06], [long, 0.24, 0.36]);
+-    }
+-    // A shut door with its vent, a little left of the middle.
+-    if (gap === null && count > 3) {
+-      const x = (Math.floor(count / 2) - 0.5) * wide;
+-      shaper.use("steel", [0.42, 0.38, 0.35], 0.06);
+-      shaper.box([x, tall * 0.43, 0.04], [wide * 0.86, tall * 0.8, 0.16], { bevel: 0.05 });
+-      shaper.use("steel", [0.2, 0.18, 0.17], 0.03);
+-      shaper.box([x, tall * 0.42, 0.11], [wide * 0.66, tall * 0.66, 0.08]);
+-      shaper.use("cells", [0.8, 0.76, 0.7]);
+-      shaper.box([x, tall * 0.9, 0.07], [wide * 0.86, tall * 0.13, 0.2], { cells: { front: "vent" } });
+-    }
+-  });
+-}
+-
+-// One of the wide black drums with an orange ring on the cabins.
+-function buildRingDrum(shaper, [x, y, z], radius) {
+-  shaper.use("steel", [0.17, 0.155, 0.15], 0.03);
+-  shaper.turned([x, y, z], [[radius * 0.9, 0], [radius * 1.02, 0.35], [radius * 0.98, 0.8], [radius * 0.94, 0.86]], 32);
+-  shaper.use("steel", [1.9, 0.82, 0.3], 0.04);
+-  shaper.turned([x, y, z], [[radius * 0.955, 0.86], [radius * 0.965, 1.22]], 32);
+-  shaper.use("steel", [0.4, 0.34, 0.3], 0.2);
+-  shaper.turned([x, y, z], [[radius, 1.2], [radius * 1.01, 1.36], [radius * 0.94, 1.42], [radius * 0.6, 1.36], [0.02, 1.34]], 32, { isHard: true });
+-}
+-
+-// A cabin: its walls, a flat roof with a rim and the drums on it.
+-function buildCabin(shaper, [left, right, near, far], top, { canyon, spire, street, back, drums }) {
+-  const levels = [ROOF, top];
+-  buildCabinWall(shaper, [left, far], [right, far], levels, canyon);
+-  buildCabinWall(shaper, [right, near], [left, near], levels, spire);
+-  buildCabinWall(shaper, [right, far], [right, near], levels, back);
+-  buildCabinWall(shaper, [left, near], [left, far], levels, street);
+-  const middle = [(left + right) / 2, top, (near + far) / 2];
+-  shaper.use("slab", [0.92, 0.86, 0.78], 0.24);
+-  shaper.box(middle, [right - left - 0.1, 0.24, far - near - 0.1]);
+-  shaper.use("steel", [0.5, 0.43, 0.36], 0.14);
+-  for (const [x, z, wide, long] of [[left, middle[2], 0.4, far - near + 0.4], [right, middle[2], 0.4, far - near + 0.4], [middle[0], near, right - left + 0.4, 0.4], [middle[0], far, right - left + 0.4, 0.4]]) {
+-    shaper.box([x, top + 0.1, z], [wide, 0.36, long], { bevel: 0.08 });
+-  }
+-  for (const [x, z, radius] of drums) {
+-    buildRingDrum(shaper, [x, top + 0.1, z], radius);
+-  }
+-}
+-
+-// Two dark plates side by side that lean out of the mast, ribbed, on two arms.
+-function buildMastPlates(shaper, wide) {
+-  shaper.use("steel", MAST_DARK, 0.02);
+-  for (const side of [-1, 1]) {
+-    shaper.within({ at: [(side * wide) / 4, 0, 0], yaw: side * 9 }, () => {
+-      shaper.use("steel", MAST_DARK, 0.02);
+-      shaper.box([0, 0, 0], [wide / 2 - 0.08, 2.9, 0.34], { bevel: 0.07 });
+-      shaper.use("steel", [0.27, 0.26, 0.26], 0.02);
+-      for (const edge of [-1, 1]) {
+-        shaper.box([edge * (wide / 4 - 0.16), 0, 0.2], [0.14, 2.94, 0.14]);
+-        shaper.box([0, edge * 1.4, 0.2], [wide / 2, 0.13, 0.14]);
+-      }
+-      shaper.beam([0, 0.7, -0.1], [side * 0.3, 0.5, -1.5], 0.17);
+-      shaper.beam([0, -0.8, -0.1], [side * 0.3, -0.2, -1.5], 0.13);
+-    });
+-  }
+-}
+-
+-// The dark mast over the canyon end of the left row: an open frame on four
+-// legs, rows of tilted plates on three sides of it, and on the corner nearest
+-// to the street a thin lattice with a bundle of plates, held by stays (01, 02).
+-function buildMast(shaper, [x, foot, z]) {
+-  const [half, tall] = [2.9, 15];
+-  shaper.within({ at: [x, foot, z], yaw: 9 }, () => {
+-    shaper.use("steel", MAST_STEEL);
+-    const corners = [[-half, -half], [half, -half], [half, half], [-half, half]];
+-    corners.forEach(([cornerX, cornerZ]) => {
+-      const inX = cornerX - Math.sign(cornerX) * 0.95;
+-      shaper.beam([cornerX, 0, cornerZ], [cornerX, tall, cornerZ], 0.32);
+-      shaper.beam([inX, 0, cornerZ], [inX, tall, cornerZ], 0.16);
+-      for (let step = 0; step < 13; step += 1) {
+-        const [low, high] = [(step * tall) / 13, ((step + 1) * tall) / 13];
+-        shaper.beam([cornerX, low, cornerZ], [inX, high, cornerZ], 0.09);
+-        shaper.beam([cornerX, high, cornerZ], [inX, high, cornerZ], 0.09);
+-      }
+-    });
+-    for (const y of [1.1, 7.6, 13.6, tall]) {
+-      for (const side of [-half, half]) {
+-        shaper.beam([-half, y, side], [half, y, side], 0.28);
+-        shaper.beam([side, y, -half], [side, y, half], 0.28);
+-      }
+-    }
+-    shaper.beam([-half, tall, -half], [half, tall, half], 0.18);
+-    // The sides that carry plates; the one to the canyon stays open.
+-    for (const y of [0.7, 6.1, 12.2]) {
+-      for (const turned of [-104, 180, 104]) {
+-        shaper.within({ at: [0, y, 0], yaw: turned }, () => {
+-          shaper.within({ at: [0, 0, half + 1.25], tilt: 11 }, () => { buildMastPlates(shaper, 5.2); });
+-        });
+-      }
+-    }
+-    // The thin lattice on the corner, its stays and the bundle of plates.
+-    const [topX, topZ] = [half - 0.5, half - 0.6];
+-    shaper.use("steel", MAST_STEEL);
+-    lattice(shaper, [topX, tall, topZ], [topX, tall + 3.4, topZ], 0.9, 4, 0.12);
+-    for (const [cornerX, cornerZ] of [[-half, half], [-half, -half], [half, -half]]) {
+-      shaper.beam([cornerX, tall, cornerZ], [topX, tall + 3.1, topZ], 0.13);
+-    }
+-    for (let side = 0; side < 6; side += 1) {
+-      for (const y of [tall + 4.7, tall + 7.4]) {
+-        shaper.within({ at: [topX, y, topZ], yaw: side * 60 }, () => {
+-          shaper.use("steel", MAST_DARK, 0.02);
+-          shaper.box([0, 0, 1.02], [1.08, 2.55, 0.24], { bevel: 0.06 });
+-          shaper.use("steel", [0.27, 0.26, 0.26], 0.02);
+-          shaper.box([0, 0, 1.16], [0.1, 2.5, 0.08]);
+-        });
+-      }
+-    }
+-    shaper.use("steel", MAST_DARK, 0.02);
+-    shaper.box([topX, tall + 6, topZ], [1.3, 5.6, 1.3]);
+-    shaper.use("glow", [0.55, 0.85, 2.6]);
+-    for (const y of [1.1, 7.6, 13.6]) {
+-      for (const side of [-half, half]) {
+-        shaper.box([side, y, half + 0.22], [0.15, 0.15, 0.15]);
+-        shaper.box([side, y, -half - 0.22], [0.15, 0.15, 0.15]);
+-      }
+-    }
+-  });
+-}
+-
+ /* What stands beside the houses. */
+ 
+-// A low house without rooms behind the right row (10, at its left edge): dark
+-// plates below, a bent yellow band with cut corners, and a flat roof.
+-function buildAnnexe(shaper, [left, right, near, far], high) {
+-  const ring = (out, y) => {
+-    const [west, east, north, south] = [left - out, right + out, near - out, far + out];
+-    const cut = 2.2 + out * 0.6;
+-    return [[west + cut, y, south], [east - cut, y, south], [east, y, south - cut], [east, y, north + cut], [east - cut, y, north], [west + cut, y, north], [west, y, north + cut], [west, y, south - cut]];
+-  };
+-  shaper.use("yellow", [1.05, 1.05, 1], 0.03);
+-  shaper.grid([ring(0, high - 2.2), ring(1.2, high - 2.1), ring(1.35, high - 0.9), ring(0.5, high)], { isRound: true, isHard: true, isLevel: true });
+-  shaper.use("pressed", [1, 1, 1], 0.03);
+-  shaper.grid([ring(0.3, high - 0.05), ring(0.3, high + 0.6), ring(0.05, high + 0.6), ring(0.05, high - 0.1)], { isRound: true, isHard: true });
+-  shaper.use("slab", [1.05, 1, 0.92], 0.55);
+-  shaper.box([(left + right) / 2, high - 0.1, (near + far) / 2], [right - left - 0.1, 0.24, far - near - 0.1]);
+-  for (const [from, to] of [[[left, far], [right, far]], [[right, far], [right, near]], [[right, near], [left, near]], [[left, near], [left, far]]]) {
+-    buildCabinWall(shaper, from, to, [-0.8, high - 2], { cream: [0, 0] });
+-  }
+-}
+-
+ // The low deck of dark steel at the Spire end, with its steps and a cabinet (05, 07).
+ function buildSpireDeck(shaper) {
+   const top = 1.35;
+@@ -332,100 +140,6 @@ function buildLipThings(shaper) {
+   scatter(shaper, random, [-34, 36, -34, -20], { stones: 60, plants: 34 }, place, isFree);
+ }
+ 
+-// Crates under a dark green sheet that hangs to the ground in folds (01, 06).
+-function buildSheet(shaper, [x, z], [wide, long, high], yaw) {
+-  const steps = Math.round(20 + 28 * shaper.detail);
+-  const ring = (y, out, folds) => {
+-    return Array.from({ length: steps }, (unused, step) => {
+-      const angle = (step / steps) * Math.PI * 2;
+-      const [across, along] = [Math.sin(angle), Math.cos(angle)];
+-      // A square with round corners, wavy where the cloth hangs free.
+-      const reach = 1 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2;
+-      const wave = folds * (Math.sin(angle * 7 + 1.3) * 0.5 + Math.sin(angle * 12.4 + x) * 0.32);
+-      const sag = 0.07 * Math.sin(angle * 3 + z);
+-      return [across * reach * (wide / 2 + out) + across * wave, y + sag * Math.min(1, y), along * reach * (long / 2 + out) + along * wave];
+-    });
+-  };
+-  shaper.within({ at: [x, groundAt(x, z) - 0.05, z], yaw }, () => {
+-    shaper.use("steel", [0.46, 0.66, 0.47], 0.06);
+-    const rows = [ring(0, 0.62, 0.42), ring(0.12, 0.42, 0.34), ring(high * 0.4, 0.17, 0.2), ring(high * 0.82, 0.05, 0.08), ring(high * 0.97, -0.06, 0.03), ring(high, -0.3, 0), ring(high + 0.02, -wide * 0.35, 0)];
+-    rows.push(ring(high - 0.03, -wide / 2 + 0.03, 0));
+-    shaper.grid(rows, { isRound: true });
+-  });
+-}
+-
+-// Two dark flaps that stand up past the band at a corner of a house, on a rod (01).
+-function buildFlaps(shaper, side, z) {
+-  for (const [along, lean, low, high] of [[0, 3, 3.9, 8.7], [0.75, -5, 4, 8.3]]) {
+-    shaper.within({ at: [side * 11.15, 0, z + along], roll: side * lean, yaw: side * 12 }, () => {
+-      shaper.use("steel", [0.14, 0.13, 0.135], 0.02);
+-      shaper.box([0, (low + high) / 2, 0], [0.84, high - low, 0.12], { bevel: 0.04 });
+-      shaper.use("steel", [0.3, 0.28, 0.27], 0.03);
+-      shaper.box([-0.36, (low + high) / 2, 0.09], [0.08, high - low - 0.1, 0.08]);
+-      shaper.box([0.36, (low + high) / 2, 0.09], [0.08, high - low - 0.1, 0.08]);
+-      shaper.box([0, low + 0.9, 0.09], [0.84, 0.1, 0.08]);
+-      shaper.box([0, high - 0.8, 0.09], [0.84, 0.1, 0.08]);
+-    });
+-    shaper.beam([side * 11.3, 6.1, z + along], [side * 12.4, 6.1, z + along], 0.14);
+-  }
+-}
+-
+-// A yellow frame somebody took off a machine, with a hose lying by it (01, 10).
+-function buildFrame(shaper, [x, z], yaw) {
+-  const y = groundAt(x, z) + 0.09;
+-  shaper.within({ at: [x, y, z], yaw }, () => {
+-    shaper.use("steel", [1.5, 0.92, 0.36], 0.12);
+-    for (const across of [-0.62, 0.62]) {
+-      shaper.beam([-1.6, 0, across], [1.6, 0, across], 0.13);
+-    }
+-    for (const along of [-1.55, -0.6, 0.35, 1.55]) {
+-      shaper.beam([along, 0.02, -0.62], [along, 0.02, 0.62], 0.11);
+-    }
+-    shaper.beam([-0.6, 0.06, -0.6], [0.35, 0.06, 0.6], 0.09);
+-    shaper.beam([0.1, 0, 0.4], [0.1, 0.5, 0.4], 0.12);
+-    shaper.beam([-1.1, 0, -0.3], [-1.1, 0.34, -0.3], 0.12);
+-    shaper.use("steel", [0.3, 0.29, 0.28], 0.1);
+-    shaper.box([-0.1, 0.1, 0], [0.9, 0.2, 0.5], { bevel: 0.05, yaw: 14 });
+-    shaper.use("steel", [0.1, 0.095, 0.095], 0.04);
+-    const coil = Array.from({ length: 26 }, (unused, step) => {
+-      const angle = step * 0.62;
+-      const reach = 0.62 + 0.1 * Math.sin(step * 1.7);
+-      return [-2.7 + Math.sin(angle) * reach, 0.02 + 0.035 * Math.sin(step * 0.9), Math.cos(angle) * reach * 0.8];
+-    });
+-    shaper.tube([...coil, [-1.7, 0.02, 1.1], [-0.4, 0.02, 1.35], [1.2, 0.02, 1.1], [2.6, 0.02, 1.5]], 0.075, { sides: 7 });
+-  });
+-}
+-
+-// A dark plate with a cross pressed into it, lying where it fell (01, 06).
+-function buildFallenPlate(shaper, [x, z], size, yaw) {
+-  shaper.within({ at: [x, groundAt(x, z) + 0.07, z], yaw, tilt: 1.5, roll: -1 }, () => {
+-    shaper.use("steel", [0.17, 0.16, 0.165], 0.16);
+-    shaper.box([0, 0, 0], [size, 0.2, size], { bevel: 0.05 });
+-    shaper.use("steel", [0.26, 0.24, 0.24], 0.1);
+-    const half = size / 2 - 0.12;
+-    shaper.beam([-half, 0.12, -half], [half, 0.12, half], 0.2, 0.08);
+-    shaper.beam([-half, 0.12, half], [half, 0.12, -half], 0.2, 0.08);
+-    for (const edge of [-half, half]) {
+-      shaper.beam([edge, 0.12, -half], [edge, 0.12, half], 0.14, 0.1);
+-      shaper.beam([-half, 0.12, edge], [half, 0.12, edge], 0.14, 0.1);
+-    }
+-  });
+-}
+-
+-// What lies about in the street.
+-function buildStreetThings(shaper) {
+-  buildSheet(shaper, [-9.6, 57.4], [4.6, 3.6, 2.3], 14);
+-  buildSheet(shaper, [10.2, 27], [2.9, 2.5, 1.9], -8);
+-  for (const [side, z] of [[-1, 47.6], [1, 47.4], [1, 40.2], [-1, 14.4], [1, 14.6]]) {
+-    buildFlaps(shaper, side, z);
+-  }
+-  buildFrame(shaper, [8.2, 46.5], -12);
+-  buildFrame(shaper, [-8.6, 45], 21);
+-  for (const [x, z, size, yaw] of [[-5.4, 51, 3, 24], [7.6, 56.4, 3.4, 38], [-15, 60.5, 2.8, 8]]) {
+-    buildFallenPlate(shaper, [x, z], size, yaw);
+-  }
+-}
+-
+ // Builds it all with the town's own paints.
+ export function buildTownside(shaper) {
+   buildBack(shaper, BUILDINGS.leftSpire, [[9, 15]]);
+@@ -433,26 +147,6 @@ export function buildTownside(shaper) {
+   buildBack(shaper, BUILDINGS.rightSpire, []);
+   buildBack(shaper, BUILDINGS.rightCanyon, []);
+   buildTunnelShell(shaper);
+-  buildCabin(shaper, [-28.6, -13.9, 43, 49.7], CABIN_TOP, {
+-    canyon: { cream: [1, 1], gap: [5.4, 10.8, 3.4] }, spire: { cream: [0, 1], gap: [0.1, 12.2, 3.4] }, street: { cream: [0, 0] }, back: { cream: [1, 0] },
+-    drums: [[-26, 45.4, 2], [-26.4, 48, 0.9]],
+-  });
+-  buildMast(shaper, MAST);
+-  buildCabin(shaper, [13.9, 29.6, 42.2, 49.9], CABIN_TOP, {
+-    canyon: { cream: [1, 0] }, spire: { cream: [0, 1], gap: [0.1, 15.6, 3.4] }, street: { cream: [0, 1], gap: [0.1, 4.2, 3.4] }, back: { cream: [0, 0] },
+-    drums: [[17.2, 46.4, 2.1], [23, 46.2, 2.1], [27.8, 46.6, 1.5]],
+-  });
+-  buildCabin(shaper, [22.7, 29.5, 25.3, 37], 12.6, {
+-    canyon: { cream: [0, 1] }, spire: { cream: [2, 0] }, street: { cream: [1, 0] }, back: { cream: [0, 0] },
+-    drums: [[26, 28.6, 1.8], [26.2, 33.4, 1.8]],
+-  });
+-  buildAnnexe(shaper, [34, 45.5, 11, 23], 6.4);
+-  lyingTank(shaper, [39.6, 6.5, 22.4], 2.7, 10.5, { tint: [0.4, 0.36, 0.33] });
+-  buildAnnexe(shaper, [33.5, 46.5, 27.5, 48], 7);
+-  for (const [x, z] of [[37, 31.4], [37.2, 35.6], [37, 39.8]]) {
+-    drum(shaper, [x, 7, z], 1.7, 1.9);
+-  }
+   buildSpireDeck(shaper);
+   buildLipThings(shaper);
+-  buildStreetThings(shaper);
+ }
+diff --git a/main-site/js/explore/rooms/reestablish-power-yard.js b/main-site/js/explore/rooms/reestablish-power-yard.js
+new file mode 100644
+index 0000000..8025480
+--- /dev/null
++++ b/main-site/js/explore/rooms/reestablish-power-yard.js
+@@ -0,0 +1,469 @@
++// Explore: the ground round the houses of Ishtar Chronoscopic Analysis: what
++// lies about where the street begins, the open gap in the right row and the
++// sandy yard behind it, and the round tunnel of quilted cloth to the ravine.
++import { add } from "../../play/reestablish-power-scene-shapes.js";
++import { createRandom } from "../../play/reestablish-power-scene-paint.js";
++import { crate, lattice, scatter } from "../../play/reestablish-power-scene-parts.js";
++import { groundAt, noiseAt } from "../../play/reestablish-power-scene-town.js";
++
++// The low yellow wall in the yard, whose top one can stand on: [left, right,
++// near, far] and its height.
++export const YARD_WALL = { box: [30, 38.4, 10.6, 14.8], top: 2.2 };
++const GREY = [0.58, 0.6, 0.62];
++const DARK = [0.16, 0.16, 0.175];
++
++// How high the sand lies, never the hole under a house.
++function sandAt(x, z) {
++  return Math.max(-0.5, groundAt(x, z));
++}
++
++// A grey vented box with a small cage of bars beside it.
++function buildVentBox(shaper, [x, z], [wide, high, deep], yaw, hasCage = false) {
++  shaper.within({ at: [x, sandAt(x, z) - 0.1, z], yaw }, () => {
++    shaper.use("steel", GREY, 0.05);
++    shaper.box([0, high / 2, 0], [wide, high, deep], { bevel: 0.08 });
++    shaper.use("steel", DARK, 0.03);
++    shaper.box([0, high * 0.94, 0], [wide + 0.12, 0.16, deep + 0.12], { bevel: 0.04 });
++    for (let index = 0; index < 6; index += 1) {
++      shaper.box([-wide * 0.16, high * (0.26 + index * 0.1), deep / 2 + 0.03], [wide * 0.5, 0.07, 0.06]);
++    }
++    shaper.use("steel", [0.36, 0.38, 0.4], 0.03);
++    shaper.box([wide * 0.3, high * 0.5, deep / 2 + 0.04], [wide * 0.22, high * 0.6, 0.08], { bevel: 0.02 });
++    if (hasCage) {
++      shaper.use("steel", [0.8, 0.8, 0.78], 0.03);
++      for (let index = 0; index <= 6; index += 1) {
++        const across = wide / 2 + 0.16 + index * 0.16;
++        shaper.beam([across, 0, deep / 2], [across, high * 0.86, deep / 2], 0.045);
++      }
++      for (const share of [0.02, 0.43, 0.86]) {
++        shaper.beam([wide / 2, high * share, deep / 2], [wide / 2 + 1.2, high * share, deep / 2], 0.05);
++      }
++    }
++  });
++}
++
++// A crate of plain grey plates with crosses, one of them foil if asked (0m18).
++function buildGreyCrate(shaper, [x, up, z], yaw, isFoil = false) {
++  if (isFoil) {
++    crate(shaper, [x, up, z], { yaw, foil: ["left", "right", "front", "back"], sand: 0.03 });
++    return;
++  }
++  shaper.within({ at: [x, up, z], yaw }, () => {
++    shaper.use("steel", GREY, 0.03);
++    shaper.box([0, 1, 0], [1.9, 1.9, 1.9], { bevel: 0.05 });
++    if (shaper.detail < 0.4) {
++      return;
++    }
++    shaper.use("steel", [0.4, 0.42, 0.44], 0.04);
++    for (const turned of [0, 90, 180, 270]) {
++      shaper.within({ at: [0, 1, 0], yaw: turned }, () => {
++        shaper.beam([-0.8, -0.8, 0.96], [0.8, 0.8, 0.96], 0.14, 0.05);
++        shaper.beam([-0.8, 0.8, 0.955], [0.8, -0.8, 0.955], 0.14, 0.05);
++        shaper.box([0, 0, 0.97], [0.42, 0.42, 0.08], { bevel: 0.02 });
++        shaper.box([-0.93, 0, 0.94], [0.14, 2, 0.14]);
++        shaper.box([0, 0.93, 0.94], [1.8, 0.13, 0.14]);
++        shaper.box([0, -0.93, 0.94], [1.8, 0.13, 0.14]);
++      });
++    }
++  });
++}
++
++// Something big under a dark green sheet that falls to the ground in folds.
++function buildSheet(shaper, [x, z], [wide, long, high], yaw) {
++  const steps = Math.round(16 + 32 * shaper.detail);
++  const ring = (y, out, folds) => {
++    return Array.from({ length: steps }, (unused, step) => {
++      const angle = (step / steps) * Math.PI * 2;
++      const [across, along] = [Math.sin(angle), Math.cos(angle)];
++      const reach = 1 / (Math.abs(across) ** 5 + Math.abs(along) ** 5) ** 0.2;
++      const wave = folds * (Math.sin(angle * 7 + 1.3) * 0.5 + Math.sin(angle * 13 + x) * 0.32);
++      const sag = 0.1 * Math.sin(angle * 3 + z);
++      return [across * reach * (wide / 2 + out) + across * wave, y + sag * Math.min(1, y), along * reach * (long / 2 + out) + along * wave];
++    });
++  };
++  shaper.within({ at: [x, sandAt(x, z) - 0.05, z], yaw }, () => {
++    shaper.use("steel", [0.3, 0.52, 0.45], 0.04);
++    shaper.grid([ring(0, 0.62, 0.42), ring(0.12, 0.42, 0.34), ring(high * 0.4, 0.17, 0.2), ring(high * 0.82, 0.05, 0.08), ring(high * 0.97, -0.06, 0.03), ring(high, -0.3, 0), ring(high + 0.06, -wide * 0.3, 0), ring(high - 0.02, -Math.min(wide, long) / 2 + 0.03, 0)], { isRound: true });
++  });
++}
++
++// A flat plate in the sand: a grey frame, and in it a dark lid with a cross, or
++// sand. It lies flat, so its top stands clear of the slabs.
++function buildFramedPlate(shaper, [x, z], [wide, long], yaw, isSandy = false) {
++  shaper.within({ at: [x, sandAt(x, z) + 0.05, z], yaw }, () => {
++    shaper.use("steel", [0.5, 0.5, 0.5], 0.1);
++    for (const side of [-1, 1]) {
++      shaper.box([(side * (wide - 0.22)) / 2, 0.04, 0], [0.22, 0.2, long], { bevel: 0.03 });
++      shaper.box([0, 0.035, (side * (long - 0.22)) / 2], [wide - 0.4, 0.19, 0.22], { bevel: 0.03 });
++    }
++    if (isSandy) {
++      shaper.use("slab", [1, 1, 1], 0.95);
++      shaper.box([0, 0, 0], [wide - 0.3, 0.12, long - 0.3]);
++      return;
++    }
++    shaper.use("steel", [0.2, 0.2, 0.215], 0.08);
++    shaper.box([0, 0, 0], [wide - 0.3, 0.12, long - 0.3]);
++    shaper.use("steel", [0.36, 0.36, 0.38], 0.08);
++    const [halfWide, halfLong] = [wide / 2 - 0.3, long / 2 - 0.3];
++    shaper.beam([-halfWide, 0.075, -halfLong], [halfWide, 0.075, halfLong], 0.2, 0.06);
++    shaper.beam([-halfWide, 0.07, halfLong], [halfWide, 0.07, -halfLong], 0.2, 0.06);
++  });
++}
++
++// A yellow frame somebody took off a machine (0m17, 1m17).
++function buildYellowFrame(shaper, [x, z], yaw, [wide, long]) {
++  shaper.within({ at: [x, sandAt(x, z) + 0.14, z], yaw }, () => {
++    shaper.use("steel", [0.26, 0.25, 0.26], 0.1);
++    shaper.box([0, 0, 0], [wide - 0.2, 0.08, long - 0.2]);
++    shaper.use("steel", [1.5, 1.02, 0.44], 0.08);
++    for (const side of [-1, 1]) {
++      shaper.beam([(side * wide) / 2, 0.06, -long / 2], [(side * wide) / 2, 0.06, long / 2], 0.13);
++      shaper.beam([-wide / 2, 0.06, (side * long) / 2], [wide / 2, 0.06, (side * long) / 2], 0.13);
++      for (const share of [-0.42, -0.14, 0.14, 0.42]) {
++        shaper.box([(side * wide) / 2, 0.2, share * long], [0.18, 0.2, 0.18], { bevel: 0.02 });
++      }
++    }
++    for (const share of [-0.22, 0.22]) {
++      shaper.beam([-wide / 2, 0.07, share * long], [wide / 2, 0.07, share * long], 0.1);
++    }
++  });
++}
++
++// A coil of dark hose with its loose end.
++function buildCoil(shaper, [x, z], way) {
++  const y = sandAt(x, z) + 0.08;
++  const places = Array.from({ length: Math.round(20 + 34 * shaper.detail) }, (unused, step) => {
++    const angle = step * (0.86 - 0.44 * shaper.detail);
++    const reach = 1.1 + 0.2 * Math.sin(step * 0.83);
++    return [x + Math.sin(angle) * reach, y + 0.05 * Math.sin(step * 0.9) + step * 0.002, z + Math.cos(angle) * reach * 0.72];
++  });
++  shaper.use("steel", [0.12, 0.125, 0.14], 0.03);
++  shaper.tube([...places, [x + way * 2.2, y, z + 1], [x + way * 3.6, y, z + 0.4], [x + way * 5, y, z + 1.2]], 0.06, { sides: 6 });
++}
++
++// A long dark drain across the street with a rib every hand's breadth.
++function buildDrain(shaper, z) {
++  shaper.use("steel", [0.3, 0.3, 0.3], 0.1);
++  shaper.box([0.4, 0.05, z], [15, 0.09, 0.5]);
++  shaper.use("steel", [0.09, 0.09, 0.1], 0.05);
++  shaper.box([0.4, 0.075, z], [14.8, 0.07, 0.3]);
++  if (shaper.detail < 0.4) {
++    return;
++  }
++  shaper.use("steel", [0.36, 0.36, 0.36], 0.08);
++  const count = Math.round(70 * shaper.detail);
++  for (let index = 0; index < count; index += 1) {
++    shaper.box([-7 + (14.8 * (index + 0.5)) / count, 0.105, z], [0.07, 0.05, 0.3]);
++  }
++}
++
++// The thin joints between the big pale slabs of the street.
++function buildJoints(shaper) {
++  shaper.use("steel", [0.2, 0.18, 0.17], 0.02);
++  for (const x of [-5.4, 0.5, 6.2]) {
++    for (let z = 17; z < 103; z += 5.2) {
++      const [start, end] = [z, z + 5.2];
++      const at = (along) => { return [x, sandAt(x, along) + 0.03, along]; };
++      shaper.beam(at(start), at(end), 0.05, 0.03);
++    }
++  }
++  for (let z = 19; z < 103; z += 5.7) {
++    for (let x = -7.6; x < 7.6; x += 3.8) {
++      const at = (across) => { return [across, sandAt(across, z) + 0.032, z]; };
++      shaper.beam(at(x), at(x + 3.8), 0.05, 0.03);
++    }
++  }
++}
++
++// What lies about where the street begins (0m14 to 0m18).
++function buildStreetStart(shaper) {
++  buildSheet(shaper, [-14.4, 87.6], [4.6, 5, 2.7], 12);
++  buildSheet(shaper, [10.6, 53.6], [3.4, 2.8, 2.2], -6);
++  buildVentBox(shaper, [-12.6, 78.6], [2.6, 2.3, 1.5], 4, true);
++  buildVentBox(shaper, [14.8, 78.2], [2.4, 2, 1.4], -5, true);
++  buildGreyCrate(shaper, [18, sandAt(18, 78.6), 78.6], 6);
++  buildFramedPlate(shaper, [9.4, 88], [4.2, 4.2], 10);
++  buildFramedPlate(shaper, [13.6, 92.4], [4.6, 4], -8, true);
++  buildFramedPlate(shaper, [-6.4, 77], [4.8, 3.6], 14);
++  buildFramedPlate(shaper, [-5.6, 58.8], [3.4, 2.8], 16);
++  buildFramedPlate(shaper, [5.8, 54.8], [3.6, 3], 24);
++  buildYellowFrame(shaper, [10.4, 76.6], 82, [1.7, 4.6]);
++  buildYellowFrame(shaper, [8.6, 49.8], 12, [1.8, 3.8]);
++  buildYellowFrame(shaper, [-10.4, 60.4], 68, [1.4, 2.8]);
++  buildCoil(shaper, [6.6, 77.6], 1);
++  buildCoil(shaper, [-10.6, 62.4], 1);
++  buildDrain(shaper, 86.4);
++  buildJoints(shaper);
++  // The stack before the left canyon house, grey but for one (0m18).
++  for (const [x, up, z, yaw, isFoil] of [[-11.4, 0, 51.6, 3, false], [-11.6, 1.95, 51.5, -3, false], [-13.5, 0, 51.9, -4, false], [-13.5, 1.95, 51.8, 5, true], [-9.6, 0, 50, 22, false]]) {
++    buildGreyCrate(shaper, [x, sandAt(x, z) + up, z], yaw, isFoil);
++  }
++  // By the left doorway one dark crate with foil on a side, by the right joint two.
++  crate(shaper, [-12.6, sandAt(-12.6, 65.4), 65.4], { yaw: 10, foil: ["right"], sand: 0.03 });
++  crate(shaper, [14, sandAt(14, 56.4), 56.4], { yaw: -4, foil: ["left"], sand: 0.03 });
++  crate(shaper, [14.1, sandAt(14, 56.4) + 2, 56.3], { yaw: 3, foil: ["left", "front"], sand: 0.03 });
++  // The small signpost where the canyon begins (0m58).
++  const [x, z] = [0.8, 124];
++  const foot = 1.3;
++  shaper.use("steel", [0.34, 0.32, 0.31], 0.04);
++  shaper.beam([x, foot - 1.5, z], [x, foot + 2.3, z], 0.12);
++  shaper.use("steel", GREY, 0.05);
++  shaper.box([x, foot + 2, z], [1.1, 0.7, 0.08], { roll: 3, bevel: 0.02 });
++  shaper.use("steel", [1.4, 0.96, 0.4], 0.05);
++  shaper.box([x, foot + 2, z - 0.06], [0.8, 0.12, 0.06], { roll: 3 });
++}
++
++// Low red-brown bushes along the feet of the houses and at their corners.
++function buildBushes(shaper) {
++  const random = createRandom(73);
++  const spots = [[-12.6, 76.8, 1.6, 9], [13.4, 77.4, 2, 12], [18, 80.4, 2, 7], [-19, 79.6, 2.6, 7], [-11.4, 56, 1.2, 5], [12.4, 51.6, 1, 6], [-12, 69, 0.8, 5], [12, 70, 0.8, 5], [35, 24, 5, 8], [42, 34, 5, 8], [12, -10, 4, 9], [2, -30, 12, 26], [18, -30, 9, 26]];
++  for (const [middleX, middleZ, reach, count] of spots) {
++    for (let index = 0; index < count * Math.max(0.4, shaper.detail); index += 1) {
++      const x = middleX + (random() - 0.5) * 2 * reach;
++      const z = middleZ + (random() - 0.5) * 2 * Math.min(reach, 2.4);
++      const y = groundAt(x, z);
++      if (y > -2 && z > -32.4) {
++        shaper.use("plants", [1.02 + random() * 0.4, 0.62 + random() * 0.2, 0.56 + random() * 0.2]);
++        shaper.plant([x, y - 0.05, z], 0.6 + random() * 0.8, Math.floor(random() * 2), random() * 3);
++      }
++    }
++  }
++}
++
++/* The gap in the right row and the yard behind it (1m58 to 2m00). */
++
++function buildYard(shaper) {
++  // Dark floor plates in the gap, and two rows of buried ones that lead away.
++  for (let row = 0; row < 5; row += 1) {
++    for (let column = 0; column < 2; column += 1) {
++      const x = 15.4 + row * 3;
++      const z = 18.5 + column * 3;
++      shaper.use("cells", [0.44, 0.44, 0.48], 0.14);
++      shaper.box([x, sandAt(x, z) * 0.35 + 0.04, z], [2.86, 0.16, 2.86], { cells: { top: "plate" }, yaw: (row * 3 + column) % 3 - 1 });
++    }
++  }
++  for (let index = 0; index < 5; index += 1) {
++    for (const z of [18.6, 23.4]) {
++      const x = 32 + index * 2.9;
++      buildFramedPlate(shaper, [x, z + 0.3 * Math.sin(index * 2.1)], [2.5, 2.4], (index * 7) % 5 - 2, index % 2 === 1);
++    }
++  }
++  // The low yellow wall with machines on it.
++  const { box: [left, right, near, far], top } = YARD_WALL;
++  const middle = [(left + right) / 2, (near + far) / 2];
++  const [wide, deep] = [right - left, far - near];
++  shaper.use("yellow", [0.95, 1.08, 1.75], 0.04);
++  shaper.box([middle[0], (top - 0.3) / 2 - 0.3, middle[1]], [wide, top + 0.3, deep], { bevel: 0.1 });
++  shaper.use("steel", [0.4, 0.38, 0.36], 0.2);
++  shaper.box([middle[0], top - 0.08, middle[1]], [wide + 0.3, 0.22, deep + 0.3], { bevel: 0.06 });
++  shaper.use("steel", [0.3, 0.27, 0.24], 0.03);
++  for (let x = left + 1.7; x < right; x += 1.9) {
++    shaper.box([x, top / 2 - 0.1, far + 0.01], [0.06, top - 0.5, 0.06]);
++    shaper.box([x + 0.8, 0.9, far + 0.02], [0.44, 0.34, 0.06]);
++  }
++  for (const [x, z, size, ribs] of [[36.6, 12.4, [1.2, 2.2, 1.3], 6], [33.4, 13, [1.9, 0.95, 1.4], 4], [31.2, 12.2, [1.4, 0.8, 1.2], 4]]) {
++    shaper.use("steel", DARK, 0.04);
++    shaper.box([x, top + size[1] / 2, z], size, { bevel: 0.08 });
++    shaper.use("steel", [0.34, 0.34, 0.36], 0.05);
++    for (let index = 0; index < ribs; index += 1) {
++      shaper.box([x - size[0] / 2 + ((index + 0.5) * size[0]) / ribs, top + size[1] / 2, z + size[2] / 2 + 0.04], [0.07, size[1] * 0.8, 0.08]);
++    }
++    shaper.box([x, top + size[1] + 0.04, z], [size[0] + 0.1, 0.12, size[2] + 0.1], { bevel: 0.03 });
++  }
++  // Loose things: a vented box on a plate, a ribbed crate in the rubble, steps.
++  buildFramedPlate(shaper, [37.4, 28.4], [3.4, 3], 8);
++  buildVentBox(shaper, [37.4, 28.4], [2.1, 1.7, 1.5], -82);
++  buildVentBox(shaper, [43.4, 21.4], [2, 1.2, 1.3], -48);
++  for (let step = 0; step < 6; step += 1) {
++    shaper.use("steel", [0.42, 0.41, 0.4], 0.12);
++    shaper.box([41.2 + step * 0.44, 0.25 + step * 0.32, 31.6], [0.46, 0.09, 3.2]);
++    shaper.use("steel", DARK, 0.05);
++    shaper.box([41.42 + step * 0.44, 0.1 + step * 0.32, 31.6], [0.06, 0.26, 3.2]);
++  }
++  for (const z of [30, 33.2]) {
++    shaper.use("steel", [0.3, 0.3, 0.32], 0.06);
++    shaper.beam([41, 0.05, z], [43.7, 2, z], 0.12, 0.34);
++  }
++  // The door in the back of the right Spire house, in a frame of slots (1m59).
++  shaper.use("steel", [0.42, 0.44, 0.47], 0.04);
++  shaper.box([30.02, 1.5, 9.2], [0.2, 3, 1.9], { bevel: 0.04 });
++  shaper.use("steel", DARK, 0.03);
++  for (let index = 0; index < 7; index += 1) {
++    shaper.box([30.14, 0.35 + index * 0.4, 8.1], [0.1, 0.14, 0.3]);
++    shaper.box([30.14, 0.35 + index * 0.4, 10.3], [0.1, 0.14, 0.3]);
++  }
++  shaper.box([30.14, 1.5, 9.2], [0.06, 2.5, 1.3]);
++}
++
++// The lower house that sticks out behind the row, with flat drums on it. Seen
++// once, against the light (2m01), so its place is a guess.
++function buildLowHouse(shaper, buildLowBand) {
++  buildLowBand([[40.4, 71], [40.4, 57.6], [30.4, 57.6], [30.4, 71]], 5.6);
++  for (const z of [60.4, 64.3, 68.2]) {
++    shaper.use("steel", [0.2, 0.2, 0.22], 0.05);
++    shaper.turned([35.4, 5.7, z], [[1.4, 0], [1.5, 0.2], [1.5, 0.8], [1.35, 0.95], [0.02, 1]], 24, { isHard: true });
++  }
++}
++
++// Builds what stands on the ground outdoors.
++export function buildYardAndStreet(shaper, buildLowBand) {
++  buildStreetStart(shaper);
++  buildYard(shaper);
++  buildLowHouse(shaper, buildLowBand);
++  buildBushes(shaper);
++  const random = createRandom(97);
++  scatter(shaper, random, [30, 46, 14, 48], { stones: 34, plants: 12 }, sandAt, (x, z) => { return z > 16 || x > 40; });
++  scatter(shaper, random, [-16, 18, 76, 96], { stones: 12, plants: 6 }, sandAt, (x) => { return Math.abs(x) > 8; });
++}
++
++/* The tunnel (1m38 to 1m46). */
++
++const TUBE = { from: -28.3, to: -43.8, radius: 2.42, middleY: 1.72 };
++
++// The middle of the tube at a place along it: it bends gently.
++function tubeMiddle(x) {
++  const share = (x - TUBE.from) / (TUBE.to - TUBE.from);
++  return 12 + Math.sin(share * Math.PI * 2) * 0.75 * Math.sin(share * Math.PI);
++}
++
++// The quilted cloth: rings that bulge between their seams, wrinkled, with
++// dashes of light along the seams.
++function buildCloth(shaper) {
++  const long = TUBE.from - TUBE.to;
++  const quilts = 13;
++  const parts = Math.round(3 + 3 * shaper.detail);
++  const around = Math.round(18 + 24 * shaper.detail);
++  const rows = [];
++  for (let row = 0; row <= quilts * parts; row += 1) {
++    const x = TUBE.from - (long * row) / (quilts * parts);
++    const share = (row % parts) / parts;
++    const seam = Math.sin(share * Math.PI) ** 0.55;
++    rows.push(Array.from({ length: around }, (unused, step) => {
++      const angle = (step / around) * Math.PI * 2;
++      const [across, up] = [-Math.cos(angle), Math.sin(angle)];
++      const panel = Math.abs(Math.sin(angle * 5)) ** 0.5;
++      const wrinkle = (noiseAt(x * 2.1, up * 6 + 9, across * 6) - 0.5) * 0.2 + (noiseAt(x * 5.2, up * 9, across * 9 + 4) - 0.5) * 0.09;
++      const far = TUBE.radius + 0.2 - 0.17 * seam * (0.45 + 0.55 * panel) + wrinkle * seam;
++      return [x, TUBE.middleY + up * far, tubeMiddle(x) + across * far];
++    }));
++  }
++  shaper.use("steel", [0.36, 0.84, 1.02], 0);
++  shaper.grid(rows, { isRound: true, isTurned: true });
++  if (shaper.detail < 0.4) {
++    return;
++  }
++  // Dashed seams.
++  shaper.use("steel", [0.05, 0.13, 0.17]);
++  const dashes = Math.round(48 * shaper.detail);
++  for (let quilt = 1; quilt < quilts; quilt += 1) {
++    const x = TUBE.from - (long * quilt) / quilts + 0.17;
++    for (let dash = 0; dash < dashes; dash += 1) {
++      const angle = ((dash + 0.5) / dashes) * Math.PI * 1.24 - 0.12 * Math.PI;
++      const far = TUBE.radius + 0.02;
++      shaper.within({ at: [x, TUBE.middleY + Math.sin(angle) * far, tubeMiddle(x) - Math.cos(angle) * far], tilt: 0 }, () => {
++        shaper.beam([0, -Math.cos(angle) * 0.06, -Math.sin(angle) * 0.06], [0, Math.cos(angle) * 0.06, Math.sin(angle) * 0.06], 0.035, 0.035);
++      });
++    }
++  }
++}
++
++// A thick dark ring round a mouth of the tunnel, with bolts.
++function buildRing(shaper, x, inner, outer, thick) {
++  const steps = Math.round(20 + 24 * shaper.detail);
++  const ring = (far, atX) => {
++    return Array.from({ length: steps }, (unused, step) => {
++      const angle = (step / steps) * Math.PI * 2;
++      return [atX, TUBE.middleY + Math.sin(angle) * far, 12 - Math.cos(angle) * far];
++    });
++  };
++  shaper.use("steel", [0.2, 0.23, 0.27], 0.02);
++  shaper.grid([ring(inner, x + thick), ring(outer, x + thick)], { isRound: true, isTurned: true });
++  shaper.grid([ring(inner, x - thick), ring(outer, x - thick)], { isRound: true });
++  shaper.grid([ring(inner, x - thick), ring(inner, x + thick)], { isRound: true, isTurned: true });
++  shaper.grid([ring(inner, x - thick), ring(inner, x + thick)], { isRound: true });
++  shaper.use("steel", [0.42, 0.46, 0.5], 0.02);
++  for (let index = 0; index < 18; index += 1) {
++    const angle = (index / 18) * Math.PI * 2;
++    const far = inner + 0.2;
++    for (const side of [-1, 1]) {
++      shaper.box([x + side * (thick + 0.02), TUBE.middleY + Math.sin(angle) * far, 12 - Math.cos(angle) * far], [0.06, 0.1, 0.1]);
++    }
++  }
++}
++
++// The floor: sand, a walkway of mesh with a thin rail, lamps, a hose, bushes.
++export function buildTunnelInside(shaper) {
++  buildCloth(shaper);
++  buildRing(shaper, TUBE.from + 0.02, 2.36, 3.1, 0.12);
++  buildRing(shaper, TUBE.to + 0.1, 2.34, 4.5, 0.16);
++  shaper.use("slab", [0.5, 0.62, 0.7]);
++  const sand = [];
++  for (let row = 0; row <= 12; row += 1) {
++    sand.push(Array.from({ length: 25 }, (unused, column) => {
++      const x = TUBE.to - 0.6 + (column / 24) * (TUBE.from - TUBE.to + 0.6);
++      const across = 1 - row / 6;
++      const up = 0.02 + 0.34 * Math.abs(across) ** 1.6 + 0.1 * (noiseAt(x * 0.9, 2, across * 3) - 0.5);
++      return [x, up, tubeMiddle(x) + across * 2.2];
++    }));
++  }
++  shaper.grid(sand, { sandAt: () => { return 0.95; } });
++  const steps = Math.round(16 + 40 * shaper.detail);
++  const at = (share, across, up) => {
++    const x = TUBE.from + 0.2 + (TUBE.to - TUBE.from - 0.6) * share;
++    return [x, up, tubeMiddle(x) + across];
++  };
++  shaper.use("steel", [0.3, 0.3, 0.33], 0.05);
++  for (let index = 0; index <= steps; index += 1) {
++    shaper.beam(at(index / steps, -0.8, 0.2), at(index / steps, 0.8, 0.2), 0.05, 0.045);
++  }
++  for (const across of [-0.8, -0.48, -0.16, 0.16, 0.48, 0.8]) {
++    for (let part = 0; part < 6; part += 1) {
++      let thick = 0.045;
++      if (Math.abs(across) > 0.7) {
++        thick = 0.12;
++      }
++      shaper.beam(at(part / 6, across, 0.205), at((part + 1) / 6, across, 0.205), thick, thick);
++    }
++  }
++  // The rail on the left as you go out, bent and thin.
++  shaper.use("steel", [0.85, 0.9, 0.92], 0.02);
++  for (let part = 0; part < 6; part += 1) {
++    shaper.beam(at(part / 6, 0.95, 1.12), at((part + 1) / 6, 0.95, 1.12), 0.055);
++    shaper.beam(at(part / 6, 0.95, 0.66), at((part + 1) / 6, 0.95, 0.66), 0.035);
++    shaper.beam(at(part / 6, 0.95, 0.12), at(part / 6 + 0.006, 0.95, 1.14), 0.05);
++  }
++  shaper.use("steel", [1.35, 1.2, 0.42], 0.02);
++  shaper.tube(Array.from({ length: 24 }, (unused, index) => { return at(index / 23, -0.52 + 0.28 * Math.sin(index * 0.7), 0.36); }), 0.1, { sides: 8 });
++  // Small bright lamps on the floor.
++  for (const share of [0.1, 0.36, 0.62, 0.9]) {
++    for (const across of [-1.35, 1.35]) {
++      shaper.use("steel", [0.2, 0.22, 0.25]);
++      shaper.box(add(at(share, across, 0.3), [0, 0, 0]), [0.24, 0.2, 0.24]);
++      shaper.use("glow", [2.2, 3, 3.8]);
++      shaper.box(at(share, across * 0.97, 0.43), [0.13, 0.07, 0.13]);
++    }
++  }
++  const random = createRandom(51);
++  for (let index = 0; index < 26 * Math.max(0.4, shaper.detail); index += 1) {
++    const side = Math.sign(random() - 0.5);
++    shaper.use("plants", [0.5, 0.62, 0.62]);
++    shaper.plant(at(random(), side * (1.2 + random() * 0.6), 0.12), 0.4 + random() * 0.5, Math.floor(random() * 4), random() * 3);
++  }
++}
++
++// The canopy of trusses before the mouth in the ravine (1m42).
++export function buildCanopy(shaper) {
++  shaper.use("steel", [0.3, 0.24, 0.21], 0.05);
++  for (const z of [8.4, 12, 15.6]) {
++    lattice(shaper, [-44, 4.7, z], [-47.2, 4.9, z], 0.18, 4, 0.08);
++  }
++  for (const x of [-44.4, -47.2]) {
++    shaper.beam([x, 5.1, 8], [x, 5.1, 16], 0.18);
++  }
++  for (const z of [8, 16]) {
++    shaper.beam([-47.2, -0.4, z], [-47.2, 5.1, z], 0.2);
++    shaper.beam([-47.2, 3.4, z], [-45, 5, z], 0.12);
++  }
++  shaper.use("cells", [0.42, 0.34, 0.3], 0.1);
++  shaper.box([-45.8, 5.28, 12], [3.4, 0.1, 8.6], { cells: { top: "plate", bottom: "braced" } });
++}
+diff --git a/main-site/js/explore/rooms/reestablish-power.js b/main-site/js/explore/rooms/reestablish-power.js
+index b375abd..79ab96f 100644
+--- a/main-site/js/explore/rooms/reestablish-power.js
++++ b/main-site/js/explore/rooms/reestablish-power.js
+@@ -4,10 +4,12 @@
+ // The fields of `room` are explained in ../room-world.js.
+ import { CRAWLSPACE, LEFT_HALL, RAVINE as RAVINE_SPOT, RIGHT_HALL, STREET as STREET_SPOT, TUNNEL } from "../../games/reestablish-power-map.js";
+ import { SEEN_ZONES, VIEWS } from "../../play/reestablish-power-scene-cameras.js";
+-import { BUILDINGS, ROOF, ROOF_ROOMS } from "../../play/reestablish-power-scene-town.js";
++import { BUILDINGS, ROOF } from "../../play/reestablish-power-scene-town.js";
+ import { LIP_START, lipGroundAt, outerGroundAt, streetGroundAt } from "./reestablish-power-around.js";
+ import { DETAIL, buildScenery } from "./reestablish-power-build.js";
++import { BRIDGE, CABINS, ROOMS } from "./reestablish-power-cabins.js";
+ import { SHAFT_LIGHT, createShaft } from "./reestablish-power-shaft.js";
++import { YARD_WALL } from "./reestablish-power-yard.js";
+ 
+ // The game's first view, but every node has power, so the cables glow.
+ const VIEW = {
+@@ -76,7 +78,7 @@ const INDOORS = [
+   [16.75, 28.6, 25.9, 47, 0.06, -0.6, 5],
+   // The left hall, the tunnel out of it and the platform in the ravine.
+   [-28.4, -16.75, 4, 44, 0.06, -3, 5],
+-  [-43.6, -28.2, 9.6, 14.4, 0.06, -3, 4],
++  [-43.6, -28.2, 9.6, 14.4, 0.24, -3, 4],
+   [-84, -56.4, -12, 21, 1.75, -1, 60],
+ ];
+ const HOLE = [19.6, 24.6, 36, 41];
+@@ -88,8 +90,11 @@ const UNDER_HOUSES = -10;
+ 
+ // Higher than this, or outside the map, everything that shows is drawn.
+ const ALL_ZONES_HEIGHT = 12;
++// From the street the tunnel only shows from about as far up as it lies.
++const TUNNEL_MIDDLE = 12;
++const TUNNEL_SEEN = 26;
+ // Without the tunnel and the crawlspace, which nobody can look into from there.
+-const HIGH_ZONES = ["outside", "far", "ravine", "top", "lab", "hut"];
++const HIGH_ZONES = ["outside", "far", "ravine", "top", "lab", "small"];
+ // The halls only open to the street: from higher than this, or from past the
+ // ends of the houses, nobody sees into them, and from behind neither.
+ const HALLS_HEIGHT = 40;
+@@ -106,10 +111,12 @@ const PLACE_BOXES = [
+   [-104, -43.8, -46, 34, -9, 12, "RAVINE"],
+ ];
+ const LIGHT_SECONDS = 0.35;
+-// The game's small house at the canyon end isn't there in the real place.
+-const { leftSpire, leftCanyon, rightSpire, rightCanyon } = BUILDINGS;
+-const HOUSES = [leftSpire, leftCanyon, rightSpire, rightCanyon];
+-const { top: topRoom, lab, hut } = ROOF_ROOMS;
++// The roofs, as [left, right, near, far].
++const HOUSES = [[-29, -13, -8, 17], [-29, -13, 23, 50], [-28.5, -13, 57, 76], [13, 30, -8, 17], [13, 30, 23, 50], [17.4, 30, 50, 57], [13, 30, 57, 76]];
++// The low house behind the right row.
++const LOW_HOUSE = [30.4, 40.4, 57.6, 71];
++const LOW_ROOF = 5.6;
++const BRIDGE_HEIGHT = ROOF + 0.8;
+ 
+ // Whether a place is in a box of [left, right, near, far].
+ function isWithin([left, right, near, far], x, z) {
+@@ -118,16 +125,28 @@ function isWithin([left, right, near, far], x, z) {
+ 
+ // Whether a place is over one of the houses' roofs.
+ function isOverRoof(x, z) {
+-  return HOUSES.some(({ side, front, back, near, far }) => {
+-    const across = x * side;
+-    return across >= front && across <= back && z >= near && z <= far;
+-  });
++  return HOUSES.some((box) => { return isWithin(box, x, z); });
+ }
+ 
+ // The height of the ground, or null where there is none. `nearY` picks between floors.
+ function heightAt(x, z, nearY) {
+-  if (nearY > ROOF_LOWEST_EYE && isOverRoof(x, z)) {
+-    return ROOF;
++  if (nearY > ROOF_LOWEST_EYE) {
++    const cabin = Object.values(CABINS).find(({ box, top }) => { return nearY > top && isWithin(box, x, z); });
++    if (cabin !== undefined) {
++      return cabin.top;
++    }
++    if (isWithin(BRIDGE, x, z)) {
++      return BRIDGE_HEIGHT;
++    }
++    if (isOverRoof(x, z)) {
++      return ROOF;
++    }
++    if (isWithin(LOW_HOUSE, x, z)) {
++      return LOW_ROOF;
++    }
++  }
++  if (nearY > 1 && isWithin(YARD_WALL.box, x, z)) {
++    return YARD_WALL.top;
+   }
+   for (const box of INDOORS) {
+     if (nearY > box[5] && nearY < box[6] && isWithin(box, x, z)) {
+@@ -213,7 +232,7 @@ function follow(eye, view, tools, delta) {
+   const spot = SPOTS[placeAt(eye)];
+   const isIndoors = spot !== STREET_SPOT;
+   if (isIndoors && !view.isOutside) {
+-    const zones = SEEN_ZONES[spot].filter((zone) => { return zone !== "small"; });
++    const zones = [...SEEN_ZONES[spot]];
+     if (spot === RAVINE_SPOT) {
+       // The houses show over and through the rock.
+       zones.push("outside");
+@@ -224,12 +243,16 @@ function follow(eye, view, tools, delta) {
+   } else {
+     // Between the houses: the street, both halls through their doors, and the
+     // rooms on the roofs, which are cheap.
+-    tools.setZones(["outside", "far", "hall", "right", "tunnel", "top", "lab", "hut"]);
++    const zones = ["outside", "far", "hall", "right", "top", "lab", "small"];
++    if (Math.abs(eye.z - TUNNEL_MIDDLE) < TUNNEL_SEEN) {
++      zones.push("tunnel");
++    }
++    tools.setZones(zones);
+   }
+   let wanted = 1;
+   if (isIndoors) {
+     wanted = VIEWS[spot].light;
+-  } else if ([topRoom, lab, hut].some((box) => { return eye.y > ROOF && eye.y < ROOF + 4 && isWithin(box, eye.x, eye.z); })) {
++  } else if (Object.values(ROOMS).some((box) => { return eye.y > ROOF && eye.y < ROOF + 4 && isWithin(box, eye.x, eye.z); })) {
+     wanted = 1.35;
+   }
+   openEye(tools, wanted, delta);

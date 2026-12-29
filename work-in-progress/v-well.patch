@@ -422,10 +422,10 @@ index 4dbdb3f..915cc77 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..b24e84b
+index 0000000..75aacb1
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,218 @@
 +// Explore: the way from the hall of the Well of Infinitude to the ice (see
 +// well-of-infinitude-around.js): a narrow cleft between two black rocks, and behind it
 +// a deep chasm with a torn floor of plates over the milk. High up in the chasm's far
@@ -517,10 +517,11 @@ index 0000000..b24e84b
 +    works.skin(columns, rows, (column, row) => {
 +      const share = column / columns;
 +      let z = mix(CLEFT.from, CLEFT.to + 1, share);
-+      const y = mix(-3, CLEFT.top + 1, row / rows);
++      const y = mix(-3, CLEFT.top + 3, row / rows);
 +      const flareSouth = smooth(0.76, 1, share);
 +      const flareNorth = smooth(0.3, 0, share);
-+      const close = CLEFT.half * smooth(CLEFT.top - 9, CLEFT.top, y);
++      // They meet at the top and lie in one another above it.
++      const close = CLEFT.half * smooth(CLEFT.top - 9, CLEFT.top, y) + 1.6 * smooth(CLEFT.top - 1.5, CLEFT.top + 1, y);
 +      const lean = 0.05 * Math.max(0, y);
 +      const rough = 2 * (slabsAt(side * 30 + z * 0.5, y, z) - 0.4) + 0.9 * (noise(side * 9, y * 0.4, z * 0.4) - 0.5);
 +      const out = CLEFT.half - close + 0.5 - rough * 0.62 * (1 - 0.7 * Math.max(flareNorth, flareSouth)) + 7.5 * flareNorth * flareNorth + 5.6 * flareSouth * flareSouth;
@@ -535,6 +536,15 @@ index 0000000..b24e84b
 +      return like(ROCK, { b: 0.12 + 0.3 * smooth(3, 0, place[1]), tint: [dark, dark * 1.02, dark * 1.06], ao: 0.6 + 0.4 * smooth(-0.5, 0.6, normal[1]) });
 +    }, { isTurned: side < 0, spotAt: noSpot });
 +  }
++  // Great smooth rocks lean on it on both sides of both its ends, and over it.
++  // [x, y, z, wide, high, deep, how dark].
++  const boulders = [
++    [-3.2, 6, 107.2, 5.2, 19, 4.6, 0.8], [9, 8.5, 109.6, 6, 26, 5.6, 0.7], [-2.6, 17, 108.6, 4.4, 15, 4.6, 0.74], [1.6, 28.4, 108.8, 13, 8, 5.4, 0.8],
++    [-3.7, 7, 101.6, 5.8, 21, 5.2, 0.8], [8.8, 8, 101.4, 6, 24, 5, 0.76], [-3.4, 19, 102, 4.8, 15, 5, 0.8], [2.2, 28.2, 100.4, 14, 9, 5, 0.86], [1.4, 27, 96.4, 6, 3, 4, 0.9],
++  ];
++  boulders.forEach(([x, y, z, wide, high, deep, dark], index) => {
++    crag(works, [x, y, z], [wide * 1.12, high * 1.1, deep * 1.2], like(ROCK, { b: 0.1, tint: [dark, dark * 1.02, dark * 1.05], ao: 0.85 }), index * 1.7 + 901);
++  });
 +  buildDeck(works, FLOORS.cleft, 0, 9, { smallest: 1.6, deepest: 0.09, foot: -1.6 });
 +}
 +
@@ -957,7 +967,7 @@ index 3cfb6b2..6cd143e 100644
  }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-gate.js b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
 new file mode 100644
-index 0000000..f5c8830
+index 0000000..92d3881
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
 @@ -0,0 +1,219 @@
@@ -1175,8 +1185,8 @@ index 0000000..f5c8830
 +  buildEastWall(works);
 +  // Lit seams in the floor on both sides of the gateway.
 +  works.into("gate");
-+  floorSeams(works, [-11.4, -3.2, 40.8, 44.6], 0.13, 51, { share: 0.72 });
-+  floorSeams(works, [2.4, 6.6, 39, 42.4], 0.13, 52, { share: 0.6 });
++  floorSeams(works, [-11.4, -3.2, 40.8, 44.6], 0.088, 51, { share: 0.72 });
++  floorSeams(works, [2.4, 6.6, 39, 42.4], 0.088, 52, { share: 0.6 });
 +  // The ledge the floor ends at behind the gateway, over the milk of the lake.
 +  flatOn(works, faceTo("south", [-HALF, 0, 38]), 0, 0.012, GATE.wide, 0.05, 0.02, MILK_LIGHT);
 +}
@@ -1214,7 +1224,7 @@ index ec81e4d..d1d5b3e 100644
        }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-hall.js b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
 new file mode 100644
-index 0000000..84ad496
+index 0000000..92b10bc
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
 @@ -0,0 +1,385 @@
@@ -1323,7 +1333,7 @@ index 0000000..84ad496
 +  works.into("hall");
 +  buildDeck(works, FLOORS.hall, 0, 6, { smallest: 4.4, deepest: 0.075, foot: -2.4 });
 +  buildDeck(works, FLOORS.back, 0, 7, { smallest: 4, deepest: 0.07, foot: -2.4 });
-+  const more = [0.4, 1, 1.8][works.detail];
++  const more = [0.6, 1, 1.7][works.detail];
 +  const lanes = [[-1.1, 1.3, 40, 82, 74], [-11, 38, 55.6, 57, 46], [21.4, 23, 41, 81, 44], [-11, 39, 70.8, 72, 40], [-10.8, -9.4, 40, 72, 30], [33, 34.2, 42, 94, 34]];
 +  lanes.forEach(([left, right, far, near, count], index) => {
 +    buildLane(works, [left, right, far, near], Math.round(count * more), index + 11);
@@ -1332,15 +1342,15 @@ index 0000000..84ad496
 +  buildLane(works, [-10, 38, 40, 81], Math.round(26 * more), 31, 0.07);
 +  buildKerb(works, -11.75, 38.4, 81.6, 3);
 +  // Lit seams: beside the lane, before the machine in the south, and in the east.
-+  floorSeams(works, [-7.6, -2.2, 47.4, 52.6], 0.12, 61, { share: 0.62 });
-+  floorSeams(works, [1.6, 4.4, 53.6, 57.2], 0.12, 62, { share: 0.85 });
-+  floorSeams(works, [13.4, 20.4, 76.8, 80.6], 0.12, 63, { share: 0.6, look: MILK_LIGHT });
-+  floorSeams(works, [25, 31, 52.4, 55.4], 0.12, 64, { share: 0.6, look: MILK_LIGHT });
-+  floorSeams(works, [35.4, 39.6, 60, 68], 0.12, 65, { share: 0.7, look: MILK_LIGHT });
++  floorSeams(works, [-7.6, -2.2, 47.4, 52.6], 0.088, 61, { share: 0.62 });
++  floorSeams(works, [1.6, 4.4, 53.6, 57.2], 0.088, 62, { share: 0.85 });
++  floorSeams(works, [13.4, 20.4, 76.8, 80.6], 0.088, 63, { share: 0.6, look: MILK_LIGHT });
++  floorSeams(works, [25, 31, 52.4, 55.4], 0.088, 64, { share: 0.6, look: MILK_LIGHT });
++  floorSeams(works, [35.4, 39.6, 60, 68], 0.088, 65, { share: 0.7, look: MILK_LIGHT });
 +  // Long straight runs of light beside the lanes.
 +  const random = seededRandom(1213);
 +  for (let index = 0; index < 15; index += 1) {
-+    const long = 2 + 5 * random();
++    const long = 1.4 + 3.4 * random();
 +    let [x, z] = [-1.3 - 0.4 * random(), 42 + 38 * random()];
 +    let size = [0.06, long];
 +    if (index % 3 === 1) {
@@ -1350,8 +1360,8 @@ index 0000000..84ad496
 +      [x, z] = [-6 + 40 * random(), 72.3];
 +      size = [long, 0.05];
 +    }
-+    const high = 0.128;
-+    works.face([[x, high, z + size[1]], [x + size[0], high, z + size[1]], [x + size[0], high, z], [x, high, z]], like(CREAM_LIGHT, { a: 0.05 + 0.08 * random() }));
++    const high = 0.13;
++    works.face([[x, high, z + size[1]], [x + size[0], high, z + size[1]], [x + size[0], high, z], [x, high, z]], like(CREAM_LIGHT, { a: 0.1 + 0.07 * random() }));
 +  }
 +}
 +
@@ -1776,7 +1786,7 @@ index 0000000..3621858
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
-index dcdeb2c..2f6c8fe 100644
+index dcdeb2c..37da739 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
 @@ -8,12 +8,13 @@
@@ -1902,7 +1912,7 @@ index dcdeb2c..2f6c8fe 100644
 -  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, max(hallAt(world), iceAt(world)))));
 +  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, back)));
 +  // The prow and its arms stay to be seen over the wall and through the gateway.
-+  share *= mix(1.0, 0.76, smoothstep(34.0, 44.0, cameraPosition.z) * (1.0 - back));
++  share *= mix(1.0, 0.60, smoothstep(34.0, 44.0, cameraPosition.z) * (1.0 - back));
    vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45), share);
    // Outside the air is thin, and as cold as the sky.
    float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3));

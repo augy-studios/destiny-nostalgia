@@ -1,6 +1,30 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..6f3031f 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -323,11 +323,14 @@ export const EXPLORE_MAPS = [
+     spots: [
+       spot("bank", "The bank", [-2, 5.9, 7.4], 0.14, 0.17),
+       spot("cannon", "The ring cannon", [-7, 6.2, 1], 0.7, -0.08),
+-      spot("balloon", "Under the balloon", [-2, 6, -40], 0.08, 0.72),
+-      spot("camp", "The big camp", [-20, 9.5, -84], 0.36, -0.02),
+-      spot("hut", "The hut on stilts", [-23, 11.5, -131], -0.24, -0.06),
+-      spot("dock", "The dock", [5, 6, -54], -0.78, -0.14),
+-      spot("pool", "The mossy pool", [27, 19.4, -160], -0.3, -0.06),
++      spot("balloon", "Under the balloon", [-5, 6, -76], 0.04, 0.78),
++      spot("camp", "The big camp", [-12, 14, -88], 1.17, -0.12),
++      spot("hut", "The island camp", [3.5, 8.7, -143.6], 2.45, 0.05),
++      spot("inside", "Inside the big hut", [-13.2, 11, -149.8], 0.65, 0),
++      spot("dock", "The dock", [2, 7, -58], -0.86, -0.12),
++      spot("ledge", "The camp on the ledge", [-46, 21, -128], 0.4, -0.06),
++      spot("high", "The high platform", [13, 31, -167], 0.54, -0.12),
++      spot("pool", "The mossy pool", [21, 31, -150], -0.9, -0.32),
+       spot("crystals", "The crystal cave", [6.6, 8.2, 38], 3.1, 0.1),
+     ],
+     isOpen: true,
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-camps-far.js b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
 new file mode 100644
-index 0000000..4eb7e69
+index 0000000..de7fffb
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-camps-far.js
 @@ -0,0 +1,479 @@
@@ -18,7 +42,7 @@ index 0000000..4eb7e69
 +import { hoseMachine, roundDeck, ventDome, walkInHut } from "./sunken-lair-around-huts.js";
 +
 +const FULL_TURN = Math.PI * 2;
-+const PALE_HUT = like(TAN, { a: 0.34, tint: [1.02, 0.98, 0.92] });
++const PALE_HUT = like(TAN, { a: 0.4, tint: [0.88, 0.83, 0.75] });
 +const GRATE = { kind: KIND.steel, a: 0.35, b: 1, c: 0, tint: [2, 1.5, 0.95] };
 +const CASING = like(GREY, { a: 0.6, tint: [0.62, 0.56, 0.54] });
 +
@@ -53,17 +77,17 @@ index 0000000..4eb7e69
 +  works.into("left-camp", 0.74);
 +  const top = SHELVES.camp.top + 0.42;
 +  const outline = [[-87, -107.4], [-84, -100.5], [-76, -99], [-69, -96.6], [-58, -96], [-51.5, -94.6], [-43, -95.4], [-34, -94.2], [-25.5, -96.4], [-20, -98.6], [-14, -100.4], [-11.6, -105.4], [-13.4, -110.4], [-20, -113], [-29, -111.6], [-39, -110.6], [-47, -111.4], [-57, -110.4], [-66, -112.6], [-78, -113.6]];
-+  deck(works, outline, top, like(DECK, { a: 0.42, tint: [1.12, 0.98, 0.76] }), { thick: 0.4 });
++  deck(works, outline, top, like(DECK, { a: 0.3, tint: [1.2, 1.16, 0.92] }), { thick: 0.4 });
 +  lane(works, -65, -28, -99.8, top + 0.01);
 +  lane(works, -65, -28, -104.2, top + 0.01);
 +  // Plates that lie on it askew.
 +  for (let index = 0; index < 8; index += 1) {
 +    works.at([-62 + index * 4.6, top + 0.02, -102 + 5 * (noise(index, 4, 2) - 0.5) - 4 * (index % 2)], (noise(index, 6, 6) - 0.5) * 0.4, () => {
-+      works.block([3.4, 0.08 + 0.03 * (index % 3), 2.3], like(DECK, { a: 0.2 + 0.6 * noise(index, 2, 2), tint: [1.16, 0.98, 0.74] }), { bevel: 0.03 });
++      works.block([3.4, 0.08 + 0.03 * (index % 3), 2.3], like(DECK, { a: 0.2 + 0.6 * noise(index, 2, 2), tint: [1.26, 1.2, 0.94] }), { bevel: 0.03 });
 +    });
 +  }
 +  const edge = outline.slice(1, 10);
-+  works.into("near-left-camp", 0.74);
++  works.into("near:left-camp", 0.74);
 +  for (let index = 0; index < edge.length - 1; index += 1) {
 +    if (index !== 5) {
 +      fence(works, [edge[index][0], top, edge[index][1] - 0.4], [edge[index + 1][0], top, edge[index + 1][1] - 0.4]);
@@ -96,7 +120,7 @@ index 0000000..4eb7e69
 +      works.pole([-1.5, 0.3, 0], [1.5, 0.3, 0], 0.13, 0.13, 6, IRON);
 +      works.pole([0, 0.8, 0], [0.1, 2.3, 0], 0.03, 0.02, 4, BLACK);
 +    });
-+    works.into("near-left-camp", 0.74);
++    works.into("near:left-camp", 0.74);
 +    // Two seats of plate that fold out, and tools.
 +    for (const turn of [0.5, 2.4, 4.4]) {
 +      works.at([Math.sin(turn) * 3.2, 1.05, Math.cos(turn) * 3.2], turn, () => {
@@ -146,7 +170,7 @@ index 0000000..4eb7e69
 +  });
 +  netOfMines(works, [-41, 17.6, -108], 5.4, 1.5);
 +  netOfMines(works, [-29.4, 14.2, -100.6], 4.4, 1.2);
-+  works.into("near-left-camp", 0.74);
++  works.into("near:left-camp", 0.74);
 +  clutter(works, [-31, top, -98.4], 21, 6, 2.6);
 +  clutter(works, [-55.6, top, -106.4], 22, 9, 3);
 +  clutter(works, [-61.6, top, -109.4], 23, 6, 2.4);
@@ -188,7 +212,7 @@ index 0000000..4eb7e69
 +  stairs(works, [-63.4, high, -161.4], [-66.6, high + 2.1, -162.4], 3.4);
 +  // The tall round tower at the rock on the left, well above the sails.
 +  works.at([-80.6, 6, -152.4], 0, () => {
-+    works.lathe([[3.5, 0], [3.4, 26], [3.75, 26.3], [3.75, 27.2], [3.4, 27.5], [3.3, 33], [2.9, 34.4], [1.6, 35], [0.02, 35.1]], 26, like(GREY, { a: 0.6, b: 0.6, tint: [0.66, 0.6, 0.6] }), { looks: (band) => {
++    works.lathe([[3.7, -9], [3.4, 26], [3.75, 26.3], [3.75, 27.2], [3.4, 27.5], [3.3, 33], [2.9, 34.4], [1.6, 35], [0.02, 35.1]], 26, like(GREY, { a: 0.6, b: 0.6, tint: [0.66, 0.6, 0.6] }), { looks: (band) => {
 +      if (band === 2) {
 +        return like(TAN, { tint: [1.3, 0.8, 0.5] });
 +      }
@@ -232,7 +256,7 @@ index 0000000..4eb7e69
 +  sail(works, [[-65.4, high + 11.6, -154], [-77, high + 12, -152], [-77.4, high + 0.8, -151.6], [-66.6, high + 1.6, -151]], 1, like(PURPLE, { a: 0.3, tint: [0.42, 0.22, 0.72] }), 21);
 +  sail(works, [[-65.4, high + 11.6, -154], [-62, high + 6.4, -150], [-72, high + 7.4, -160], [-65.4, high + 11.6, -154]], 1.2, like(DARK_SAIL, { a: 0.3, tint: [0.26, 0.2, 0.6] }), 24);
 +  sail(works, [[-60, high + 12, -164], [-65.4, high + 11.6, -154], [-58, high + 8.6, -151.6], [-50, high + 12.4, -163]], 1.4, PURPLE, 23);
-+  works.into("near-ledge-camp", 0.74);
++  works.into("near:ledge-camp", 0.74);
 +  for (const [from, to] of [[[-82, -157], [-76.4, -152.2]], [[-65, -149.9], [-56, -149.2]], [[-55, -149.2], [-47, -149.9]]]) {
 +    fence(works, [from[0], high, from[1]], [to[0], high, to[1]]);
 +  }
@@ -351,7 +375,7 @@ index 0000000..4eb7e69
 +    const size = 1.3 + 2 * noise(index * 1.7, 5, 9);
 +    works.stone([13.4 + 3 * noise(index * 2.3, 1, 1), low + size * 0.2, -181.8 - index * 0.9 - 2 * noise(index, 6, 2)], [size * 1.4, size, size * 1.2], rock, 910 + index, 2);
 +  }
-+  works.into("near-high-camp", 0.74);
++  works.into("near:high-camp", 0.74);
 +  clutter(works, [9.4, low, -181.9], 101, 5, 1.8);
 +  clutter(works, [-10.6, WALK_HUTS.high.y, -196], 102, 6, 1.8);
 +  planks(works, [6, low + 0.04, -181.6], 1.5, 6);
@@ -460,7 +484,7 @@ index 0000000..4eb7e69
 +  sail(works, [posts[1], posts[4], [66, mossy + 2.6, -160.4], [60.4, mossy + 1.8, -156.6]], 0.9, PURPLE, 64);
 +  buriedPlates(works, mossy);
 +  potRack(works, [47.4, mossy, -177.4], 0.35);
-+  works.into("near-shelf-camp", 0.74);
++  works.into("near:shelf-camp", 0.74);
 +  clutter(works, [58.6, mossy, -158], 92, 7, 2.6);
 +  clutter(works, [44.6, mossy, -169.6], 91, 5, 1.8);
 +  clutter(works, [31.6, mossy, -164.4], 93, 4, 1.4);
@@ -484,7 +508,7 @@ index 0000000..4eb7e69
 +  buildMossyShelf(works);
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-camps.js b/main-site/js/explore/ponds/sunken-lair-around-camps.js
-index 669b0fc..6f6e564 100644
+index 669b0fc..384f20d 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-camps.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-camps.js
 @@ -1,12 +1,13 @@
@@ -706,7 +730,7 @@ index 669b0fc..6f6e564 100644
 -    rail(works, HUT_DECK.radius - 0.5, 1.6, 5.4);
      // A grating that hangs lower round the edge.
      works.lathe([[HUT_DECK.radius - 0.2, -0.9], [HUT_DECK.radius + 1.1, -0.7], [HUT_DECK.radius + 1.1, -0.55], [HUT_DECK.radius - 0.2, -0.5]], 34, like(IRON, { a: 0.8, b: 1 }));
-+    works.into("near-island-camp", 0.8);
++    works.into("near:island-camp", 0.8);
 +    rail(works, HUT_DECK.radius - 0.6, -1.5, 1.0);
 +    rail(works, HUT_DECK.radius - 0.6, 1.95, 4.4);
 +    works.into("island-camp", 0.8);
@@ -740,7 +764,7 @@ index 669b0fc..6f6e564 100644
 -  works.at([round[0], 0, round[2]], 0, () => {
 -    works.lathe([[ROUND_DECK.radius * 0.5, -4], [ROUND_DECK.radius * 0.46, 1.6], [ROUND_DECK.radius * 0.92, ROUND_DECK.y - 0.9]], 24, like(IRON, { a: 0.8, b: 0.6, tint: [0.7, 0.66, 0.66] }));
 +  roundDeck(works, round, ROUND_DECK.radius, -8, like(DECK, { a: 0.55, b: 1, tint: [1.12, 0.94, 0.8] }));
-+  works.into("near-island-camp", 0.8);
++  works.into("near:island-camp", 0.8);
 +  works.at(round, 0, () => {
 +    rail(works, ROUND_DECK.radius - 0.35, -2.5, 1.7);
    });
@@ -784,7 +808,7 @@ index 669b0fc..6f6e564 100644
 +  stairs(works, second(5.2, low[1] + 0.02), second(9.4, hutY), 4);
 +  canopyWalk(works, second(9.4, hutY + 0.03), second(16.4, hutY + 0.03), 4, "island-camp", { seed: 4 });
 +  // What stands on the side deck: a pot tank, covered crates, rolls of net.
-+  works.into("near-island-camp", 0.8);
++  works.into("near:island-camp", 0.8);
 +  works.at(low, 0, () => {
 +    rail(works, LOW_DECK.radius - 0.3, -0.35, 4.1);
 +  });
@@ -847,7 +871,7 @@ index 669b0fc..6f6e564 100644
 -    }), 34, like(IRON, { a: 0.85, b: 0.4, tint: [0.7, 0.62, 0.6] }), { squash: [1, deep / wide] });
 +    }), 38, like(IRON, { a: 0.85, b: 0.4, tint: [0.7, 0.62, 0.6] }), { squash: [1, deep / wide] });
    });
-+  works.into("near-dock", 0.85);
++  works.into("near:dock", 0.85);
    lower.forEach((place, index) => {
      const next = lower[(index + 1) % lower.length];
 -    if (index % 7 !== 3) {
@@ -916,7 +940,7 @@ index 669b0fc..6f6e564 100644
 +  tank(works, [10, y, -70], 1, 3.4, GREY, false);
 +  tank(works, [21.4, y, -72], 0.9, 3.4, TAN);
 +  works.pole([8, y + 0.75, -72.6], [11, y + 0.75, -73.6], 0.72, 0.72, 14, like(GREY, { a: 0.4, tint: [1, 0.92, 0.86] }));
-+  works.into("near-dock", 0.85);
++  works.into("near:dock", 0.85);
 +  for (const [px, pz, yaw] of [[6.4, -70.6, 0.4], [14, -75, 1.2], [36, -73.4, 2], [13, -64.6, 0.2]]) {
 +    clutter(works, [px, y, pz], 84 + px, 5, 1.6);
      planks(works, [px + 1, y + 0.03, pz + 0.6], yaw, px);
@@ -1003,7 +1027,7 @@ index 669b0fc..6f6e564 100644
 +  sail(works, [tip, [40, 9.2, -65], [34, 9.6, -72], tip], 0.8, PURPLE, 53);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-cave.js b/main-site/js/explore/ponds/sunken-lair-around-cave.js
-index 2afa173..d99d3f3 100644
+index 2afa173..2384b8e 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-cave.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-cave.js
 @@ -5,7 +5,7 @@
@@ -1015,6 +1039,15 @@ index 2afa173..d99d3f3 100644
  import { KIND } from "./sunken-lair-around-look.js";
  import { curve, like } from "./sunken-lair-around-shapes.js";
  
+@@ -264,7 +264,7 @@ export function buildBank(works) {
+ 
+ // Broken stones along the bank: at the wall's foot, on the lip, in the water.
+ export function buildBankStones(works, countOf) {
+-  works.into("bank");
++  works.into("middle:bank");
+   const count = countOf(120, 74, 34);
+   for (let index = 0; index < count; index += 1) {
+     const along = noise(index * 7.13, 2, 1);
 @@ -285,11 +285,13 @@ export function buildBankStones(works, countOf) {
        y = -0.5 - pick * 0.3;
        size = 0.8 + size * 1.5;
@@ -1030,7 +1063,15 @@ index 2afa173..d99d3f3 100644
    // Wet boulders in the shallows under the right end of the bank.
    const wet = countOf(34, 22, 12);
    for (let index = 0; index < wet; index += 1) {
-@@ -353,7 +355,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps =
+@@ -298,6 +300,7 @@ export function buildBankStones(works, countOf) {
+     const size = 1.3 + 3.4 * Math.pow(noise(index * 1.7, 2, 6), 1.3);
+     works.stone([x, -0.75 + size * 0.12, lipAt(x) - 1.5 - 5 * pick], [size * 1.6, size * 1.05, size * 1.3], like(ROCK, { tint: [0.92, 0.9, 0.9] }), 510 + index, 2);
+   }
++  works.into("wide:bank");
+   // The mouth of the way in: great broken blocks that lean on each other round it.
+   for (let index = 0; index < 13; index += 1) {
+     const turn = 0.16 + (index / 12) * (Math.PI - 0.32);
+@@ -353,7 +356,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps =
    const count = Math.round(columns * [0.55, 0.84, 1.4][works.detail]);
    const faces = Math.round(rows * [0.6, 1, 1.4][works.detail]);
    let rings = [3, 6, 8][works.detail];
@@ -1039,7 +1080,7 @@ index 2afa173..d99d3f3 100644
      rings = [7, 11, 16][works.detail];
    }
    works.skin(count, faces + rings, (column, row) => {
-@@ -369,7 +371,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps =
+@@ -369,7 +372,7 @@ function buildShelf(works, shelf, seed, top, { columns = 72, rows = 10, bumps =
        if (shelf === SHELVES.mossy) {
          dent = poolDent(inX, inZ);
        }
@@ -1048,7 +1089,7 @@ index 2afa173..d99d3f3 100644
      }
      const share = row / faces;
      const y = mix(shelf.foot, shelf.top - 0.2, share) + (noise(x * 0.3, share * 9, z * 0.3) - 0.5) * 0.5 * Math.sin(share * Math.PI);
-@@ -397,7 +399,7 @@ export function buildShelves(works, countOf) {
+@@ -397,7 +400,7 @@ export function buildShelves(works, countOf) {
    buildShelf(works, SHELVES.ledge, 8, like(EARTH, { a: 0.45, b: 0.15 }), { columns: 76, rows: 15 });
    works.into("back");
    buildShelf(works, SHELVES.high, 13, like(EARTH, { a: 0.4, b: 0.75 }), { columns: 66, rows: 14 });
@@ -1057,7 +1098,7 @@ index 2afa173..d99d3f3 100644
    // The island: a stack of slabs, each smaller than the one under it.
    works.into("island");
    const slabs = [[0, 0, 1, 1, 1.3], [1.5, -1.5, 0.82, 0.8, 3.3], [-5, -3.5, 0.56, 0.62, 5.7], [-7.5, -4.5, 0.42, 0.5, 7.6]];
-@@ -408,6 +410,11 @@ export function buildShelves(works, countOf) {
+@@ -408,6 +411,11 @@ export function buildShelves(works, countOf) {
      }
      buildShelf(works, { x: ISLAND.x + slab[0], z: ISLAND.z + slab[1], wide: ISLAND.wide * slab[2], deep: ISLAND.deep * slab[3], top: slab[4], foot, undercut: 0.08 }, 31 + index, like(EARTH, { a: 0.55, b: 0.35 }), { columns: 56, rows: 6, bumps: 0.4 });
    });
@@ -1069,22 +1110,30 @@ index 2afa173..d99d3f3 100644
    // Boulders under the falls, along the shores, and on the shelves.
    works.into("back");
    const heap = countOf(46, 30, 14);
-@@ -468,8 +475,13 @@ export function buildShelves(works, countOf) {
+@@ -462,14 +470,20 @@ export function buildShelves(works, countOf) {
+     const bend = 1.5 * Math.sin(share * Math.PI * 2) * (1 - share);
+     works.stone([mix(POOL.x - 8.2, LOW_FALL.x, share) + side + bend, POOL.level - 0.1 + size * 0.05, mix(POOL.z + 5, LOW_FALL.z - 0.4, share) + side * 0.3], [size * 1.6, size * 0.8, size * 1.5], like(ROCK, { b: 0.55 * noise(index, 1, 9), tint: [0.8, 0.78, 0.78] }), 620 + index, 1);
+   }
++  works.into("middle:back");
+   const loose = countOf(80, 46, 16);
+   for (let index = 0; index < loose; index += 1) {
+     const shelf = [SHELVES.camp, SHELVES.ledge, SHELVES.mossy, SHELVES.high][index % 4];
      const turn = noise(index * 4.1, 7, 3) * FULL_TURN * 1.6;
      const away = 0.45 + 0.48 * noise(index * 2.1, 2, 8);
      const size = 0.5 + 1.6 * noise(index * 1.3, 5, 6);
+-    works.into(["left", "left", "back", "back"][index % 4]);
+-    works.stone([shelf.x + Math.sin(turn) * shelf.wide * away, shelf.top + size * 0.05, shelf.z + Math.cos(turn) * shelf.deep * away], [size * 1.5, size * 0.8, size * 1.2], like(ROCK, { b: 0.35 }), 240 + index, 1);
 +    const looseX = shelf.x + Math.sin(turn) * shelf.wide * away;
 +    const looseZ = shelf.z + Math.cos(turn) * shelf.deep * away;
 +    if (shelf === SHELVES.high || isBuiltOn(looseX, looseZ)) {
 +      continue;
 +    }
-     works.into(["left", "left", "back", "back"][index % 4]);
--    works.stone([shelf.x + Math.sin(turn) * shelf.wide * away, shelf.top + size * 0.05, shelf.z + Math.cos(turn) * shelf.deep * away], [size * 1.5, size * 0.8, size * 1.2], like(ROCK, { b: 0.35 }), 240 + index, 1);
++    works.into(["middle:left", "middle:left", "middle:back", "middle:back"][index % 4]);
 +    works.stone([looseX, shelf.top + shelfRiseAt(shelf, looseX, looseZ) + size * 0.05, looseZ], [size * 1.5, size * 0.8, size * 1.2], like(ROCK, { b: 0.35 }), 240 + index, 1);
    }
    // The column of sunlit rock, which leans to the wall behind it.
    works.into("right");
-@@ -491,6 +503,8 @@ export function buildShelves(works, countOf) {
+@@ -491,6 +505,8 @@ export function buildShelves(works, countOf) {
    }, { isRound: true });
    works.into("bank");
    works.stone([BOULDER.x, BOULDER.y, BOULDER.z], [BOULDER.wide, BOULDER.tall, BOULDER.deep], like(ROCK, { b: 0.12, tint: [1.1, 1, 0.94] }), 5, [3, 6, 10][works.detail]);
@@ -1095,18 +1144,18 @@ index 2afa173..d99d3f3 100644
    works.stone([14, -1.4, -30], [6, 3.4, 5], like(ROCK, { b: 0.1 }), 8, 2);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-huts.js b/main-site/js/explore/ponds/sunken-lair-around-huts.js
 new file mode 100644
-index 0000000..d9be540
+index 0000000..87fb1f3
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-huts.js
-@@ -0,0 +1,617 @@
+@@ -0,0 +1,626 @@
 +// Explore: what the Fallen of the Sunken Lair live in and walk over (see
 +// sunken-lair-around.js): the round huts one can walk through, with their arches, the
 +// stepped floor, the heap of crystal under the skylight and the machines on the walls;
 +// and the stairs and walkways under torn cloth on glowing posts. Each is drawn in its
 +// own frame, with its front towards +z.
 +//
-+// What is small goes into a bin whose name starts with "near-", which is only drawn
-+// for someone close by (see sunken-lair-around.js).
++// What is small goes into bins that are only drawn for someone close by (see TIERS in
++// sunken-lair-around-shapes.js).
 +
 +import { noise } from "./sunken-lair-around-plan.js";
 +import { KIND } from "./sunken-lair-around-look.js";
@@ -1115,13 +1164,13 @@ index 0000000..d9be540
 +
 +const FULL_TURN = Math.PI * 2;
 +// The walls inside are of blue-grey plates.
-+const INSIDE = { kind: KIND.plates, a: 0.34, b: 0.45, c: 0, tint: [0.5, 0.66, 0.82] };
++const INSIDE = { kind: KIND.plates, a: 0.34, b: 0.45, c: 0, tint: [0.46, 0.53, 0.62] };
 +const GRATE = { kind: KIND.steel, a: 0.55, b: 1, c: 0.5, tint: [1.5, 1.2, 0.9] };
 +const SCREEN = { kind: KIND.glow, a: 0.16, tint: [0.28, 0.95, 1.45] };
 +const SKYLIGHT = { kind: KIND.glow, a: 0.3, tint: [0.75, 1.1, 1.5] };
-+const TUBE_LIGHT = { kind: KIND.glow, a: 0.5, tint: [1.5, 0.72, 0.3] };
++const TUBE_LIGHT = { kind: KIND.glow, a: 0.11, tint: [1.9, 0.52, 0.22] };
 +const BONES = { kind: KIND.plates, a: 0.05, b: 0.1, c: 0, tint: [1.4, 1.42, 1.44] };
-+const CANOPY = { kind: KIND.sail, a: 0.16, b: 0.8, c: 1, tint: [0.42, 0.29, 0.24] };
++const CANOPY = { kind: KIND.sail, a: 0.16, b: 0.8, c: 1, tint: [0.52, 0.3, 0.23] };
 +// How wide and high an arch is, clear, for a hut of radius 7.5.
 +const ARCH = { half: 2.75, high: 4.5, frame: 0.8 };
 +
@@ -1237,28 +1286,28 @@ index 0000000..d9be540
 +    return null;
 +  } });
 +  works.lathe([[wide * 0.82, 0.3], [wide * 0.81, 0.36], [1.7, 0.36]], 34, like(DECK, { a: 0.35, tint: [1.05, 1.02, 1] }));
-+  works.lathe([[1.86, 0.3], [1.86, 0.52], [1.7, 0.6], [1.66, 1.3], [1.8, 1.36], [1.84, 1.52], [1.7, 1.6], [1.5, 1.5], [0.02, 1.62]], 28, like(TAN, { a: 0.4, tint: [1.12, 0.92, 0.72] }));
++  works.lathe([[2.6, 0.3], [2.6, 0.5], [2.42, 0.58], [2.38, 1.3], [2.5, 1.36], [2.54, 1.52], [2.4, 1.6], [2.1, 1.5], [0.02, 1.62]], 28, like(TAN, { a: 0.4, tint: [1.12, 0.92, 0.72] }));
 +  for (let index = 0; index < 4; index += 1) {
 +    const turn = (index / 4) * FULL_TURN + 0.35;
 +    // The struts: two pale rails with a dark inlay, leaning in to the skylight.
-+    works.at([Math.sin(turn) * 2.25, 0.3, Math.cos(turn) * 2.25], turn + Math.PI, () => {
++    works.at([Math.sin(turn) * 3.05, 0.3, Math.cos(turn) * 3.05], turn + Math.PI, () => {
 +      works.block([0.5, high * 0.86, 0.34], like(GREY, { a: 0.4, tint: [0.86, 0.94, 1.02] }), { bevel: 0.07 });
 +      works.at([0, 0.3, -0.18], 0, () => {
 +        works.block([0.18, high * 0.78, 0.06], BLACK, { bevel: 0.02 });
 +      });
 +      works.block([0.95, 0.42, 0.8], like(GREY, { a: 0.6, tint: [0.7, 0.72, 0.76] }), { bevel: 0.1 });
-+    }, { pitch: 0.15 });
++    }, { pitch: 0.25 });
 +    // A long rounded slot in the pedestal between two struts.
 +    const middle = turn + FULL_TURN / 8;
-+    works.at([Math.sin(middle) * 1.68, 0.76, Math.cos(middle) * 1.68], middle, () => {
-+      works.block([1.2, 0.36, 0.1], like(BLACK, { tint: [0.3, 0.3, 0.34] }), { bevel: 0.1 });
++    works.at([Math.sin(middle) * 2.4, 0.76, Math.cos(middle) * 2.4], middle, () => {
++      works.block([1.7, 0.4, 0.16], like(BLACK, { tint: [0.3, 0.3, 0.34] }), { bevel: 0.1 });
 +    });
 +  }
 +  const shards = [5, 9, 15][works.detail];
 +  for (let index = 0; index < shards; index += 1) {
 +    const turn = index * 2.4;
-+    const away = 0.2 + 1.05 * noise(index * 1.7, 3, radius);
-+    const tall = 0.3 + 1.3 * noise(index * 2.3, 6, radius) * (1.2 - away * 0.7);
++    const away = 0.2 + 1.5 * noise(index * 1.7, 3, radius);
++    const tall = 0.3 + 1.3 * noise(index * 2.3, 6, radius) * (1.2 - away * 0.5);
 +    const foot = [Math.sin(turn) * away, 1.5, Math.cos(turn) * away];
 +    works.pole(foot, [foot[0] * 1.25 + 0.1, 1.5 + tall, foot[2] * 1.25], 0.2, 0.05, 5, { kind: KIND.crystal, a: 0.5, tint: [1.4, 1.35, 1.3] });
 +    works.stone([foot[2] * 1.05, 1.62, -foot[0] * 1.05], [0.62, 0.36, 0.5], BONES, index + 5, 1);
@@ -1317,7 +1366,7 @@ index 0000000..d9be540
 +  const half = ARCH.half * Math.min(1, share * 1.03);
 +  const tall = Math.min(ARCH.high, high * 0.5);
 +  const mainBin = name;
-+  const nearBin = "near-" + name;
++  const nearBin = "near:" + name;
 +  const surface = (turn, up, off = 0) => {
 +    const reach = radius * Math.pow(Math.max(0, Math.cos(up)), 0.62) + off * Math.cos(up);
 +    return [Math.sin(turn) * reach, Math.sin(up) * high + off * Math.sin(up), Math.cos(turn) * reach];
@@ -1336,6 +1385,9 @@ index 0000000..d9be540
 +    // The wall outside, and the one inside with the skylight at its top.
 +    for (const side of ["outside", "inside"]) {
 +      const isOutside = side === "outside";
++      if (!isOutside) {
++        works.into("middle:" + name);
++      }
 +      works.skin(columns.length - 1, rows, (column, row) => {
 +        const { turn, foot } = columns[column];
 +        const from = Math.asin(Math.min(0.99, foot / high));
@@ -1355,6 +1407,7 @@ index 0000000..d9be540
 +        return [turn * radius, foot + ((high * 1.2 - foot) * row) / rows];
 +      } });
 +    }
++    works.into(mainBin);
 +    // A plinth, so that the wall does not end in the ground like paper.
 +    for (let index = 0; index < arches.length; index += 1) {
 +      const width = Math.asin((half + 0.3) / radius);
@@ -1393,7 +1446,9 @@ index 0000000..d9be540
 +        hutArch(works, radius, half, tall, deep, skin, nearBin, mainBin);
 +      });
 +    });
-+    hutMiddle(works, radius, high);
++    works.within("middle", () => {
++      hutMiddle(works, radius, high);
++    });
 +    // Heavy ribs over the dome, between the arches.
 +    for (let rib = 0; rib < 9; rib += 1) {
 +      const turn = seed + (rib / 9) * FULL_TURN;
@@ -1416,7 +1471,7 @@ index 0000000..d9be540
 +        works.lathe([[size, 0], [size * 1.02, size * 0.28], [size * 0.86, size * 0.62], [size * 0.52, size * 0.86], [size * 0.5, size * 0.98], [0.02, size]], 18, like(skin, { a: 0.3 + 0.2 * (index % 3) }));
 +      }, { pitch: Math.PI / 2 - up * 0.8 });
 +    });
-+    works.into(nearBin);
++    works.into("middle:" + name);
 +    // Short tubes like eyes in a row on its brow, dark ports, and pipes that climb it.
 +    if (face !== null) {
 +      for (const [off, up, size] of [[-0.3, 0.92, 0.36], [-0.1, 0.98, 0.42], [0.12, 0.98, 0.42], [0.32, 0.92, 0.36], [0, 0.72, 0.3]]) {
@@ -1437,6 +1492,7 @@ index 0000000..d9be540
 +    if (letters !== null) {
 +      crewLetters(works, surface, letters);
 +    }
++    works.into(nearBin);
 +    const gaps = [];
 +    for (let step = 0; step < 14; step += 1) {
 +      const turn = (step / 14) * FULL_TURN + 0.1;
@@ -1504,11 +1560,13 @@ index 0000000..d9be540
 +        works.at([side * (half + 0.02), 0.02, (long * (panel + 0.5)) / count], (side * Math.PI) / 2, () => {
 +          const reach = long / count - 0.7;
 +          works.block([reach, 1.05, 0.16], like(TAN, { a: 0.8, tint: [0.62, 0.44, 0.34] }), { bevel: 0.05 });
-+          for (let slat = 0; slat < 5; slat += 1) {
-+            works.at([0, 0.16 + slat * 0.17, -0.1], 0, () => {
-+              works.block([reach * 0.86, 0.1, 0.07], like(BLACK, { a: 0.7, tint: [0.5, 0.42, 0.4] }), { bevel: 0.02 });
-+            }, { pitch: -0.4 });
-+          }
++          works.within("near", () => {
++            for (let slat = 0; slat < 5; slat += 1) {
++              works.at([0, 0.16 + slat * 0.17, -0.1], 0, () => {
++                works.block([reach * 0.86, 0.1, 0.07], like(BLACK, { a: 0.7, tint: [0.5, 0.42, 0.4] }), { bevel: 0.02 });
++              }, { pitch: -0.4 });
++            }
++          });
 +        });
 +      }
 +    }
@@ -1517,7 +1575,7 @@ index 0000000..d9be540
 +    for (const [side, along] of [[-1, 0.25], [1, 0.25], [1, long - 0.25], [-1, long - 0.25]]) {
 +      const lean = (along - long / 2) * 0.16;
 +      const foot = [side * (half + 0.12), -0.2, along];
-+      const head = [side * (half + 1.05), high, along + lean];
++      const head = [side * (half + 1.75), high, along + lean];
 +      heads.push(head);
 +      works.pole(foot, head, 0.2, 0.14, 7, like(POLE, { tint: [1.1, 0.82, 0.62] }));
 +      const at = (share) => {
@@ -1543,8 +1601,8 @@ index 0000000..d9be540
 +      const ribs = Math.abs(Math.sin(along * Math.PI * 3));
 +      const ends = Math.abs(along * 2 - 1);
 +      const edge = Math.abs(across);
-+      const x = across * (half + 1.25 + 0.35 * ends);
-+      const y = high + 0.95 - 0.95 * edge * edge - 0.5 * ends * ends - 0.45 * Math.pow(edge, 3) * ribs + 0.12 * ribs - 0.35 * Math.pow(ends, 6) * (0.5 + noise(column * 0.9, seed, 3));
++      const x = across * (half + 2 + 0.35 * ends);
++      const y = high + 0.95 - 0.95 * edge * edge - 0.5 * ends * ends - 0.95 * Math.pow(edge, 3) * ribs + 0.12 * ribs - 0.35 * Math.pow(ends, 6) * (0.5 + noise(column * 0.9, seed, 3));
 +      return [x, y, -over + (long + over * 2) * along + (noise(column, row, seed) - 0.5) * 0.12];
 +    }, () => {
 +      return CANOPY;
@@ -1552,13 +1610,13 @@ index 0000000..d9be540
 +      return [column / columns, row / rows];
 +    } });
 +    // Bent ribs under it, with cross struts.
-+    works.into("near-" + name);
++    works.into("near:" + name);
 +    for (const along of [0.02, 0.34, 0.66, 0.98]) {
 +      const bow = [];
 +      for (let step = 0; step <= 8; step += 1) {
 +        const across = (step / 8) * 2 - 1;
 +        const ends = Math.abs(along * 2 - 1);
-+        bow.push([across * (half + 1.15), high + 0.84 - 0.95 * across * across - 0.5 * ends * ends, -over + (long + over * 2) * along]);
++        bow.push([across * (half + 1.8), high + 0.84 - 0.95 * across * across - 0.5 * ends * ends, -over + (long + over * 2) * along]);
 +      }
 +      works.tube(bow, 0.055, 4, IRON);
 +      works.tube(bow.map((place) => {
@@ -1607,8 +1665,8 @@ index 0000000..d9be540
 +/* ------------------------------------------------------------------ */
 +
 +// A great dome of pale plates with a ringed vent on top, round ports, small domes built
-+// on to it and a lamp on a mast. `radius` across, `high` up. Its bins are `name` and
-+// "near-" and `name`.
++// on to it and a lamp on a mast. `radius` across, `high` up. It goes into the bin
++// `name`.
 +export function ventDome(works, place, yaw, radius, high, name, { skin = like(TAN, { a: 0.3, tint: [1.04, 1, 0.94] }), hasMast = true, hasRamps = true } = {}) {
 +  works.at(place, yaw, () => {
 +    works.into(name);
@@ -1640,7 +1698,7 @@ index 0000000..d9be540
 +      }
 +      return null;
 +    } });
-+    works.into("near-" + name);
++    works.into("middle:" + name);
 +    const onDome = (turn, up, off) => {
 +      const reach = radius * Math.pow(Math.cos(up), 0.86) + off;
 +      return [Math.sin(turn) * reach, high * 0.28 + Math.sin(up) * high * 0.8 + off * Math.sin(up), Math.cos(turn) * reach];
@@ -1716,6 +1774,302 @@ index 0000000..d9be540
 +    }
 +  });
 +}
+diff --git a/main-site/js/explore/ponds/sunken-lair-around-look.js b/main-site/js/explore/ponds/sunken-lair-around-look.js
+index b7fd36d..7fdb808 100644
+--- a/main-site/js/explore/ponds/sunken-lair-around-look.js
++++ b/main-site/js/explore/ponds/sunken-lair-around-look.js
+@@ -394,23 +394,40 @@ const SUN_PATCHES = [
+   [[10, 48, -204, 40], [0.1, 0.6, 0.8], [1.3, 1.1, 0.95]],
+   // The column beside the dock.
+   [[30, 28, -122, 30], [-0.6, 0.4, 0.69], [2.5, 2.0, 1.55]],
+-  [[27, 5, -72, 13], [-0.35, 0.85, 0.4], [1.8, 1.6, 1.45]],
++  // The dock, where the sun is strongest, and the cliff with the vines behind it.
++  [[21, 4, -73, 25], [-0.4, 0.86, -0.3], [2.05, 1.8, 1.5]],
++  [[34, 22, -60, 27], [-0.42, 0.62, -0.66], [3.1, 2.7, 1.95]],
++  // The lake side of the hole's edge, where the band of vines goes on.
++  [[8, 34, -36, 19], [-0.3, 0.7, -0.65], [2.7, 2.35, 1.7]],
+   // The near boulder, and the vines that hang to it.
+   [[18, 16, -31, 25], [-0.72, 0.56, 0.41], [2.3, 1.95, 1.6]],
+   [[-14, 6, -4, 40], [0.45, 0.78, -0.43], [1.05, 0.82, 0.62]],
+   // The wall on the left of the bank and the one behind it, in soft light.
+   [[-38, 17, -38, 46], [0.72, 0.42, -0.3], [0.62, 0.47, 0.46]],
+   [[-14, 13, 15, 40], [0.3, 0.45, -0.84], [1.35, 0.9, 0.6]],
+-  [[45, 22, -168, 38], [-0.34, 0.82, 0.46], [1.75, 1.45, 1.2]],
+-  [[-60, 22, -168, 32], [0.5, 0.74, 0.45], [2.5, 2.1, 1.7]],
++  [[45, 22, -168, 38], [-0.34, 0.82, 0.46], [1.3, 1.1, 0.92]],
++  [[-60, 22, -168, 32], [0.5, 0.74, 0.45], [1.7, 1.42, 1.15]],
++  // The island: its boulders and the round deck.
++  [[-8, 8, -132, 20], [-0.5, 0.75, 0.42], [1.5, 1.12, 0.8]],
+ ];
+ // The lamps of the camps: [x, y, z, reach], [colour].
+ const LAMPS = [
+-  [[-38, 8, -103, 25], [1.0, 0.24, 0.34]],
+-  [[-29, 8, -102.6, 12], [2.3, 1.05, 0.4]],
+-  [[-46.5, 8, -106, 12], [2.2, 0.75, 0.3]],
+-  [[-15, 12, -147, 11], [1.3, 0.62, 0.3]],
+-  [[-58, 20, -160, 15], [1.8, 0.7, 0.3]],
++  [[-34, 10, -103, 22], [1.25, 0.82, 0.38]],
++  [[-54, 10, -104, 20], [1.55, 0.98, 0.42]],
++  [[-70, 10, -106, 17], [2.0, 0.34, 0.2]],
++  [[-66, 21, -158, 15], [1.8, 0.7, 0.3]],
++  // The violet light over the high shelf.
++  [[1, 32, -184, 27], [0.95, 0.42, 1.5]],
++  // The pale blue light that falls through the skylights of the great huts.
++  [[-38, 14, -121, 9.6], [0.5, 0.9, 1.35]],
++  [[-17.6, 14.6, -155.4, 9.4], [0.5, 0.9, 1.35]],
++  [[-52, 22.8, -160, 9.6], [0.5, 0.9, 1.35]],
++  [[4, 31, -192, 9], [0.5, 0.9, 1.35]],
++  [[52, 20.6, -171, 9], [0.5, 0.9, 1.35]],
++  [[-36, 8.8, 1.5, 8.6], [0.5, 0.8, 1.1]],
++  // Warm lamps low down in two of them.
++  [[-34, 9.6, -118, 6.5], [1.6, 0.85, 0.34]],
++  [[-14, 10.4, -152, 6.5], [1.6, 0.85, 0.34]],
+   // What the sunlit cliffs throw back onto the bank.
+   [[-10, 14, -8, 46], [0.4, 0.27, 0.19]],
+   // The blue light in the way in.
+@@ -486,7 +503,8 @@ void main() {
+     vFill += LAMP_COLOUR[index] * share * share * (0.4 + 0.6 * max(0.0, dot(way, toLamp / max(gone, 0.01))));
+   }
+   vFill *= 1.0 - outside;
+-  vCamp = exp(-dot(world.xyz - vec3(-52.0, 10.0, -114.0), world.xyz - vec3(-52.0, 10.0, -114.0)) / 1100.0);
++  vec3 fromCamp = world.xyz - vec3(-68.0, 11.0, -108.0);
++  vCamp = exp(-dot(fromCamp, fromCamp) / 620.0);
+   gl_Position = projectionMatrix * viewMatrix * world;
+ }
+ `;
+@@ -502,9 +520,9 @@ vec3 throughAir(vec3 colour, vec3 world, float outside, float camp) {
+   way /= max(away, 0.001);
+   float cave = 1.0 - exp(-pow(away * 0.0074, 1.25) * mix(1.25, 0.5, smoothstep(0.0, 40.0, world.y)));
+   vec3 mist = mix(vec3(0.098, 0.140, 0.262), vec3(0.165, 0.190, 0.290), smoothstep(6.0, 52.0, world.y));
+-  // Paler towards the light, and rosy over the camp's lamps.
++  // Paler towards the light, and crimson over the west end of the big camp.
+   mist += vec3(0.24, 0.20, 0.17) * pow(max(0.0, dot(way, vec3(0.22, 0.36, -0.90))), 9.0) * smoothstep(-2.0, 30.0, world.y);
+-  mist = mix(mist, vec3(0.30, 0.105, 0.19), camp * 0.72);
++  mist = mix(mist, vec3(0.32, 0.075, 0.075), camp * 0.8);
+   // Rain outside hardly thickens the mist in here.
+   cave = min(0.96, cave * mix(1.0, 0.42, uCameraOut) * mix(1.0, uAir, 0.22));
+   float open = min(1.0, (1.0 - exp(-away * 0.00115)) * uAir);
+@@ -553,26 +571,32 @@ float readSides(sampler2D map, vec3 point, vec3 facing, float size, float streng
+   return side.b * share.x + top.b * share.y + front.b * share.z;
+ }
+ 
+-// The daylight that stands in the mist under the right side of the hole, in three
+-// slanting shafts, as far as one sees them before a place.
+-vec3 shaftsBefore(vec3 world) {
+-  vec3 slant = vec3(-0.262, -0.836, 0.482);
++// The one broad, faint, nearly upright column of daylight that comes down on the dock,
++// as far as one sees it before a place. From the far side of the lake it is lost
++// against the lit cliff behind it.
++vec3 shaftBefore(vec3 world) {
++  vec3 slant = vec3(-0.075, -0.993, 0.09);
+   vec3 way = world - cameraPosition;
+   float away = length(way);
+   way /= max(away, 0.001);
+   vec3 across = cross(way, slant);
+   float turned = max(dot(across, across), 0.03);
+-  float total = 0.0;
+-  for (int index = 0; index < 3; index++) {
+-    float number = float(index);
+-    vec3 toShaft = vec3(18.0 + 9.5 * number, 58.0, -126.0 + 13.0 * number) - cameraPosition;
+-    float gap = abs(dot(toShaft, across)) / sqrt(turned);
+-    float along = dot(cross(toShaft, slant), across) / turned;
+-    float height = cameraPosition.y + way.y * along;
+-    float wide = 3.4 + 1.5 * number;
+-    total += exp(-gap * gap / (wide * wide)) * smoothstep(0.0, 22.0, along) * smoothstep(0.0, 9.0, away - along) * smoothstep(3.0, 40.0, height) * (1.0 - smoothstep(56.0, 74.0, height));
+-  }
+-  return vec3(0.20, 0.175, 0.145) * total * (1.0 - uCameraOut);
++  vec3 toShaft = vec3(26.0, 58.0, -78.0) - cameraPosition;
++  float gap = abs(dot(toShaft, across)) / sqrt(turned);
++  float along = dot(cross(toShaft, slant), across) / turned;
++  float height = cameraPosition.y + way.y * along;
++  float total = exp(-gap * gap / 70.0) * smoothstep(0.0, 22.0, along) * smoothstep(0.0, 9.0, away - along) * smoothstep(1.0, 16.0, height) * (1.0 - smoothstep(48.0, 70.0, height));
++  return vec3(0.095, 0.092, 0.088) * total * smoothstep(-112.0, -62.0, cameraPosition.z) * (1.0 - uCameraOut);
++}
++
++// How much of the sun the cables of the balloon let through on a flat place: thin dark
++// lines that run over it aslant, 0 to 1.
++float cablesOver(vec2 spot) {
++  float bend = noise(spot * 0.13) * 1.6;
++  float first = abs(fract(dot(spot, vec2(0.082, 0.047)) + bend * 0.11) - 0.5);
++  float second = abs(fract(dot(spot, vec2(-0.034, 0.071)) + bend * 0.07 + 0.3) - 0.5);
++  float blur = fwidth(first) + fwidth(second);
++  return 1.0 - 0.82 * (1.0 - smoothstep(0.012, 0.022 + blur, min(first, second * 1.3)));
+ }
+ 
+ void main() {
+@@ -679,28 +703,37 @@ void main() {
+     colour = vec3(0.42) * (0.55 + 0.7 * fold) * (0.86 + 0.28 * weave);
+     colour = mix(colour, vec3(0.62), dust * 0.4 * vMark.z);
+     colour *= 1.0 - 0.45 * seam;
++    if (vMark.w > 0.5) {
++      // The crew's pale sign, brushed on twice.
++      vec2 sign = vec2((fract(vPlace.x * 2.0) - 0.5) * 1.25, (vPlace.y - 0.5) * 2.1);
++      float rough = (noise(sign * 17.0) - 0.5) * 0.07;
++      float ring = 1.0 - smoothstep(0.05, 0.075, abs(length(sign) - 0.2) + rough);
++      float horns = (1.0 - smoothstep(0.035, 0.06, abs(abs(sign.x) - 0.12 - 0.5 * max(0.0, abs(sign.y) - 0.2)) + rough)) * step(0.19, abs(sign.y)) * step(abs(sign.y), 0.44);
++      colour = mix(colour, vec3(1.15, 1.05, 0.95), max(ring, horns) * (0.5 + 0.5 * noise(vPlace * 44.0)));
++    }
+     way = normalize(way + 0.35 * vec3(fold - 0.5, 0.0, 0.5 - fold));
+     wrap = 0.35 + 0.5 * vMark.y;
+     glow = vTint.rgb * colour * vMark.y * (0.10 + 0.9 * vSun.w * vSunColour * abs(dot(facing, vSun.xyz)));
+   } else if (kind < 4.5) {
+     // The balloon: red cloth with a cream cap; place is the way from its middle.
+-    vec3 round = facing;
+-    float cap = vWorld.y + (noise(vWorld.xz * 0.35) - 0.5) * 0.5 + 5.0 * smoothstep(3.0, 12.0, vWorld.x + 5.0) * smoothstep(-56.0, -72.0, vWorld.z);
++    // Its paint is laid out in the metres it was drawn in.
++    vec3 drawn = (vWorld - vec3(-6.8, 64.6, -117.4)) / 1.7 + vec3(-4.8, 40.4, -66.0);
++    float cap = drawn.y + (noise(drawn.xz * 0.35) - 0.5) * 0.5 + 5.0 * smoothstep(3.0, 12.0, drawn.x + 5.0) * smoothstep(-56.0, -72.0, drawn.z);
+     float isCream = smoothstep(44.0, 44.15, cap);
+-    float weave = noise(vWorld.xy * 9.0 + vWorld.z * 7.0);
+-    float blotch = noise(vWorld.xy * 0.9 + vWorld.z * 0.6) * 0.6 + noise(vWorld.zy * 2.7) * 0.4;
++    float weave = noise(drawn.xy * 9.0 + drawn.z * 7.0);
++    float blotch = noise(drawn.xy * 0.9 + drawn.z * 0.6) * 0.6 + noise(drawn.zy * 2.7) * 0.4;
+     vec3 red = mix(ink(168.0, 62.0, 42.0), ink(216.0, 100.0, 64.0), blotch);
+     vec3 cream = mix(ink(186.0, 158.0, 140.0), ink(232.0, 214.0, 196.0), blotch);
+     colour = mix(red, cream, isCream) * (0.82 + 0.3 * weave);
+     // In ragged patches one sees how it is sewn.
+-    vec2 brick = vec2(atan(vWorld.x + 4.8, vWorld.z + 66.0) * 34.0, vWorld.y * 3.6);
++    vec2 brick = vec2(atan(drawn.x + 4.8, drawn.z + 66.0) * 34.0, drawn.y * 3.6);
+     brick.x += 0.5 * mod(floor(brick.y), 2.0);
+     float joint = max(barAt(brick.x, 0.12), barAt(brick.y, 0.2));
+-    float bare = smoothstep(0.58, 0.66, noise(vWorld.xy * 0.34 + vWorld.z * 0.21 + 5.0));
++    float bare = smoothstep(0.58, 0.66, noise(drawn.xy * 0.34 + drawn.z * 0.21 + 5.0));
+     colour = mix(colour, colour * 1.7, joint * bare * (1.0 - isCream) * 0.8);
+     // Dirt runs down it, and it is darker towards the collar.
+-    colour *= 0.78 + 0.34 * noise(vec2(brick.x * 0.35, vWorld.y * 0.12));
+-    colour *= mix(0.62, 1.0, smoothstep(26.0, 34.0, vWorld.y));
++    colour *= 0.78 + 0.34 * noise(vec2(brick.x * 0.35, drawn.y * 0.12));
++    colour *= mix(0.62, 1.0, smoothstep(26.0, 34.0, drawn.y));
+     colour *= vMark.y;
+     wrap = 0.25;
+   } else if (kind < 5.5) {
+@@ -708,13 +741,22 @@ void main() {
+     colour = vec3(0.0);
+     glow = vTint.rgb * vMark.y * 8.0;
+   } else if (kind < 6.5) {
+-    // Deck plates with a grip of small lozenges: a how worn, b bare earth on them.
++    // Deck plates with a grip of small lozenges: a how worn, b raised tread studs on them.
+     vec3 skin = texture2D(steelMap, vPlace / 4.6).rgb;
+     vec2 grip = vPlace * 7.0;
+     float lozenge = max(barAt(grip.x + grip.y, 0.3), barAt(grip.x - grip.y, 0.3)) * (1.0 - smoothstep(9.0, 26.0, away));
+     way = normalize(facing + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 1.1);
+     float worn = smoothstep(0.35, 0.68, noise(vPlace * 0.7) * 0.55 + noise(vPlace * 2.9) * 0.45 + 0.22 * vMark.y);
+     colour = mix(ink(126.0, 98.0, 76.0), ink(88.0, 62.0, 50.0), worn) * (0.45 + 0.8 * skin.b) * (0.86 + 0.28 * lozenge);
++    if (vMark.z > 0.5) {
++      // Rows of studs, every second one shifted, worn bright on top.
++      vec2 studs = vPlace * vec2(5.2, 4.4);
++      studs.x += 0.5 * mod(floor(studs.y), 2.0);
++      vec2 stud = fract(studs) - 0.5;
++      float raised = (1.0 - smoothstep(0.24, 0.34, length(stud * vec2(1.0, 1.35)))) * (1.0 - smoothstep(16.0, 34.0, away));
++      colour *= mix(0.72, 1.45, raised);
++      way = normalize(way + vec3(stud.x, 0.0, stud.y) * raised * 0.9);
++    }
+     shine = 0.12;
+   } else if (kind < 7.5) {
+     // A banner: a ring with two bars over it and three under it, brushed on askew.
+@@ -752,19 +794,37 @@ void main() {
+     shine = 0.12;
+   } else if (kind < 10.5) {
+     // The round pad of a cannon: place is metres from its middle, a its radius / 10.
+-    float reach = length(vPlace) / (vMark.y * 10.0);
++    // From the middle out: a grey disc with a small ribbed ring in it, pale plates, a
++    // black slotted ring, and a band of worn plates with grating in it.
++    float metre = length(vPlace) * 0.75 / max(vMark.y, 0.01);
++    float turn = atan(vPlace.x, vPlace.y + 0.0001) / 6.2831853;
+     vec3 skin = texture2D(steelMap, vPlace / 3.4).rgb;
+-    float worn = smoothstep(0.36, 0.72, noise(vPlace * 0.8 + 4.0) * 0.4 + noise(vPlace * 3.3) * 0.3 + noise(vPlace * 9.0) * 0.3 + (0.5 - skin.b) * 0.6);
+-    vec3 paint = ink(206.0, 178.0, 128.0);
+-    paint = mix(paint, ink(232.0, 214.0, 182.0), smoothstep(0.52, 0.51, reach) * smoothstep(0.30, 0.31, reach));
+-    paint = mix(paint, ink(140.0, 124.0, 108.0), smoothstep(0.30, 0.29, reach));
+-    colour = mix(paint, ink(108.0, 72.0, 56.0), worn * (0.3 + 0.35 * smoothstep(0.4, 0.8, reach)));
++    float grain = noise(vPlace * 0.8 + 4.0) * 0.4 + noise(vPlace * 3.3) * 0.3 + noise(vPlace * 9.0) * 0.3;
++    float worn = smoothstep(0.4, 0.72, grain + (0.5 - skin.b) * 0.6 + 0.05 * smoothstep(4.6, 7.0, metre));
++    float line = fwidth(metre) + 0.004;
++    vec3 paint = ink(222.0, 206.0, 178.0);
++    paint = mix(paint, ink(204.0, 178.0, 140.0), smoothstep(5.0, 5.05, metre));
++    float disc = 1.0 - smoothstep(2.6, 2.6 + line, metre);
++    paint = mix(paint, ink(112.0, 104.0, 99.0), disc);
++    paint = mix(paint, ink(134.0, 126.0, 118.0), 1.0 - smoothstep(0.92, 0.92 + line, metre));
++    colour = mix(paint, ink(112.0, 78.0, 60.0), worn * mix(0.62, 0.3, disc));
+     colour *= 0.5 + 0.75 * skin.b;
+-    float groove = 0.0;
+-    groove = max(groove, 1.0 - smoothstep(0.004, 0.012, abs(reach - 0.52)));
+-    groove = max(groove, 1.0 - smoothstep(0.003, 0.009, abs(reach - 0.30)));
+-    groove = max(groove, 1.0 - smoothstep(0.008, 0.016, abs(reach - 0.74)));
+-    colour *= 1.0 - 0.8 * groove;
++    // Joints between the plates.
++    float joint = 0.45 * barAt(turn * 8.0, 0.004 * 7.5 / max(metre, 1.0)) * step(2.7, metre) * step(metre, 4.6);
++    joint = max(joint, 0.5 * barAt(turn * 12.0 + 0.5, 0.006 * 7.5 / max(metre, 1.0)) * step(5.05, metre) * step(metre, 6.5));
++    joint = max(joint, 0.6 * (1.0 - smoothstep(0.02, 0.03 + line, abs(metre - 2.62))));
++    joint = max(joint, 1.0 - smoothstep(0.02, 0.03 + line, abs(metre - 6.52)));
++    // The small ribbed ring.
++    float ribbed = smoothstep(0.92, 0.92 + line, metre) * (1.0 - smoothstep(1.3, 1.3 + line, metre));
++    joint = max(joint, ribbed * barAt(turn * 44.0, 0.5));
++    // The black ring with its slots.
++    float black = smoothstep(4.62, 4.62 + line, metre) * (1.0 - smoothstep(4.98, 4.98 + line, metre));
++    float slot = barAt(turn * 16.0, 0.72) * smoothstep(4.68, 4.72, metre) * (1.0 - smoothstep(4.88, 4.92, metre));
++    colour = mix(colour, ink(46.0, 42.0, 44.0) + ink(104.0, 84.0, 66.0) * slot, black);
++    // The rim is a band of short bars that run outwards.
++    float grate = step(6.56, metre) * step(metre, 7.3) * (1.0 - 0.7 * smoothstep(12.0, 40.0, away));
++    joint = max(joint, grate * barAt(turn * 150.0, 0.34) * 0.7);
++    colour *= 1.0 - 0.8 * joint;
+     way = normalize(facing + vec3(skin.r - 0.5, 0.0, skin.g - 0.5) * 0.9);
+     shine = 0.1;
+   } else if (kind < 11.5) {
+@@ -826,8 +886,8 @@ void main() {
+   } else if (kind < 16.5) {
+     // The quilted panes round the inside of the collar.
+     vec2 pane = vec2(vPlace.x * 2.1, vPlace.y);
+-    float group = mod(floor(pane.x), 8.0);
+-    float isDark = step(2.5, group) * step(group, 3.5) + step(6.5, group);
++    float group = mod(floor(pane.x), 6.0);
++    float isDark = step(4.5, group);
+     float frame = max(barAt(pane.x, 0.16), step(vPlace.y, 0.12) + step(2.0, vPlace.y));
+     vec2 quilt = vec2(pane.x * 3.0 + vPlace.y * 2.6, pane.x * 3.0 - vPlace.y * 2.6);
+     float stitch = max(barAt(quilt.x, 0.14), barAt(quilt.y, 0.14));
+@@ -859,12 +919,15 @@ void main() {
+   vec3 shade = mix(vec3(0.140, 0.122, 0.150), vec3(0.232, 0.236, 0.330), 0.5 + 0.5 * way.y);
+   // More of it comes from the side of the hole.
+   shade *= 0.62 + 1.9 * max(0.0, dot(way, normalize(vec3(-6.0, 34.0, -80.0) - vWorld)));
++  // Bare rock and earth look deeper and less red out of the sun than their paint is.
++  if (kind < 1.5) { shade *= mix(vec3(0.66, 0.80, 0.92), vec3(1.0), outside); }
+   shade = mix(shade, vec3(0.36, 0.39, 0.44) * (0.6 + 0.4 * way.y), outside);
+   float facingSun = max(0.0, (dot(way, vSun.xyz) + wrap) / (1.0 + wrap));
+   // The patches of daylight have broken edges.
+   float edge = noise(vWorld.xy * 0.16 + vWorld.z * 0.12) * 0.62 + noise(vWorld.zy * 0.45 + vWorld.x * 0.3) * 0.38;
+-  float sunShare = smoothstep(0.26, 0.5, vSun.w * 0.95 + (edge - 0.5) * 0.95 * (1.0 - outside));
++  float sunShare = smoothstep(0.33, 0.44, vSun.w * 0.95 + (edge - 0.5) * 0.95 * (1.0 - outside));
+   vec3 sunColour = vSunColour;
++  if (facing.y > 0.45 && isBack < 0.5) { sunShare *= mix(cablesOver(vWorld.xz), 1.0, outside); }
+   if (kind > 3.5 && kind < 4.5) {
+     // The balloon has the hole right behind it: its far right side burns.
+     float side = dot(way, normalize(vec3(0.80, 0.34, -0.50)));
+@@ -874,15 +937,23 @@ void main() {
+     shade = vec3(0.62, 0.53, 0.54) * (0.76 + 0.35 * way.y);
+   }
+   vec3 light = shade * open + vFill * (0.35 + 0.65 * open) + sunColour * facingSun * sunShare * (0.3 + 0.7 * open);
++  if (kind > 5.5 && kind < 6.5 && facing.y > 0.6) {
++    // Low yellow light lies in strips over the plaza of the big camp.
++    float isPlaza = smoothstep(-90.0, -84.0, vWorld.x) * smoothstep(-22.0, -30.0, vWorld.x) * smoothstep(-115.0, -111.0, vWorld.z) * smoothstep(-90.0, -95.0, vWorld.z) * smoothstep(12.0, 9.0, vWorld.y);
++    float strip = smoothstep(0.52, 0.6, noise(vec2(vWorld.x * 0.05 + vWorld.z * 0.42, vWorld.x * 0.1 - vWorld.z * 0.05)));
++    light += vec3(1.9, 1.32, 0.62) * strip * isPlaza;
++  }
+   vec3 shown = colour * light + glow;
+   if (shine > 0.0) {
+     vec3 toEye = normalize(cameraPosition - vWorld);
+     float gleam = pow(max(0.0, dot(way, normalize(toEye + vSun.xyz))), 28.0);
+     shown += sunColour * gleam * shine * 0.35 * sunShare + shade * pow(1.0 - clamp(dot(way, toEye), 0.0, 1.0), 4.0) * shine;
+   }
+-  shown = throughAir(shown, vWorld, outside, vCamp);
++  // The balloon hangs far out, but the mist round it is thin.
++  float nearBalloon = 1.0 - smoothstep(30.0, 46.0, length(vWorld - vec3(-6.8, 62.0, -117.4)));
++  shown = throughAir(shown, mix(vWorld, mix(cameraPosition, vWorld, 0.6), nearBalloon), outside, vCamp);
+   #ifndef LOW
+-  shown += shaftsBefore(vWorld) * (1.0 - outside);
++  shown += shaftBefore(vWorld) * (1.0 - outside);
+   #endif
+   gl_FragColor = vec4(shown, 1.0);
+   #include <tonemapping_fragment>
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-plan.js b/main-site/js/explore/ponds/sunken-lair-around-plan.js
 index c682c14..2f215e7 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-plan.js
@@ -1821,7 +2175,7 @@ index c682c14..2f215e7 100644
 +  return Math.hypot(x - GREAT_DOME.x, z - GREAT_DOME.z) < GREAT_DOME.radius + room;
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-plants.js b/main-site/js/explore/ponds/sunken-lair-around-plants.js
-index 83ae324..77d199e 100644
+index 83ae324..d454642 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-plants.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-plants.js
 @@ -4,7 +4,7 @@
@@ -1829,7 +2183,7 @@ index 83ae324..77d199e 100644
  // see-through, so far away they stay as full and as light as near by.
  
 -import { BALL, BANK_HUT, BANK_PAD, HIGH_FALL, LOW_FALL, MIDDLE, POOL, SHELVES, bankAt, insideBy, lipAt, mix, noise, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
-+import { BALL, BANK_HUT, BANK_PAD, HIGH_FALL, LOW_FALL, MIDDLE, POOL, SHELVES, bankAt, insideBy, isBuiltOn, lipAt, mix, noise, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
++import { BALL, BANK_HUT, BANK_PAD, HIGH_FALL, LOW_FALL, MIDDLE, POOL, SHELVES, WALK_HUTS, bankAt, insideBy, isBuiltOn, lipAt, mix, noise, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
  import { AIR_GLSL, KIND, LEAF } from "./sunken-lair-around-look.js";
  import { CORNER_NOISE_GLSL } from "../../fishing/corner-noise.js";
  
@@ -1851,7 +2205,14 @@ index 83ae324..77d199e 100644
    }
    // Green runs on the far walls over the pool and the ledges.
    const count = countOf(110, 64, 30);
-@@ -199,7 +199,7 @@ function growBank(works, countOf) {
+@@ -193,13 +193,13 @@ function tuft(works, place, high, wide, picture, tint, brown, seed, cards) {
+ 
+ // Dry grass and shrubs over the bank, thickest by the lip and along the wall.
+ function growBank(works, countOf) {
+-  works.into("bank-grass");
++  works.into("wide:bank-grass");
+   const count = countOf(2600, 1350, 420);
+   const larger = countOf(1, 1.15, 1.5);
    for (let index = 0; index < count; index += 1) {
      const x = mix(-52, 38, noise(index * 1.37, 2, 2) * 1.1 - 0.05);
      const z = lipAt(x) + 0.3 + 26 * noise(index * 2.11, 7, 3);
@@ -1891,11 +2252,13 @@ index 83ae324..77d199e 100644
      for (let part = 0; part < 3; part += 1) {
        const yaw = turn + part * 1.05;
        const side = [Math.cos(yaw) * size, 0, Math.sin(yaw) * size];
-@@ -259,20 +259,18 @@ function birch(works, place, high, seed) {
+@@ -258,21 +258,19 @@ function birch(works, place, high, seed) {
+ 
  // Grass and birches on the shelves and the island.
  function growShelves(works, countOf) {
-   works.into("back-green");
+-  works.into("back-green");
 -  const trees = [[38.4, -171.4, 9], [40.6, -173.4, 11.6], [36.8, -174, 6.4], [45.8, -174.8, 8], [56, -174, 8.4], [21, -164.6, 6.4], [60, -172, 7], [35, -160.8, 5]];
++  works.into("wide:back-green");
 +  const trees = [[43.6, -176.6, 8.6], [45.2, -178.4, 10.4], [61.4, -176, 8], [16.8, -167.8, 5.6], [63.4, -161.6, 7.4], [65, -163, 6.2]];
    trees.forEach((tree, index) => {
      birch(works, [tree[0], SHELVES.mossy.top - 0.3, tree[1]], tree[2], index * 3.3 + 1);
@@ -1915,13 +2278,13 @@ index 83ae324..77d199e 100644
        continue;
      }
      const size = 0.5 + 0.8 * noise(index, 5, 9);
-@@ -286,8 +284,111 @@ function growShelves(works, countOf) {
+@@ -286,8 +284,113 @@ function growShelves(works, countOf) {
    }
  }
  
 +// Slim birches at the wall behind the bank.
 +function growBankTrees(works) {
-+  works.into("bank-grass");
++  works.into("wide:bank-grass");
 +  [[-17.4, 11.6, 8.4], [-13.2, 13, 9.6], [-29.4, 13.4, 7.4]].forEach(([x, z, high], index) => {
 +    birch(works, [x, bankAt(x, z) - 0.2, z], high, index * 2.7 + 2);
 +  });
@@ -1978,7 +2341,8 @@ index 83ae324..77d199e 100644
 +      const x = middle + across * wide * 0.5 * narrow + 1.6 * (noise(down * 4, tongue, 6) - 0.5);
 +      // It ends in points: the sides stop higher up than the middle.
 +      const last = foot + (top - foot) * 0.45 * Math.abs(across) * noise(x * 0.9, tongue, 1) * 1.6;
-+      const y = mix(top, last, down);
++      const start = top - 6.5 * noise(x * 0.55, tongue, 12) - 3 * Math.abs(across);
++      const y = mix(start, Math.min(start - 2, last), down);
 +      const long = (2 + 2.4 * noise(index * 2.1, tongue, 4)) * Math.sqrt(larger);
 +      const upper = cliffAt(x, y);
 +      if (upper === null) {
@@ -1990,9 +2354,9 @@ index 83ae324..77d199e 100644
 +      }
 +      const half = (0.8 + 0.6 * noise(index, 3, tongue)) * larger;
 +      const slant = (noise(index * 1.1, 5, tongue) - 0.5) * 1.1;
-+      const light = 0.72 + 0.7 * noise(index * 0.9, 9, tongue);
++      const light = 0.5 + 0.85 * noise(index * 0.9, 9, tongue);
 +      const dry = noise(index * 1.9, 2, tongue);
-+      card(works, [x + half, y, upper - 0.45 - slant * 0.5], [x - half, y, upper - 0.45 + slant * 0.5], [0, -long, Math.min(0.6, lower - upper) - 0.25], LEAF.vine, { loose: 0.3, tint: [(0.62 + 0.24 * dry) * light, 0.86 * light, 0.3 * light], normal: [-0.35, 0.55, -0.76] });
++      card(works, [x + half, y, upper - 0.45 - slant * 0.5], [x - half, y, upper - 0.45 + slant * 0.5], [0, -long, Math.min(0.6, lower - upper) - 0.25], LEAF.vine, { loose: 0.3, tint: [(0.42 + 0.2 * dry) * light, 0.68 * light, 0.24 * light], normal: [-0.35, 0.55, -0.76] });
 +    }
 +  });
 +  const count = countOf(420, 230, 90);
@@ -2003,7 +2367,7 @@ index 83ae324..77d199e 100644
 +    const rim = rimAt(turn);
 +    const reach = rim.radius - 0.9 - 0.8 * noise(index, 4, 4);
 +    const crest = mix(rim.low + 1, Math.min(rim.high - 6, rim.low + 16), Math.pow(noise(index * 1.9, 6, 3), 1.3));
-+    if (noise(along * 13, 8, 5) < 0.3 + 0.25 * along) {
++    if (noise(along * 13, 8, 5) < 0.18 + 0.3 * along) {
 +      continue;
 +    }
 +    const long = Math.min(crest - 24, 2 + 4.5 * noise(index * 2.7, 1, 8));
@@ -2016,7 +2380,8 @@ index 83ae324..77d199e 100644
 +    const px = MIDDLE.x + Math.sin(turn) * reach;
 +    const pz = MIDDLE.z + Math.cos(turn) * reach;
 +    const light = 0.6 + 0.7 * noise(index * 0.9, 9, 2);
-+    card(works, [px + side[0], crest, pz + side[1]], [px - side[0], crest, pz - side[1]], [0, -long, 0], LEAF.vine, { loose: 0.35, tint: [0.66 * light, 0.86 * light, 0.28 * light], normal: [-0.35, 0.55, -0.76] });
++    const slant = (noise(index * 1.3, 4, 8) - 0.5) * 2.4;
++    card(works, [px + side[0], crest + slant, pz + side[1]], [px - side[0], crest - slant, pz - side[1]], [0, -long, 0], LEAF.vine, { loose: 0.35, tint: [0.48 * light, 0.68 * light, 0.23 * light], normal: [-0.35, 0.55, -0.76] });
 +  }
 +}
 +
@@ -2027,6 +2392,89 @@ index 83ae324..77d199e 100644
    growCurtain(works, countOf);
    hangAll(works, countOf);
    growBank(works, countOf);
+@@ -356,7 +459,13 @@ ${AIR_GLSL}
+ void main() {
+   float alpha = 0.0;
+   vec3 colour = vec3(0.62, 0.47, 0.45);
+-  if (vKind < 0.5) {
++  if (vKind < -0.5) {
++    // The pale light that stands under the skylight of a hut, softest at its sides.
++    float side = 1.0 - abs(vPlace.x * 2.0 - 1.0);
++    colour = vec3(0.42, 0.62, 0.86);
++    alpha = smoothstep(0.0, 0.75, side) * mix(0.2, 0.34, vPlace.y) * (0.86 + 0.14 * noise(vec2(vPlace.x * 5.0, vPlace.y * 2.0 - uTime * 0.05)));
++    alpha *= smoothstep(0.6, 4.0, length(cameraPosition - vWorld)) * (1.0 - smoothstep(26.0, 40.0, length(cameraPosition - vWorld)));
++  } else if (vKind < 0.5) {
+     // The water itself: threads that fall faster the lower they are.
+     float along = vPlace.y * 0.32 - uTime * 0.72;
+     float threads = noise(vec2(vPlace.x * 17.0, along * 1.1)) * 0.55 + noise(vec2(vPlace.x * 39.0 + 5.0, along * 2.2)) * 0.45;
+@@ -420,6 +529,21 @@ export function makeFalls(THREE, air, cornerNumbers) {
+       indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+     }
+   };
++  // The light under the skylights of the great huts: three upright cards that cross.
++  for (const hut of Object.values(WALK_HUTS)) {
++    for (let card = 0; card < 3; card += 1) {
++      const turn = (card * Math.PI) / 3 + 0.2;
++      const start = positions.length / 3;
++      const foot = hut.y + 1.5;
++      const top = hut.y + hut.high * 0.97;
++      for (const [side, high, reach] of [[-1, 0, 1.75], [1, 0, 1.75], [1, 1, 1.45], [-1, 1, 1.45]]) {
++        positions.push(hut.x + Math.cos(turn) * side * reach, mix(foot, top, high), hut.z + Math.sin(turn) * side * reach);
++        places.push((side + 1) / 2, high);
++        kinds.push(-1);
++      }
++      indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
++    }
++  }
+   pour(HIGH_FALL.x, HIGH_FALL.z - 1.2, HIGH_FALL.top, POOL.level - 0.2, HIGH_FALL.wide, 0.8);
+   pour(HIGH_FALL.x + 0.6, HIGH_FALL.z - 1.5, HIGH_FALL.top - 1, POOL.level - 0.2, HIGH_FALL.wide * 1.5, 0.5);
+   pour(LOW_FALL.x, LOW_FALL.z + 0.2, LOW_FALL.top + 0.12, -0.6, LOW_FALL.wide, 0.7);
+diff --git a/main-site/js/explore/ponds/sunken-lair-around-shapes.js b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
+index 3fcf0bc..279aefb 100644
+--- a/main-site/js/explore/ponds/sunken-lair-around-shapes.js
++++ b/main-site/js/explore/ponds/sunken-lair-around-shapes.js
+@@ -58,10 +58,17 @@ export function hanging(from, to, sag, count) {
+   return places;
+ }
+ 
++// From how far off (metres) the bins of a tier are drawn: near ones hold what is no
++// larger than a hand or a head, middle ones what is as large as a person.
++export const TIERS = { near: 26, middle: 56, wide: 100 };
++// How much of that a level of detail (0, 1, 2) can afford.
++export const TIER_SHARE = [0.6, 0.72, 0.85];
++
+ // Makes the works. `detail` is 0, 1 or 2; the drums' `sides` follow it.
+ export function makeWorks(THREE, detail) {
+   const bins = new Map();
+   let bin = null;
++  let binName = "";
+   let plainness = 1;
+   let frame = new THREE.Matrix4();
+   const point = new THREE.Vector3();
+@@ -118,11 +125,23 @@ export function makeWorks(THREE, detail) {
+     // their sides round things keep there; what is far from the bank needs fewer.
+     into(name, share = 1) {
+       plainness = share;
++      binName = name;
+       if (!bins.has(name)) {
+         bins.set(name, { positions: [], normals: [], colours: [], places: [], marks: [], indices: [] });
+       }
+       bin = bins.get(name);
+     },
++    // Runs `draw` with everything it makes in the bin of the same place that is only
++    // drawn for someone within the reach of `tier` (see TIERS), so that small things
++    // cost nothing from far away.
++    within(tier, draw) {
++      const kept = binName;
++      const share = plainness;
++      const place = kept.slice(kept.indexOf(":") + 1);
++      works.into(tier + ":" + place, share);
++      draw();
++      works.into(kept, share);
++    },
+     triangle(one, two, three) {
+       bin.indices.push(one, two, three);
+     },
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-sphere.js b/main-site/js/explore/ponds/sunken-lair-around-sphere.js
 index 699e2fa..99a0c13 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-sphere.js
@@ -2089,10 +2537,80 @@ index 699e2fa..99a0c13 100644
    buildCables(works, joints);
  }
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-things.js b/main-site/js/explore/ponds/sunken-lair-around-things.js
-index 8e7e26f..0a30875 100644
+index 8e7e26f..e3e3b5a 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-things.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-things.js
-@@ -182,18 +182,19 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
+@@ -20,8 +20,8 @@ export const DECK = { kind: KIND.deck, a: 0.4, b: 0, tint: [1, 1, 1] };
+ export const ROPE = { kind: KIND.rope, tint: [1, 1, 1] };
+ export const PURPLE = { kind: KIND.sail, a: 0.55, b: 0.6, tint: [0.7, 0.32, 1.15] };
+ export const DARK_SAIL = { kind: KIND.sail, a: 0.08, b: 0.7, tint: [0.15, 0.09, 0.23] };
+-const ORANGE_LAMP = { kind: KIND.glow, a: 0.42, tint: [1.4, 0.5, 0.14] };
+-const RED_BARS = { kind: KIND.glow, a: 0.28, tint: [1.45, 0.42, 0.34] };
++const ORANGE_LAMP = { kind: KIND.glow, a: 0.12, tint: [1.9, 0.5, 0.17] };
++const RED_BARS = { kind: KIND.glow, a: 0.1, tint: [1.9, 0.33, 0.28] };
+ export const ORANGE_HOSE = { kind: KIND.hose, a: 0.22, tint: [1.5, 0.42, 0.12] };
+ 
+ // A lamp the size of a fist.
+@@ -86,6 +86,16 @@ export function banner(works, place, yaw, wide, long, tint = [0.62, 0.3, 0.95])
+ export function mine(works, place, size, seed = 0) {
+   const look = { kind: KIND.steel, a: 0.25, tint: [0.75, 1.05, 0.62] };
+   works.stone(place, [size, size, size], look, 2, works.detail);
++  works.within("near", () => {
++    mineStuds(works, place, size, seed, look);
++  });
++  if (seed % 3 === 0) {
++    lamp(works, [place[0], place[1] + size * 0.32, place[2] + size * 0.36], RED_LAMP, size * 0.16);
++  }
++}
++
++// The studs of a mine.
++function mineStuds(works, place, size, seed, look) {
+   for (let stud = 0; stud < [0, 2, 7][works.detail]; stud += 1) {
+     const turn = stud * 2.4 + seed;
+     const up = Math.sin(stud * 1.9 + seed) * 0.8;
+@@ -97,9 +107,6 @@ export function mine(works, place, size, seed = 0) {
+       return place[axis] + way[axis] * size * 0.56;
+     }), size * 0.1, size * 0.08, 5, look);
+   }
+-  if (seed % 3 === 0) {
+-    lamp(works, [place[0], place[1] + size * 0.32, place[2] + size * 0.36], RED_LAMP, size * 0.16);
+-  }
+ }
+ 
+ // A net full of mines on a rope from `top`.
+@@ -156,12 +163,14 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
+         works.lathe([[2.62, 1.35], [2.76, 1.4], [2.8, 1.62], [2.7, 1.86], [2.34, 1.9], [2.2, 1.76], [2.12, 1.6]], sides, like(BLACK, { c: 1, tint: [0.72, 0.68, 0.66] }));
+         works.lathe([[2.12, 1.6], [2.12, -0.95]], sides, like(BLACK, { b: 0.5, tint: [0.66, 0.6, 0.6] }));
+         const teeth = [0, 30, 44][works.detail];
+-        for (let tooth = 0; tooth < teeth; tooth += 1) {
++        works.within("middle", () => {
++          for (let tooth = 0; tooth < teeth; tooth += 1) {
+           const turn = (tooth / teeth) * FULL_TURN;
+           works.at([Math.sin(turn) * 2.74, 1.44, Math.cos(turn) * 2.74], turn, () => {
+             works.block([0.24, 0.34, 0.16], BLACK, { bevel: 0.03 });
+           });
+-        }
++          }
++        });
+         // Bars of red light inside, three by three.
+         for (let group = 0; group < 6; group += 1) {
+           const start = (group / 6) * FULL_TURN + 0.12;
+@@ -169,6 +178,7 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
+             const high = 0.3 + bar * 0.42;
+             works.lathe([[2.08, high + 0.08], [2.08, high - 0.08]], Math.round(sides / 5), RED_BARS, { from: start, to: start + 0.8 });
+           }
++          works.within("middle", () => {
+           works.at([Math.sin(start - 0.12) * 2.06, 0, Math.cos(start - 0.12) * 2.06], start - 0.12, () => {
+             works.block([0.3, 1.5, 0.12], TAN, { bevel: 0.04 });
+           });
+@@ -176,24 +186,26 @@ export function cannon(works, place, yaw, { tilt = 0.55, sides = 40, size = 1, s
+           works.at([Math.sin(start + 0.4) * 2.5, -0.42, Math.cos(start + 0.4) * 2.5], start + 0.4, () => {
+             works.block([0.62, 0.72, 0.42], like(BLACK, { b: 1, tint: [0.7, 0.66, 0.64] }), { bevel: 0.07 });
+           });
++          });
+         }
+       });
+     }, { pitch: Math.PI / 2 - tilt, size: 1.14 });
    }, { size });
  }
  
@@ -2118,7 +2636,7 @@ index 8e7e26f..0a30875 100644
        looks: (band) => {
          if (band === 3) {
            return { kind: KIND.steel, a: 0.6, b: 1, tint: [1.3, 1.15, 1] };
-@@ -201,17 +202,55 @@ export function pad(works, place, radius, { railFrom = 2.2, railTo = 5.2, yaw =
+@@ -201,17 +213,62 @@ export function pad(works, place, radius, { railFrom = 2.2, railTo = 5.2, yaw =
          return null;
        },
      });
@@ -2134,7 +2652,15 @@ index 8e7e26f..0a30875 100644
 +    if (railTo <= railFrom) {
 +      return;
 +    }
-+    rail(works, radius + 0.1, railFrom, railTo);
++    works.within("middle", () => {
++      rail(works, radius + 0.1, railFrom, railTo);
++      padFittings(works, radius, railFrom, railTo);
++    });
++  });
++}
++
++// The wedges and the lamps on a pad, on the side of its rail.
++function padFittings(works, radius, railFrom, railTo) {
 +    const middle = (railFrom + railTo) / 2;
 +    for (const turn of [middle - 0.32, middle + 0.32]) {
 +      works.at([Math.sin(turn) * radius * 0.86, 0, Math.cos(turn) * radius * 0.86], turn + Math.PI / 2, () => {
@@ -2153,7 +2679,6 @@ index 8e7e26f..0a30875 100644
 +        });
 +      });
 +    }
-+  });
 +}
 +
 +// One of the dark wedges on a pad: low in front, 1.1 m high behind, with a strip of
@@ -2179,11 +2704,49 @@ index 8e7e26f..0a30875 100644
 +    works.face([[from[0], from[1], half], [from[0], from[1], -half], [to[0], to[1], -half], [to[0], to[1], half]], like(look, { a: 0.7, tint: [0.95, 0.86, 0.8] }));
 +  }
 +  works.at([0.56, 0.12, 0], 0, () => {
-+    works.block([0.12, 0.92, half * 2 + 0.05], { kind: KIND.glow, a: 0.4, tint: [1.5, 0.95, 0.55] }, { bevel: 0.02 });
++    works.block([0.12, 0.92, half * 2 + 0.05], { kind: KIND.glow, a: 0.12, tint: [1.9, 0.72, 0.32] }, { bevel: 0.02 });
    });
  }
  
-@@ -482,11 +521,11 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
+@@ -401,14 +458,16 @@ export function faceOf(works, size, skin, eyeLook = null) {
+ export function tank(works, place, radius, high, look = TAN, stripe = true) {
+   works.at(place, noise(place[0], 1, place[2]) * 6, () => {
+     works.lathe([[radius * 1.1, 0], [radius * 1.1, high * 0.05], [radius * 0.96, high * 0.07], [radius * 0.96, high * 0.86], [radius * 0.86, high * 0.93], [radius * 0.5, high * 0.98], [0.02, high]], 20, look);
+-    for (const share of [0.3, 0.62, 0.84]) {
+-      works.lathe([[radius * 0.97, high * share - 0.08], [radius * 1.04, high * share - 0.05], [radius * 1.04, high * share + 0.05], [radius * 0.97, high * share + 0.08]], 20, like(IRON, { a: 0.6 }));
+-    }
++    works.within("middle", () => {
++      for (const share of [0.3, 0.62, 0.84]) {
++        works.lathe([[radius * 0.97, high * share - 0.08], [radius * 1.04, high * share - 0.05], [radius * 1.04, high * share + 0.05], [radius * 0.97, high * share + 0.08]], 20, like(IRON, { a: 0.6 }));
++      }
++      works.tube([[radius * 1.02, 0.2, 0], [radius * 1.12, high * 0.4, 0], [radius * 1.02, high * 0.7, 0.2]], 0.07, 5, IRON);
++      works.lathe([[radius * 0.24, high * 0.97], [radius * 0.24, high * 1.05], [0.02, high * 1.06]], 10, IRON);
++    });
+     if (stripe) {
+       works.lathe([[radius * 0.985, high * 0.66], [radius * 0.985, high * 0.78]], 20, ORANGE);
+     }
+-    works.tube([[radius * 1.02, 0.2, 0], [radius * 1.12, high * 0.4, 0], [radius * 1.02, high * 0.7, 0.2]], 0.07, 5, IRON);
+-    works.lathe([[radius * 0.24, high * 0.97], [radius * 0.24, high * 1.05], [0.02, high * 1.06]], 10, IRON);
+   });
+ }
+ 
+@@ -455,6 +514,7 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
+     works.tube([along(0, -0.22, 0.25), along(1, -0.04, 0.06)], 0.06, 4, IRON);
+     works.tube([along(0, 0.22, 0.25), along(1, 0.04, 0.06)], 0.06, 4, IRON);
+     const struts = [5, 9, 13][works.detail];
++    works.within("middle", () => {
+     for (let index = 0; index < struts; index += 1) {
+       const share = index / struts;
+       const gap = 1 - share * 0.75;
+@@ -464,6 +524,7 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
+       }
+       works.tube([along(share, sideways * gap, 0.25 * gap), along(share + 0.5 / struts, 0, -0.22 * gap), along(share + 1 / struts, -sideways * gap, 0.25 * gap)], 0.03, 3, IRON);
+     }
++    });
+     works.at(tip, 0, () => {
+       works.lathe([[0.3, -0.08], [0.46, -0.1], [0.46, 0.1], [0.3, 0.08], [0.3, -0.08]], 14, IRON);
+     }, { roll: Math.PI / 2 });
+@@ -482,11 +543,11 @@ export function crane(works, place, yaw, high, long, rise, load = 1) {
    });
  }
  
@@ -2198,11 +2761,31 @@ index 8e7e26f..0a30875 100644
      for (const x of [-1, 0, 1]) {
        for (const z of [-1, 1]) {
          works.pole([x * half[0], 0, z * half[1]], [x * half[0], high, z * half[1]], 0.09, 0.09, 4, bars);
+@@ -506,13 +567,15 @@ export function cage(works, place, yaw, wide, high, deep) {
+         works.pole([x * half[0], y, -half[1]], [x * half[0], y, half[1]], thick, thick, 4, bars);
+       }
+     }
++    works.within("near", () => {
++      for (const x of [-0.5, 0.5]) {
++        mine(works, [x * half[0], high * 0.3, 0], Math.min(deep, half[0], high) * 0.68, Math.round(place[0] + x));
++        mine(works, [x * half[0] * 0.9, high * 0.3 + Math.min(deep, half[0], high) * 0.62, 0.05], Math.min(deep, half[0], high) * 0.56, 2);
++      }
++    });
+     const lid = { kind: KIND.mesh, a: 0.2, b: 0.4, c: 0, tint: [0.6, 0.55, 0.55] };
+     works.face([[-half[0], high, half[1]], [half[0], high, half[1]], [half[0], high, -half[1]], [-half[0], high, -half[1]]], lid);
+     works.face([[-half[0], 0.04, half[1]], [half[0], 0.04, half[1]], [half[0], 0.04, -half[1]], [-half[0], 0.04, -half[1]]], IRON);
+-    for (const x of [-0.5, 0.5]) {
+-      mine(works, [x * half[0], high * 0.3, 0], Math.min(deep, half[0], high) * 0.68, Math.round(place[0] + x));
+-      mine(works, [x * half[0] * 0.9, high * 0.3 + Math.min(deep, half[0], high) * 0.62, 0.05], Math.min(deep, half[0], high) * 0.56, 2);
+-    }
+   });
+ }
+ 
 diff --git a/main-site/js/explore/ponds/sunken-lair-around.js b/main-site/js/explore/ponds/sunken-lair-around.js
-index addfa39..1a44b3e 100644
+index addfa39..ddbb2c3 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around.js
-@@ -19,7 +19,8 @@ import { countFor } from "../../fishing/scene-parts.js";
+@@ -19,12 +19,13 @@ import { countFor } from "../../fishing/scene-parts.js";
  import { seededRandom } from "../../fishing/fish-models.js";
  import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
  import { ROCK, buildBank, buildBankStones, buildFarHills, buildPassage, buildShelves, buildSkin, rockDepthAt } from "./sunken-lair-around-cave.js";
@@ -2212,16 +2795,13 @@ index addfa39..1a44b3e 100644
  import { makeGroundAt } from "./sunken-lair-around-ground.js";
  import { makeAir, makeSolidMaterial, makeSurfaces, makeTilingNoise } from "./sunken-lair-around-look.js";
  import { LAKE_LEVEL, insideBy, mix, rimAt, smooth, turnOf } from "./sunken-lair-around-plan.js";
-@@ -29,6 +30,8 @@ import { buildBalloon } from "./sunken-lair-around-sphere.js";
+ import { buildPlants, buildPool, makeFalls } from "./sunken-lair-around-plants.js";
+-import { makeWorks } from "./sunken-lair-around-shapes.js";
++import { TIERS, TIER_SHARE, makeWorks } from "./sunken-lair-around-shapes.js";
+ import { buildBalloon } from "./sunken-lair-around-sphere.js";
  
  // The hill stands in the mist, which lies this far below the lake.
- export const MIST_SEA = { level: 38, halfWidth: 190, halfDepth: 215, middleZ: -90, white: "#aeb3bd", gap: "#7f8794", paintClouds };
-+// From how far off (metres) the small things of a camp are drawn.
-+const SMALL_REACH = 34;
- // How far there is anything to stand on.
- const LAND_REACH = 330;
- 
-@@ -85,7 +88,8 @@ const MIRRORED = `vec3 mirroredSky(vec3 direction, vec3 origin) {
+@@ -85,7 +86,8 @@ const MIRRORED = `vec3 mirroredSky(vec3 direction, vec3 origin) {
    vec3 dark = mix(vec3(0.050, 0.070, 0.135), vec3(0.020, 0.022, 0.036), smoothstep(0.05, 0.55, direction.y));
    vec2 through = origin.xz + direction.xz * (42.0 / max(direction.y, 0.04));
    float gap = length((through - vec2(-6.0, -105.0)) / vec2(46.0, 66.0));
@@ -2231,7 +2811,16 @@ index addfa39..1a44b3e 100644
    return mix(bright, dark, smoothstep(0.35, 1.7, gap));
  }
  vec3 oldMirroredSky(vec3 direction, vec3 origin) {`;
-@@ -218,7 +222,7 @@ export async function buildAround(THREE, options) {
+@@ -131,7 +133,7 @@ function makeLake(THREE, quality) {
+     };
+     const fragment = openWater(material.fragmentShader).replace("vec3 mirroredSky(vec3 direction, vec3 origin) {", MIRRORED)
+       // No sun reaches the water, so it does not glint.
+-      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.112, 0.146, 0.215) * mix(0.4, 1.1, smoothstep(8.0, 90.0, length(cameraPosition - vWorld))), 0.64);\n  float fogAmount =")
++      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.100, 0.136, 0.198) * mix(0.17, 1.06, smoothstep(8.0, 105.0, length(cameraPosition - vWorld))), 0.64);\n  float fogAmount =")
+       .replace("colour += uSunColour * uGlint *", "colour += 0.05 * uSunColour * uGlint *");
+     mesh.material = new THREE.ShaderMaterial({ uniforms: material.uniforms, vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
+     old.dispose();
+@@ -218,7 +220,7 @@ export async function buildAround(THREE, options) {
    const air = makeAir(THREE);
    const solid = makeSolidMaterial(THREE, surfaces, air, quality);
    const works = makeWorks(THREE, countOf(2, 1, 0));
@@ -2240,7 +2829,7 @@ index addfa39..1a44b3e 100644
    for (let index = 0; index < steps.length; index += 1) {
      steps[index](works, countOf, THREE);
      await breathe();
-@@ -230,9 +234,12 @@ export async function buildAround(THREE, options) {
+@@ -230,9 +232,14 @@ export async function buildAround(THREE, options) {
    group.add(stone);
    const outer = [];
    const inner = [];
@@ -2248,19 +2837,20 @@ index addfa39..1a44b3e 100644
    for (const mesh of works.build(solid)) {
      if (/-(hill|far)/.test(mesh.name)) {
        outer.push(mesh);
-+    } else if (/-near-/.test(mesh.name)) {
-+      small.push(mesh);
++    } else if (mesh.name.includes(":")) {
++      mesh.geometry.computeBoundingBox();
++      const tier = mesh.name.slice("around-".length, mesh.name.indexOf(":"));
++      small.push({ mesh, reach: TIERS[tier] * TIER_SHARE[countOf(2, 1, 0)] });
      } else {
        inner.push(mesh);
      }
-@@ -276,6 +283,11 @@ export async function buildAround(THREE, options) {
+@@ -276,6 +283,10 @@ export async function buildAround(THREE, options) {
        for (const mesh of inner) {
          mesh.visible = inside > -60 || eye.y > 40;
        }
 +      // The small things of a camp are only drawn for someone close by.
-+      for (const mesh of small) {
-+        const { center, radius } = mesh.geometry.boundingSphere;
-+        mesh.visible = center.distanceTo(eye) < radius + SMALL_REACH;
++      for (const { mesh, reach } of small) {
++        mesh.visible = mesh.geometry.boundingBox.distanceToPoint(eye) < reach;
 +      }
        const outside = outsideAt(eye, groundAt(eye.x, eye.z, 400).height);
        air.uCameraOut.value = outside;

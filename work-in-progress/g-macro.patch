@@ -323,7 +323,7 @@ index 472c58d..0933fa1 100644
      // The context as it may leave this device in a shared link: without the names.
      sharedContext(context) {
 diff --git a/main-site/js/play/macrocosm-scene.js b/main-site/js/play/macrocosm-scene.js
-index 491fdd9..4cc16ae 100644
+index 491fdd9..e10675e 100644
 --- a/main-site/js/play/macrocosm-scene.js
 +++ b/main-site/js/play/macrocosm-scene.js
 @@ -104,6 +104,12 @@ function triangleCamera(triangle) {
@@ -333,7 +333,7 @@ index 491fdd9..4cc16ae 100644
 +// The camera while Planetary Insight lights up a side: close enough to tell all six planets of
 +// its two triangles apart, on a phone too. The near ones hang low in the picture, the far ones high.
 +function sideCamera(side) {
-+  return { from: [side * 9, 11, 24], to: [side * 14.2, 7.2, -5], width: 27, leastAngle: 35 };
++  return { from: [side * 9, 11, 24], to: [side * 14.2, 6.3, -5], width: 27, leastAngle: 35 };
 +}
 +
  // How big the planet over a place is, in metres from its middle to its edge.

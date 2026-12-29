@@ -1,9 +1,21 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..b91cffb 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -723,6 +723,7 @@ export const EXPLORE_MAPS = [
+       spot("middle", "The middle island", [12, 5.4, -32], 0, 0.05),
+       spot("lower", "The low island", [-28, -2.4, 6], -0.6, 0.15),
+       spot("ring", "The ring of sand", [0, 9, 10], 0, 0),
++      spot("stone", "The standing stone", [-9, 8.6, 26.4], 2.72, -0.02),
+       spot("cave", "The open cave", [-9, 6.5, -35], 0.6, 0.05),
+       spot("drop", "Down in the drop", [0, -22, 6], 0, 0.7),
+       spot("plaza", "Up on the white island", [40, 82, -30], 1.1, 0.05),
 diff --git a/main-site/js/explore/rooms/iatros-chest.js b/main-site/js/explore/rooms/iatros-chest.js
 new file mode 100644
-index 0000000..cd66556
+index 0000000..6baf0ec
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-chest.js
-@@ -0,0 +1,175 @@
+@@ -0,0 +1,178 @@
 +// Explore: the land behind the ring in The Chambers, where the team ends up
 +// after the fight: a paved tongue that points at the ring, fine steps, moss
 +// in cells, a round pale plate and one tall worn stone behind it. A leaning
@@ -12,7 +24,7 @@ index 0000000..cd66556
 +// with a small warm glow.
 +import { noiseAt } from "../../play/iatros-scene-build.js";
 +import { CHEST, LANDS, mixed, placeOnChest, ramp } from "./iatros-ground.js";
-+import { FUNGUS, MOSS, PAVING, ROOT, brokenBlock, buildBall, buildBoulder, buildFern, buildGrass, buildLand, buildRootWall, buildVexBox } from "./iatros-kit.js";
++import { FUNGUS, MOSS, PAVING, ROOT, SMOOTH, brokenBlock, buildBall, buildBoulder, buildFern, buildGrass, buildLand, buildRootWall, buildVexBox } from "./iatros-kit.js";
 +
 +const WHITE = [1.02, 1.1, 1.18, 0];
 +// Things turned like the land itself: their x runs across it and their z along it.
@@ -37,7 +49,9 @@ index 0000000..cd66556
 +    edgeAt(angle) { return land.edgeAt(angle) * 0.985; },
 +    heightAt(x, z) {
 +      const along = (x - CHEST.tip[0]) * CHEST.way[0] + (z - CHEST.tip[1]) * CHEST.way[1];
-+      return mixed(tongue - 0.8, land.heightAt(x, z), ramp(tongueEnd + 1, stepsEnd + 0.4, along));
++      const [plateX, plateZ] = placeOnChest(disc.along, 0);
++      const dip = 0.45 * (1 - ramp(disc.radius + 0.4, disc.radius + 1.7, Math.hypot(x - plateX, z - plateZ)));
++      return mixed(tongue - 0.8, land.heightAt(x, z) - dip, ramp(tongueEnd + 1, stepsEnd + 0.4, along));
 +    },
 +  };
 +  buildLand(kit, under, MOSS, { depth: 9, columns: 66, rows: 20, lip: 0.5, tintAt() { return [1.15, 1.25, 1.05, 0]; }, rockTint: [0.72, 0.82, 1.1, 0.2] });
@@ -67,12 +81,12 @@ index 0000000..cd66556
 +    brokenBlock(kit, "slab", { at: spot(along, across, moss - 0.4), size, turn: TURN + turn, bite: 0.28, tint: WHITE });
 +  }
 +  // The round plate: a pale floor, a dark groove, and a low rim in two steps.
-+  const place = new THREE.Matrix4().makeTranslation(...spot(disc.along, 0, moss));
++  const place = new THREE.Matrix4().makeTranslation(...spot(disc.along, 0, moss + 0.12));
 +  const { radius } = disc;
 +  builder.lathe(PAVING, [[radius - 0.75, 0.1], [0, 0.11]], { sides: 48, place, tint: [1.3, 1.36, 1.36, 0], uvAt(point) { return [point.x / 7, point.z / 7]; } });
 +  builder.lathe("panel", [[radius - 0.5, 0.03], [radius - 0.76, 0.03], [radius - 0.76, 0.1]], { sides: 48, place, tint: [0.8, 0.9, 1.1, 0] });
 +  builder.lathe(PAVING, [[radius + 0.02, -0.4], [radius, 0.13], [radius - 0.08, 0.17], [radius - 0.46, 0.17], [radius - 0.5, 0.03]], { sides: 48, place, tint: [1.4, 1.5, 1.5, 0] });
-+  builder.lathe("slab", [[radius + 0.6, -0.4], [radius + 0.56, 0.03], [radius + 0.02, 0.05]], { sides: 48, place, tint: [0.8, 0.9, 1.05, 0.2] });
++  builder.lathe("slab", [[radius + 1.3, -0.45], [radius + 0.6, 0], [radius + 0.02, 0.05]], { sides: 48, place, tint: [0.8, 0.9, 1.05, 0.2] });
 +}
 +
 +// The tall worn stone behind the plate: chipped, with a wider foot.
@@ -109,17 +123,18 @@ index 0000000..cd66556
 +  });
 +  buildRootWall(kit, ROOT, { across: 4, up: 5, thick: 0.34, tint: TEAL_ROOT, missing: 0.22, placeAt(u, v) { return spot(mixed(7, 11.6, u), 7.3 + v * v * 2.6 + Math.sin(u * 4) * 0.3, moss + 1 + v * 11); } });
 +  // Round blue-green bulbs in a heap before it.
-+  for (let index = 0; index < 11 + Math.round(detail * 9); index += 1) {
++  for (let index = 0; index < 6 + Math.round(detail * 14); index += 1) {
 +    const along = mixed(5.8, 13, random());
 +    const across = 5.8 + random() * 1.7;
 +    const size = 0.34 + random() * 0.44;
-+    buildBall(kit, FUNGUS, spot(along, across, moss + size * 0.5 + random() * random() * 1.5), size, [0.72, 1.05, 0.86, 0], { sides: 27 });
++    buildBall(kit, SMOOTH, spot(along, across, moss + size * 0.5 + random() * random() * 1.5), size, [1.5, 2.6, 2.6, 0], { sides: 24 });
 +  }
 +  // Right of it: a tall blue rock with yellow-green bulbs and a second net of roots.
 +  buildBoulder(kit, spot(15.4, -8.6, moss + 0.2), 2.7, [0.8, 0.95, 1.35, 0.1], [0.9, 1.5, 1]);
 +  buildBoulder(kit, spot(20.4, -9, moss + 0.8), 3.2, [0.8, 0.95, 1.35, 0.1], [0.9, 1.2, 1.1]);
-+  for (const [along, across, up, size] of [[13.4, -6.2, 2.2, 0.75], [12.8, -6.6, 3.4, 0.6], [14.4, -5.9, 1.2, 0.62], [15.6, -5.8, 3, 0.5], [14, -6.2, 4.4, 0.7], [16.6, -5.9, 1.3, 0.7], [13, -6.4, 1, 0.5]]) {
-+    buildBall(kit, FUNGUS, spot(along, across, moss + up), size, [1.4, 1.75, 0.62, 0], { sides: 28 });
++  for (const [along, across, up, size] of [[13.4, -6.8, 2.2, 0.75], [12.8, -7.2, 3.4, 0.6], [14.4, -6.5, 1.2, 0.62], [15.6, -6.4, 3, 0.5], [14, -6.8, 4.4, 0.7], [16.6, -6.5, 1.3, 0.7], [13, -7.0, 1, 0.5]]) {
++    buildBall(kit, SMOOTH, spot(along, across, moss + up), size, [2.7, 3, 1, 0], { sides: 24 });
++    buildBall(kit, SMOOTH, spot(along - size * 0.5, across + size * 0.75, moss + up + size * 0.12), size * 0.24, [0.2, 0.26, 0.1, 0], { sides: 14 });
 +  }
 +  buildRootWall(kit, ROOT, { across: 5, up: 6, thick: 0.42, tint: DARK_ROOT, missing: 0.25, placeAt(u, v) { return spot(mixed(12.4, 18.6, u), -6.4 - v * 1.2 + Math.sin(u * 5) * 0.4, moss - 0.6 + v * 13); } });
 +  // A mossy shelf with a ribbed edge that slopes down towards the low island.
@@ -128,7 +143,7 @@ index 0000000..cd66556
 +    builder.block("slab", { at: spot(13 - share * 9, -8.4 - share * 5.4, moss - 1 - share * 5), size: [4.2, 0.7, 1.7], turn: TURN + 0.54, tint: [0.42, 0.56, 0.5, 0] });
 +  }
 +  // Dark rock behind the plate at both sides. The middle stays open.
-+  buildBoulder(kit, spot(28, 11.5, moss + 1), 4.2, [0.62, 0.66, 1.15, 0], [1, 1.5, 1]);
++  buildBoulder(kit, spot(27, 13.4, moss + 0.4), 4, [0.62, 0.66, 1.15, 0], [1, 1.5, 1]);
 +  buildBoulder(kit, spot(27, -11, moss + 0.4), 4, [0.62, 0.66, 1.15, 0], [1, 1.3, 1]);
 +  // The arch over the way in, of round boulders pressed together.
 +  builder.limb("rock", [spot(12, 11.6, moss - 5), spot(11.4, 10.4, moss + 4), spot(11, 7.6, moss + 11), spot(11, 0.6, moss + 14.6), spot(11.4, -6.6, moss + 13), spot(12.4, -10.4, moss + 6), spot(13, -11.6, moss - 5)], (v) => {
@@ -172,15 +187,15 @@ index 0000000..cd66556
 +  buildPlants(kit);
 +  buildTipUnderside(kit);
 +  // The small warm ball low behind the stone, and the glow round it.
-+  const ball = spot(35, 8.6, 6.4);
++  const ball = spot(36, 9.4, 8.6);
 +  buildBall(kit, FUNGUS, ball, 1.1, [3.4, 2, 1.1, 0], { sides: 18 });
 +  return { flares: [
-+    { at: ball, size: 3.4, colour: [2.1, 1.15, 0.72] },
-+    { at: spot(37, 8, 5), size: 15, colour: [0.42, 0.2, 0.19] },
++    { at: ball, size: 4, colour: [2.3, 1.25, 0.8] },
++    { at: spot(38, 9, 8), size: 17, colour: [0.6, 0.29, 0.25] },
 +  ] };
 +}
 diff --git a/main-site/js/explore/rooms/iatros-east.js b/main-site/js/explore/rooms/iatros-east.js
-index a08131e..886e89f 100644
+index a08131e..db658bd 100644
 --- a/main-site/js/explore/rooms/iatros-east.js
 +++ b/main-site/js/explore/rooms/iatros-east.js
 @@ -1,7 +1,8 @@
@@ -193,6 +208,19 @@ index a08131e..886e89f 100644
  import { noiseAt } from "../../play/iatros-scene-build.js";
  import { LANDS, hallShare, isInHall, landHeightAt, mixed } from "./iatros-ground.js";
  import { FUNGUS, MOSS, ROOT, SOIL, brokenBlock, buildArchway, buildBall, buildFern, buildGrass, buildLand, buildRoots, buildRootWall, buildStalk, buildVexBox, frameAt } from "./iatros-kit.js";
+@@ -38,9 +39,9 @@ function buildWall(kit, placeAt) {
+   const tunnelAt = frameAt(placeAt(-6, 0.3, 0), turn);
+   const [radius, leg, deep] = [4.7, 0.9, 13];
+   buildArchway(kit, "slab", tunnelAt, { wide: 13, high: 10.4, deep, radius, leg, tint: STONE, inside: "panel", insideTint: [1.7, 1.6, 1.5, 0] });
+-  const tiles = Math.round(12 + detail * 14);
+-  for (let ring = 0; ring < 5 + detail * 9; ring += 1) {
+-    const z = -0.9 - (ring / (5 + detail * 9)) * (deep - 1.2);
++  const tiles = Math.round(8 + detail * 18);
++  for (let ring = 0; ring < 3 + detail * 11; ring += 1) {
++    const z = -0.9 - (ring / (3 + detail * 11)) * (deep - 1.2);
+     for (let tile = 0; tile < tiles; tile += 1) {
+       if (random() < 0.12) {
+         continue;
 @@ -175,6 +176,87 @@ export function buildEastHall({ builder }) {
    }, { isClosed: true, leastDetail: 0.5, tintAt(u, v, place) { return [1.2, 0.95, 1.1, 0.1 + noiseAt(place[0] / 9, place[1] / 9, place[2] / 9) * 0.5]; } });
  }
@@ -231,10 +259,10 @@ index a08131e..886e89f 100644
 +  }
 +  // Nets of roots over both ends, along its open side and inside at the right.
 +  for (const [end, way] of [[0, -1], [long, 1]]) {
-+    buildRootWall(kit, ROOT, { across: 9, up: 2, thick: 0.3, tint: PASSAGE_ROOT, missing: 0.2, placeAt(u, v) { return spotAt(u, 0.08 + v * 0.8, end + way * (0.5 + Math.sin(v * Math.PI) * 0.9)); } });
++    buildRootWall(kit, ROOT, { across: 9, up: 2, thick: 0.44, tint: PASSAGE_ROOT, missing: 0.2, placeAt(u, v) { return spotAt(u, 0.08 + v * 0.8, end + way * (0.5 + Math.sin(v * Math.PI) * 0.9)); } });
 +  }
-+  buildRootWall(kit, ROOT, { across: 4, up: 4, thick: 0.34, tint: PASSAGE_ROOT, missing: 0.24, placeAt(u, v) { return spotAt(0.03 + v * 0.36, 0.97, mixed(0.6, long - 0.6, u)); } });
-+  buildRootWall(kit, ROOT, { across: 4, up: 3, thick: 0.26, tint: PASSAGE_ROOT, missing: 0.24, placeAt(u, v) { return spotAt(0.98 - v * 0.34, 0.05, mixed(0.8, long - 0.8, u)); } });
++  buildRootWall(kit, ROOT, { across: 4, up: 3, thick: 0.42, tint: PASSAGE_ROOT, missing: 0.24, placeAt(u, v) { return spotAt(0.03 + v * 0.36, 0.97, mixed(0.6, long - 0.6, u)); } });
++  buildRootWall(kit, ROOT, { across: 3, up: 3, thick: 0.26, tint: PASSAGE_ROOT, missing: 0.24, placeAt(u, v) { return spotAt(0.98 - v * 0.34, 0.05, mixed(0.8, long - 0.8, u)); } });
 +  // Stalks with round heads, brown balls and ferns at both ends.
 +  for (let index = 0; index < 5 + detail * 8; index += 1) {
 +    const side = Math.sign(random() - 0.5);
@@ -300,7 +328,7 @@ index a08131e..886e89f 100644
        { from: placeAt(-6, 4.4, -14), to: placeAt(-9, 0.8, 7), wide: [6, 9], colour: cream, flow: 0.02 },
        { from: placeAt(-5, 3, -14), to: placeAt(-11, 1.2, 9), wide: [4, 6], colour: cream, flow: 0.03 },
 diff --git a/main-site/js/explore/rooms/iatros-ground.js b/main-site/js/explore/rooms/iatros-ground.js
-index f90a8a8..2fdd504 100644
+index f90a8a8..6332327 100644
 --- a/main-site/js/explore/rooms/iatros-ground.js
 +++ b/main-site/js/explore/rooms/iatros-ground.js
 @@ -1,6 +1,7 @@
@@ -359,7 +387,7 @@ index f90a8a8..2fdd504 100644
 +// How high the moss lies at the foot of the terrace. It is flat where the
 +// plate and the road lie in it.
 +export function mossHeightAt(x, z) {
-+  const soft = HIGH_FLOOR + 0.1 + (noiseAt(x / 4.2, 1, z / 4.2) - 0.45) * 0.62 + (noiseAt(x / 1.3, 4, z / 1.3) - 0.5) * 0.14;
++  const soft = HIGH_FLOOR + 0.1 + (noiseAt(x / 4.2, 1, z / 4.2) - 0.55) * 0.5 + (noiseAt(x / 1.3, 4, z / 1.3) - 0.5) * 0.14;
 +  const fromDisc = ramp(DISC.ring - 0.2, DISC.ring + 2.2, Math.hypot(x - DISC.x, z - DISC.z));
 +  const fromRoad = ramp(ROAD.half - 0.2, ROAD.half + 1.5, gapToPath(x, z, ROAD.line));
 +  return mixed(HIGH_FLOOR, soft, fromDisc * fromRoad);
@@ -434,7 +462,7 @@ index f90a8a8..2fdd504 100644
 +  }
 +  const fromDisc = Math.hypot(along - disc.along, across);
 +  if (fromDisc < disc.radius) {
-+    return moss + 0.12;
++    return moss + 0.23;
 +  }
 +  const soft = (noiseAt(x / 3.4, 1, z / 3.4) - 0.45) * 0.7 + (noiseAt(x / 1.2, 4, z / 1.2) - 0.5) * 0.14;
 +  return moss + soft * ramp(disc.radius, disc.radius + 2, fromDisc) * ramp(stepsEnd, stepsEnd + 1.6, along);
@@ -498,7 +526,7 @@ index f90a8a8..2fdd504 100644
    }),
 diff --git a/main-site/js/explore/rooms/iatros-high.js b/main-site/js/explore/rooms/iatros-high.js
 new file mode 100644
-index 0000000..a688c78
+index 0000000..f0fb626
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-high.js
 @@ -0,0 +1,224 @@
@@ -512,7 +540,7 @@ index 0000000..a688c78
 +
 +const WHITE = [1.02, 1.07, 1.14, 0];
 +const GREEN = [0.85, 0.72, 0.6, 0];
-+const MOSSY = [0.92, 0.98, 0.8, 0];
++const MOSSY = [1.25, 1.3, 1.1, 0];
 +const DARK_ROOT = [0.42, 0.44, 0.5, 0];
 +const FLOOR = LANDS.high.heightAt(DISC.x, DISC.z);
 +
@@ -674,7 +702,7 @@ index 0000000..a688c78
 +  put(0, high * 0.46, 0, [wide * 0.96, high * 0.92, deep * 0.7], 0.8);
 +  put(wide * 0.12, high * 0.52, 0, [wide * 0.66, high * 0.96, deep * 0.86], 0.95);
 +  for (const side of [-1, 1]) {
-+    for (let index = 0; index < 6 + detail * 9; index += 1) {
++    for (let index = 0; index < 3 + detail * 12; index += 1) {
 +      const long = wide * (0.16 + random() * 0.36);
 +      const tall = high * (0.1 + random() * 0.34);
 +      const x = (random() - 0.5) * (wide - long);
@@ -709,7 +737,7 @@ index 0000000..a688c78
 +    const y = land.heightAt(x, z);
 +    builder.limb(ROOT, [[x, y - 1.2, z], [x + wayX * 0.2, y + high * 0.25, z + 0.3], [x + wayX * 0.8, y + high * 0.6, z - 0.4], [x + wayX * 1.5, y + high, z - 2]], (v) => { return thick * (1.1 - v * 0.4 + (1 - v) ** 5 * 0.9); }, { sides: 11, steps: 18, lump: 0.4, lumpSize: 1.1, leastDetail: 0.4, tintAt() { return DARK_ROOT; } });
 +  }
-+  buildRootWall(kit, ROOT, { across: 6, up: 3, thick: 0.4, tint: DARK_ROOT, missing: 0.34, placeAt(u, v) { return [mixed(-1, 12.6, u), 6.4 + v * 8, 34.8 + Math.sin(u * 7) * 0.5 - v * v * 1.6]; } });
++  buildRootWall(kit, ROOT, { across: 4, up: 3, thick: 0.4, tint: DARK_ROOT, missing: 0.34, placeAt(u, v) { return [mixed(-1, 12.6, u), 6.4 + v * 8, 34.8 + Math.sin(u * 7) * 0.5 - v * v * 1.6]; } });
 +  for (let index = 0; index < 5 + detail * 14; index += 1) {
 +    const x = mixed(-3, 14, random());
 +    const z = 32.6 + random() * 1.6;
@@ -877,7 +905,7 @@ index 0000000..8d50e73
 +  });
 +}
 diff --git a/main-site/js/explore/rooms/iatros-inside.js b/main-site/js/explore/rooms/iatros-inside.js
-index 20c179f..08572fc 100644
+index 20c179f..f9d6452 100644
 --- a/main-site/js/explore/rooms/iatros-inside.js
 +++ b/main-site/js/explore/rooms/iatros-inside.js
 @@ -1,9 +1,13 @@
@@ -925,6 +953,15 @@ index 20c179f..08572fc 100644
  const BEAM_LEAN = [0.5, 0.62, 0.46];
  // How large the blocks are that the rock is broken into, and how far they stand out.
  const VAULT_BLOCKS = { size: 11, out: -3.6 };
+@@ -298,7 +306,7 @@ function drawShadows({ THREE, scene, renderer }, kit) {
+ 
+ // The surfaces only the new parts have.
+ function addSurfaces(kit) {
+-  kit.addSurface(MOSS, "ground", { shade: [0.012, 0.022, 0.014], pale: [0.22, 0.3, 0.17], cells: { metres: 1.4, vein: [0.24, 0.42, 0.48], isFlat: true }, shine: 0.3 });
++  kit.addSurface(MOSS, "ground", { shade: [0.014, 0.022, 0.011], pale: [0.33, 0.38, 0.17], cells: { metres: 1.4, vein: [0.2, 0.36, 0.41], isFlat: true }, shine: 0.3 });
+   kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
+   // The middle floor glows evenly, and takes only a part of the falling light.
+   kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
 @@ -307,6 +315,45 @@ function addSurfaces(kit) {
    kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9], sunShare: 0.3 });
  }
@@ -1010,19 +1047,10 @@ index 20c179f..08572fc 100644
    const isOutside = measureShell([kit.meshOf("rock"), ...halls]);
    return {
 diff --git a/main-site/js/explore/rooms/iatros-kit.js b/main-site/js/explore/rooms/iatros-kit.js
-index 487d560..f5fb9a2 100644
+index 487d560..41c2be9 100644
 --- a/main-site/js/explore/rooms/iatros-kit.js
 +++ b/main-site/js/explore/rooms/iatros-kit.js
-@@ -23,6 +23,8 @@ export const SOIL = "ground";
- const DETAILS = { high: 1, medium: 0.6, low: 0.3 };
- // Round things and roots keep at least this much of their corners.
- const BALL_DETAILS = { high: 0.8, medium: 0.7, low: 0.4 };
-+// And broken blocks this much.
-+const BLOCK_DETAILS = { high: 0.4, medium: 0.4, low: 0.24 };
- const ROOT_DETAILS = { high: 0.6, medium: 0.5, low: 0.3 };
- // The last number of a loose stone's tint. Other rock has 0 or more there.
- const STONE_MARK = -1;
-@@ -35,8 +37,8 @@ const LIGHT_FADE = "0.011";
+@@ -35,8 +35,8 @@ const LIGHT_FADE = "0.011";
  // last number is how much of it hangs in the air as a glow.
  const PLACE_LAMPS = [
    // The cream light in the tunnel, and what falls out of it on the ground.
@@ -1033,7 +1061,7 @@ index 487d560..f5fb9a2 100644
    // The garden of orange balls.
    { at: [64, 17, 4], reach: 19, colour: [1.7, 0.85, 0.5], glow: 0.05 },
    // The red ground in the ruins.
-@@ -45,8 +47,9 @@ const PLACE_LAMPS = [
+@@ -45,8 +45,9 @@ const PLACE_LAMPS = [
    { at: [-41, 11, -75], reach: 22, colour: [1.05, 0.46, 0.95], glow: 0.26 },
    // The falling light, thrown back on the front of that cave.
    { at: [-22, 11, -41], reach: 17, colour: [0.42, 0.95, 1.35], glow: 0 },
@@ -1041,11 +1069,21 @@ index 487d560..f5fb9a2 100644
 -  { at: [-3, 14, 27], reach: 12, colour: [0.6, 1.35, 1.35], glow: 0 },
 +  // Green light on the land with the standing stone, and the violet dusk behind it.
 +  { at: [-9, 15, 29], reach: 13, colour: [0.6, 1.3, 1.35], glow: 0 },
-+  { at: [-2, 13, 58], reach: 27, colour: [0.72, 0.5, 0.95], glow: 0.2 },
++  { at: [-2, 13, 58], reach: 27, colour: [0.52, 0.44, 0.86], glow: 0.15 },
    // Violet light over the lower island.
    { at: [-38, 12, 4], reach: 26, colour: [0.52, 0.4, 0.5], glow: 0.08 },
  ];
-@@ -571,6 +574,8 @@ export function createKit({ THREE, scene, renderer, quality }) {
+@@ -261,6 +262,9 @@ const CELL_COLOUR = `
+     vec2 cell = cellEdge(vOwn / uCellMetres + (blotch.rgb - 0.5) * 0.7);
+     // Seams that are hair thin in one place and a hand wide in another.
+     float seam = mix(0.05, 0.24, smoothstep(0.4, 0.68, blotch.r)) * (0.5 + blotch.b);
++    #ifdef CELLS_FLAT
++      seam *= 0.5;
++    #endif
+     float vein = smoothstep(seam, seam * 0.3, cell.x + (blotch.a - 0.5) * 0.1);
+     float inner = smoothstep(0.02, 0.5, cell.x);
+     colour *= (0.42 + 0.9 * inner) * (0.72 + cell.y * 0.56);
+@@ -571,6 +575,8 @@ export function createKit({ THREE, scene, renderer, quality }) {
        });
      },
  
@@ -1054,25 +1092,45 @@ index 487d560..f5fb9a2 100644
      // `list` holds { from, to, wide: [top, foot], colour, flow }.
      streams(list) {
        const heaps = { position: [], uv: [], from: [], to: [], look: [], colour: [] };
-@@ -633,7 +638,7 @@ const SQUARES_LONG = 1.5;
- // A block of old stone whose edges have crumbled. `bite` is how many metres
- // may be gone from an edge, `form(place)` may bend its own places (its middle
- // is 0, 0, 0) before it is turned and put at `at`.
--export function brokenBlock({ THREE, builder, random }, surface, { at, size, turn = 0, bite = 0.35, tint = [1, 1, 1, 0], form = null, square = SQUARES_LONG, most = 9 }) {
-+export function brokenBlock({ THREE, builder, random, quality }, surface, { at, size, turn = 0, bite = 0.35, tint = [1, 1, 1, 0], form = null, square = SQUARES_LONG, most = 9 }) {
-   const half = size.map((length) => { return length / 2; });
-   const seed = random() * 90;
-   const point = new THREE.Vector3();
-@@ -675,7 +680,7 @@ export function brokenBlock({ THREE, builder, random }, surface, { at, size, tur
-       point.set(...spot).applyQuaternion(quaternion);
-       return [point.x + at[0], point.y + at[1], point.z + at[2]];
-     }, {
--      leastDetail: 0.4,
-+      leastDetail: BLOCK_DETAILS[quality],
-       tintAt() { return tint; },
-       uvAt(place, u, v) { return [shift[0] + (u * size[across]) / metres, shift[1] + (v * size[up]) / metres]; },
-     });
-@@ -1005,6 +1010,27 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
+@@ -706,7 +712,10 @@ export function buildLand({ builder }, land, surface, { depth = 12, columns = 60
+ 
+ // Something round and a little uneven.
+ export function buildBall({ builder, quality }, surface, at, size, tint, { squash = 0.94, sides = 18, lump = 0.12 } = {}) {
+-  const around = Math.round(sides * (0.75 + Math.min(1.2, size * 0.25)));
++  let around = Math.round(sides * (0.75 + Math.min(1.2, size * 0.25)));
++  if (quality === "low") {
++    around = Math.min(36, around);
++  }
+   builder.sheet(surface, around, Math.round(around * 0.6), (u, v) => {
+     const angle = u * Math.PI * 2;
+     const slant = v * Math.PI;
+@@ -913,8 +922,15 @@ export function buildRoots({ builder, random, quality }, surface, knots, ties, t
+ 
+ // A wall of such roots: a net of knots on a bent sheet, some of its ties
+ // missing. placeAt(u, v) gives the places, `thick` the knots' thickness.
+-export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint, missing = 0.24 }) {
++export function buildRootWall(kit, surface, { across: mostAcross, up: mostUp, placeAt, thick, tint, missing = 0.24 }) {
+   const { random } = kit;
++  // Phones get a net with wider holes.
++  let share = 1;
++  if (kit.quality === "low") {
++    share = 0.75;
++  }
++  const across = Math.max(2, Math.round(mostAcross * share));
++  const up = Math.max(2, Math.round(mostUp * share));
+   const knots = [];
+   const ties = [];
+   for (let row = 0; row <= up; row += 1) {
+@@ -960,7 +976,7 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
+       put(sign * (wide * 0.465 + thick / 2), up * high, along * deep, [thick, tall, long], light);
+     }
+   }
+-  const count = Math.round(plates * (0.3 + detail * 0.7));
++  const count = Math.round(plates * Math.min(1, 0.08 + detail * 1.1));
+   for (let index = 0; index < count; index += 1) {
+     const side = index % 4;
+     const long = 0.35 + random() * random() * Math.min(wide, 4) * 0.6;
+@@ -1005,6 +1021,27 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
    return new THREE.Vector3(...at);
  }
  
@@ -1100,8 +1158,31 @@ index 487d560..f5fb9a2 100644
  // Thin grass: blades that lean apart.
  export function buildGrass({ builder, random }, [x, y, z], high, tint, blades = 6) {
    for (let blade = 0; blade < blades; blade += 1) {
+@@ -1028,15 +1065,19 @@ export function buildStalk(kit, [x, y, z], high, head, tint, surface = FUNGUS) {
+ }
+ 
+ // A curled stem with small buds along it.
+-export function buildFern({ builder, random }, [x, y, z], high, tint) {
++export function buildFern({ builder, random, quality }, [x, y, z], high, tint) {
++  let buds = 7;
++  if (quality === "low") {
++    buds = 4;
++  }
+   const angle = random() * Math.PI * 2;
+   const lean = high * (0.35 + random() * 0.4);
+   const spots = [0, 0.35, 0.7, 1].map((share) => {
+     return [x + Math.cos(angle) * lean * share * share, y + high * share, z + Math.sin(angle) * lean * share * share];
+   });
+   builder.limb("plant", spots, (v) => { return 0.045 * (1.3 - v * 0.8); }, { sides: 5, steps: 7, leastDetail: 0.7, tintAt() { return tint; } });
+-  for (let bud = 0; bud < 7; bud += 1) {
+-    const share = 0.3 + (bud / 7) * 0.72;
++  for (let bud = 0; bud < buds; bud += 1) {
++    const share = 0.3 + (bud / buds) * 0.72;
+     const size = 0.1 * (1.3 - share * 0.6);
+     builder.block("plant", { at: [x + Math.cos(angle) * lean * share * share + (random() - 0.5) * 0.16, y + high * share, z + Math.sin(angle) * lean * share * share + (random() - 0.5) * 0.16], size: [size, size * 1.7, size], turn: random() * 3, taper: 0.4, tint: tint.map((part) => { return part * 1.35; }) });
+   }
 diff --git a/main-site/js/explore/rooms/iatros-middle.js b/main-site/js/explore/rooms/iatros-middle.js
-index d13a37b..3ccaa80 100644
+index d13a37b..a1d659c 100644
 --- a/main-site/js/explore/rooms/iatros-middle.js
 +++ b/main-site/js/explore/rooms/iatros-middle.js
 @@ -1,17 +1,19 @@
@@ -1115,7 +1196,7 @@ index d13a37b..3ccaa80 100644
  import { noiseAt } from "../../play/iatros-scene-build.js";
  import { BRIDGE, LANDS, mixed, ramp } from "./iatros-ground.js";
 -import { FUNGUS, MOSS, PAVING, SMOOTH, SOIL, brokenBlock, buildBall, buildBoulder, buildFern, buildGrass, buildLand, buildStalk, buildStone, buildVexBox, frameAt } from "./iatros-kit.js";
-+import { FUNGUS, PAVING, SOIL, brokenBlock, buildBall, buildGrass, buildLand, buildPlate, buildVexBox } from "./iatros-kit.js";
++import { PAVING, SMOOTH, SOIL, brokenBlock, buildBall, buildGrass, buildLand, buildPlate, buildVexBox } from "./iatros-kit.js";
  
  // Where the green balls with holes sit: [x, y, z, size]. The game's own are coarser.
  export const BULBS = [[34.6, 12.4, 13.6, 1.25], [37.4, 11.6, 25, 0.95], [35.6, 10.4, 5.4, 1], [37.6, 15.4, 10.6, 0.85]];
@@ -1436,10 +1517,10 @@ index d13a37b..3ccaa80 100644
 -        }
 +    for (const [awayX, awayY, awayZ, own] of [[0, 0, 0, size], [-0.9, -1.7, 1.5, size * 0.72], [1.2, -1, 1.1, size * 0.56]]) {
 +      const at = [x + awayX * size, y + awayY * size, z + awayZ * size];
-+      buildBall(kit, FUNGUS, at, own, [1.75, 2, 0.6, 0], { sides: 22, lump: 0.14, squash: 1.12 });
++      buildBall(kit, SMOOTH, at, own, [2.7, 3, 0.95, 0], { sides: 22, lump: 0.14, squash: 1.12 });
 +      for (const [turn, up, wide] of [[2.5, 0.3, 0.27], [3.4, -0.2, 0.2], [1.7, -0.35, 0.24], [4.3, 0.45, 0.2], [1.1, 0.35, 0.18], [0.5, -0.1, 0.24]]) {
 +        const out = [Math.cos(turn) * Math.cos(up), Math.sin(up) * 1.12, Math.sin(turn) * Math.cos(up)];
-+        buildBall(kit, FUNGUS, at.map((value, axis) => { return value + out[axis] * own * 0.8; }), own * wide, [0.1, 0.15, 0.03, 0], { sides: 11 });
++        buildBall(kit, SMOOTH, at.map((value, axis) => { return value + out[axis] * own * 0.8; }), own * wide, [0.16, 0.2, 0.07, 0], { sides: 11 });
        }
 +      // The stalk winds down into the stone, and a thinner one curls beside it.
 +      const low = [x + (random() - 0.5) * 0.6, y - size * 4.4, z + size * 0.8];
@@ -1487,7 +1568,7 @@ index d13a37b..3ccaa80 100644
        // The lamp on the lower island's dish, and the one on top of the bridge's spine.
        { at: [-31, -4.4, -4], size: 1.3, colour: [0.5, 0.8, 0.9] },
 diff --git a/main-site/js/explore/rooms/iatros-under.js b/main-site/js/explore/rooms/iatros-under.js
-index b017faa..2806d25 100644
+index b017faa..48920e0 100644
 --- a/main-site/js/explore/rooms/iatros-under.js
 +++ b/main-site/js/explore/rooms/iatros-under.js
 @@ -3,7 +3,7 @@
@@ -1499,7 +1580,7 @@ index b017faa..2806d25 100644
  
  // How far the game's islands hang down, and how much narrower they are there.
  const DEPTH = 17;
-@@ -18,6 +18,19 @@ const RINGS = [
+@@ -18,16 +18,35 @@ const RINGS = [
  ];
  // No block comes nearer to the island's floor than this.
  const LEAST_COVER = 1.6;
@@ -1519,7 +1600,25 @@ index b017faa..2806d25 100644
  const TINT = [1.05, 1.05, 1.2, 0];
  
  // Hangs the blocks under every island.
-@@ -40,4 +53,23 @@ export function buildUndersides(kit) {
+ export function buildUndersides(kit) {
+   const { random } = kit;
++  // Phones get fewer blocks, each a little larger.
++  let share = 1;
++  if (kit.quality === "low") {
++    share = 0.6;
++  }
+   for (const { at, radius } of AREAS) {
+-    RINGS.forEach(({ deep, count, size, long }, ring) => {
++    RINGS.forEach(({ deep, count: most, size, long }, ring) => {
++      const count = Math.round(most * share);
+       for (let index = 0; index < count; index += 1) {
+         const angle = ((index + (ring % 2) * 0.5 + (random() - 0.5) * 0.5) / count) * Math.PI * 2;
+-        const own = size * (0.75 + random() * 0.5) * (radius / 15);
++        const own = ((size * (0.75 + random() * 0.5)) / Math.sqrt(share)) * (radius / 15);
+         const down = deep + (random() - 0.5) * 0.14;
+         // Half of a block sticks out of the old rock.
+         const far = radius * (1 - down * down * NARROWER) - own * (0.15 + random() * 0.3);
+@@ -40,4 +59,23 @@ export function buildUndersides(kit) {
      // One more shuts the bottom.
      buildStone(kit, [at[0], at[1] - DEPTH - 1, at[2]], radius * 0.36, TINT, { stretch: [1.1, 1, 1.1], cuts: 14 });
    }
@@ -1587,7 +1686,7 @@ index f346ae2..539ed85 100644
          ground.kind = "land";
          ground.height = built;
 diff --git a/main-site/js/play/iatros-scene-cave.js b/main-site/js/play/iatros-scene-cave.js
-index dafc06a..e7ad580 100644
+index dafc06a..d6ba741 100644
 --- a/main-site/js/play/iatros-scene-cave.js
 +++ b/main-site/js/play/iatros-scene-cave.js
 @@ -20,6 +20,28 @@ export const PLATES = [
@@ -1619,7 +1718,7 @@ index dafc06a..e7ad580 100644
  const VAULT_MIDDLE = [0, 4, -8];
  
  function mixed(from, to, share) {
-@@ -341,38 +363,94 @@ function buildLower(THREE, builder, random) {
+@@ -341,38 +363,99 @@ function buildLower(THREE, builder, random) {
  
  // A stump of black boxes with antennas: the Vex towers that stand about everywhere. Returns
  // where its small lamps are.
@@ -1680,9 +1779,15 @@ index dafc06a..e7ad580 100644
 +function buildFoot(THREE, builder, random, { at, wide, foot }) {
 +  const outer = 1.42 + wide * 0.12;
 +  const place = new THREE.Matrix4().makeTranslation(at[0], at[1], at[2]);
-+  builder.lathe("panel", [[outer + 0.8, -0.2], [outer + 0.78, 0.2], [outer + 0.62, 0.26], [outer + 0.6, 0.17], [outer + 0.34, 0.17], [outer + 0.32, 0.27], [outer - 0.2, 0.28]], { sides: 34, place, tint: [1.05, 1.08, 1.2, 0] });
++  // Phones get it without the grooves.
++  const isPlain = builder.detail < 0.4;
++  let disc = [[outer + 0.8, -0.2], [outer + 0.78, 0.2], [outer + 0.62, 0.26], [outer + 0.6, 0.17], [outer + 0.34, 0.17], [outer + 0.32, 0.27], [outer - 0.2, 0.28]];
++  if (isPlain) {
++    disc = [[outer + 0.8, -0.2], [outer + 0.78, 0.2], [outer - 0.2, 0.28]];
++  }
++  builder.lathe("panel", disc, { sides: 34, place, tint: [1.05, 1.08, 1.2, 0] });
 +  // Short works that lie across the disc like the teeth of a wheel.
-+  const teeth = Math.round(7 + builder.detail * 8);
++  const teeth = Math.round(3 + builder.detail * 12);
 +  for (let index = 0; index < teeth; index += 1) {
 +    const angle = ((index + random() * 0.4) / teeth) * Math.PI * 2;
 +    const far = outer + 0.36 + random() * 0.4;
@@ -1695,12 +1800,11 @@ index dafc06a..e7ad580 100644
 +    const radius = outer - ring * 0.07 + (random() - 0.5) * 0.12;
 +    const shifted = new THREE.Matrix4().makeTranslation(at[0] + (random() - 0.5) * 0.2, at[1] + low, at[2] + (random() - 0.5) * 0.2);
 +    const shade = 0.95 + random() * 0.16;
-+    // Phones get the ring without its groove.
-+    let groove = [[radius - 0.05, high * 0.47], [radius - 0.05, high * 0.56]];
-+    if (builder.detail < 0.4) {
-+      groove = [];
++    let outline = [[radius - 0.2, 0], [radius - 0.02, 0.02], [radius + 0.02, 0.1], [radius + 0.02, high * 0.42], [radius - 0.05, high * 0.47], [radius - 0.05, high * 0.56], [radius + 0.03, high * 0.62], [radius + 0.03, high - 0.08], [radius - 0.07, high], [radius - 0.6, high + 0.01]];
++    if (isPlain) {
++      outline = [[radius - 0.12, 0], [radius + 0.02, 0.1], [radius + 0.03, high - 0.08], [radius - 0.07, high], [radius - 0.6, high + 0.01]];
 +    }
-+    builder.lathe("slab", [[radius - 0.2, 0], [radius - 0.02, 0.02], [radius + 0.02, 0.1], [radius + 0.02, high * 0.42], ...groove, [radius + 0.03, high * 0.62], [radius + 0.03, high - 0.08], [radius - 0.07, high], [radius - 0.6, high + 0.01]], { sides: 28, place: shifted, tint: [shade, shade * 1.02, shade * 1.06, 0] });
++    builder.lathe("slab", outline, { sides: 28, place: shifted, tint: [shade, shade * 1.02, shade * 1.06, 0] });
 +    low += high + 0.015;
 +  }
 +  // The stump: deep furrows run up it, and its rim is broken off unevenly.
@@ -1728,7 +1832,7 @@ index dafc06a..e7ad580 100644
  // A broken bridge of dark grating from one point to another, sagging and full of holes.
  function buildBridge(THREE, builder, random, from, to, wide) {
    const start = new THREE.Vector3(...from);
-@@ -432,27 +510,7 @@ function buildWorks(builder, random, { at, size, count, turn }) {
+@@ -432,27 +515,7 @@ function buildWorks(builder, random, { at, size, count, turn }) {
  
  function buildMachines(THREE, builder, random) {
    const lamps = [];
@@ -1757,7 +1861,7 @@ index dafc06a..e7ad580 100644
      lamps.push(...buildTower(THREE, builder, random, tower));
    }
    buildBridge(THREE, builder, random, [27, 6.4, 3], [22, 2.4, -22], 5.4);
-@@ -571,5 +629,10 @@ export function buildCave(THREE, builder, random) {
+@@ -571,5 +634,10 @@ export function buildCave(THREE, builder, random) {
    const lamps = buildMachines(THREE, builder, random);
    buildBeams(THREE, builder, random);
    buildGrowth(builder, random);

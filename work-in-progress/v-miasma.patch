@@ -210,7 +210,7 @@ index e43aaae..bb6ae7c 100644
      [-9, 1180, 205, 40, 0.36], [-1, 1060, 176, 48, 0.34], [19, 1240, 205, 58, 0.5], [30, 1330, 250, 62, 0.4], [35, 1210, 150, 26, 0.2],
 diff --git a/main-site/js/explore/ponds/throne-world-around-land.js b/main-site/js/explore/ponds/throne-world-around-land.js
 new file mode 100644
-index 0000000..b576483
+index 0000000..6d20c89
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-land.js
 @@ -0,0 +1,424 @@
@@ -407,7 +407,7 @@ index 0000000..b576483
 +  // Where the land goes under the mist it is as pale as the mist.
 +  const rim = 1 - smoothStep(0.3, 0.75, rimShare(pointX, pointZ));
 +  return colour.map(function pale(value, channel) {
-+    return value * light * [0.6, 0.62, 0.66][channel] + ([0.32, 0.37, 0.34][channel] - value * light * 0.6) * rim;
++    return value * light * [0.58, 0.66, 0.62][channel] + ([0.32, 0.37, 0.34][channel] - value * light * 0.6) * rim;
 +  });
 +}
 +
@@ -639,7 +639,7 @@ index 0000000..b576483
 +  return Math.min(1, Math.max(lilyPool, left * 0.85, streamShare(pointX, pointZ) * 0.5, barShare(pointX, pointZ) * 0.6));
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-look.js b/main-site/js/explore/ponds/throne-world-around-look.js
-index e256a31..2da4bd3 100644
+index e256a31..9ff8545 100644
 --- a/main-site/js/explore/ponds/throne-world-around-look.js
 +++ b/main-site/js/explore/ponds/throne-world-around-look.js
 @@ -1,7 +1,7 @@
@@ -727,20 +727,29 @@ index e256a31..2da4bd3 100644
  // Shader text that takes the mirror shine off a surface: seen flat against the
  // glow in the sky, even dull ground and stone would turn white with it.
  export const NO_SHEEN = [
-@@ -542,6 +518,12 @@ function addSwamp(shader, hasRelief) {
+@@ -540,10 +516,21 @@ function addSwamp(shader, hasRelief) {
+       "if (surfacePlace.z > 2.5) { mossShare = 0.12; }",
+       "float mossy = smoothstep(0.3, 0.72, looksUp + (patches - 0.5) * 0.75 + (relief - 0.35) * 0.3) * mossShare;",
        // Bark is mossy all round, in long patches.
++      "float woodMoss = 0.0;",
        "float barkMoss = texture2D(surfaceMap0, vec2(swampPlace.x + swampPlace.z, swampPlace.y * 0.45) * 0.11).g;",
        "if (surfacePlace.z > 0.5 && surfacePlace.z < 1.5) { mossy = max(mossy, smoothstep(0.13, 0.27, barkMoss * 0.75 + patches * 0.22) * 0.9); }",
 +      // Dead brown wood is bare; the log's green half is thick with moss on top.
 +      "if (surfacePlace.z > 0.5 && surfacePlace.z < 1.5) {",
 +      "  float bareWood = smoothstep(1.08, 1.16, vColor.r / max(vColor.g, 0.001));",
 +      "  float greenWood = smoothstep(1.15, 1.28, vColor.g / max(vColor.r, 0.001));",
-+      "  mossy = mix(mossy * (1.0 - bareWood), smoothstep(0.05, 0.5, looksUp + (patches - 0.5) * 0.7 + (relief - 0.35) * 0.4), greenWood);",
++      "  woodMoss = greenWood;",
++      "  mossy = mix(mossy * (1.0 - bareWood), smoothstep(0.05, 0.5, looksUp + (patches - 0.5) * 0.7 + (relief - 0.35) * 0.4) * 0.92, greenWood);",
 +      "}",
        "vec3 mossColour = mix(vec3(0.045, 0.055, 0.024), vec3(0.25, 0.26, 0.055), clamp(patches * patches * 1.5 + relief * 0.9 - 0.1, 0.0, 1.0));",
        "if (surfacePlace.z > 0.5 && surfacePlace.z < 1.5) { mossColour *= vec3(2.9, 2.6, 2.0); }",
++      // Cushions on the log: broad patches of olive and yellow, fine tufts in them.
++      "float tufts = texture2D(surfaceMap0, swampPlace.xz * 0.43).g * 0.6 + texture2D(surfaceMap0, swampPlace.zx * 1.7 + swampPlace.y).g * 0.6;",
++      "mossColour = mix(mossColour, mossColour * vec3(1.12, 0.92, 0.7) * (0.12 + 1.5 * tufts * tufts), woodMoss);",
        "surfaceColour = mix(surfaceColour, mossColour * (0.55 + relief * 1.4) / max(diffuseColor.rgb, vec3(0.2)), mossy);",
-@@ -575,14 +557,14 @@ function addSwamp(shader, hasRelief) {
+       "surfaceColour *= 0.5 + 0.5 * smoothstep(-0.25, 0.5, swampPlace.y + (patches - 0.5) * 0.5);",
+       // Lamplight through mist: strongest low down in the middle of the gate.
+@@ -575,14 +562,14 @@ function addSwamp(shader, hasRelief) {
  }
  
  // How much of the far, clear sky with its orange evening the eye sees: all of it
@@ -1323,7 +1332,7 @@ index 949468c..cf94cfc 100644
      }
    }
 diff --git a/main-site/js/explore/ponds/throne-world-around-water.js b/main-site/js/explore/ponds/throne-world-around-water.js
-index aa8193b..b1fb11d 100644
+index aa8193b..b378e81 100644
 --- a/main-site/js/explore/ponds/throne-world-around-water.js
 +++ b/main-site/js/explore/ponds/throne-world-around-water.js
 @@ -129,8 +129,9 @@ export function makeLilies(THREE, { random, quality, places }) {
@@ -1370,21 +1379,21 @@ index aa8193b..b1fb11d 100644
 -  });
 +  // Behind the raft they lie dark and brown, in patches with clear water between:
 +  // a big one before the log, one at the left under the cliff, one at the right.
-+  addBed(countFor(quality, 2300, 1500, 800), [-14, 26, 1, 23], places.poolLevel, function behindRaft(pointX, pointZ) {
++  addBed(countFor(quality, 1700, 1300, 800), [-14, 26, 1, 23], places.poolLevel, function behindRaft(pointX, pointZ) {
 +    const patch = fractalNoise(pointX * 0.19 + 9, pointZ * 0.23 + 9, 43, 3);
 +    let share = 0.1;
 +    for (const bed of [[-9, 11, 5.5, 6], [-1.5, 13, 5, 4.6], [3, 19, 7, 3.4], [13, 5, 6.5, 6.5], [15, 15, 6, 4], [-7, 19, 6, 3]]) {
 +      share = Math.max(share, smoothStep(1.15, 0.55, Math.hypot((pointX - bed[0]) / bed[2], (pointZ - bed[1]) / bed[3]) + (patch - 0.5) * 1.3));
 +    }
 +    return share;
-+  }, 1.1, 0.72);
++  }, 1.1, 0.56);
 +  // The second pool is full of them, big and yellow-green, but for the clear lane
 +  // that leads to the gap in the log.
-+  addBed(countFor(quality, 2600, 1700, 1000), [-17, 17, 27, 47], places.poolLevel, function lilyPool(pointX, pointZ) {
++  addBed(countFor(quality, 2000, 1500, 1000), [-17, 17, 27, 47], places.poolLevel, function lilyPool(pointX, pointZ) {
 +    const lane = smoothStep(0.9, 2.2, Math.abs(pointX - 0.3 + 1.6 * Math.sin(pointZ * 0.35)));
 +    const patch = fractalNoise(pointX * 0.24 + 29, pointZ * 0.24 + 29, 47, 3);
 +    return Math.max(0.04, lane * smoothStep(0.3, 0.42, patch) * smoothStep(18, 10, pointX));
-+  }, 1.6, 1.12);
++  }, 1.6, 0.98);
 +  // It goes on, thinner, left of the ridge.
 +  addBed(countFor(quality, 900, 500, 180), [-30, 0, 46, 74], places.poolLevel, function besideRidge(pointX, pointZ) {
 +    return smoothStep(0.42, 0.56, fractalNoise(pointX * 0.17 + 29, pointZ * 0.17 + 29, 47, 3));
@@ -1839,7 +1848,7 @@ index 0000000..f9fa238
 +  return grown;
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around.js b/main-site/js/explore/ponds/throne-world-around.js
-index 1f47b6c..22c9f1f 100644
+index 1f47b6c..93a75a9 100644
 --- a/main-site/js/explore/ponds/throne-world-around.js
 +++ b/main-site/js/explore/ponds/throne-world-around.js
 @@ -1,10 +1,11 @@
@@ -2152,10 +2161,11 @@ index 1f47b6c..22c9f1f 100644
    });
    const stones = [];
    const reeds = [];
-@@ -738,6 +611,23 @@ async function addSedge(THREE, parts, places) {
+@@ -738,7 +611,24 @@ async function addSedge(THREE, parts, places) {
      const size = 0.6 + random() * 0.7;
      reeds.push({ x: spot.x, y: Math.max(groundHeight(spot.x, spot.z), -0.6), z: spot.z, sx: size * 1.7, sy: size, sz: size * 1.7, rotation: random() * FULL_TURN });
    }
+-  const reed = makeReedGeometry(THREE, random, { bladeCount: countFor(quality, 9, 7, 6), height: 1.9, width: 0.04, baseColour: "#262c12", tipColour: "#72723a", headColour: "#4a3320", hasHeads: quality === "high" });
 +  // Tall yellow blades in clumps along the bar, on both sides of the log, and
 +  // where the bank begins.
 +  for (const clump of [[-14.6, 28.6, 9, 1.3], [-3.6, 28.7, 8, 1], [-1.9, 28.9, 5, 0.6], [4.2, 29.4, 6, 0.8], [10.6, 27.6, 8, 1.3], [13.6, 26, 7, 1.4], [2.7, 40.4, 8, 1], [5.4, 39.6, 7, 0.9], [-9.6, 43.6, 6, 1.2], [-4.6, 50.4, 6, 1], [11.4, 7.6, 3, 1], [-11.4, 0.6, 5, 0.9], [-7.2, 87, 6, 1]]) {
@@ -2173,9 +2183,10 @@ index 1f47b6c..22c9f1f 100644
 +      reed.colour = new THREE.Color(1, 1, 1);
 +    }
 +  }
-   const reed = makeReedGeometry(THREE, random, { bladeCount: countFor(quality, 9, 7, 6), height: 1.9, width: 0.04, baseColour: "#262c12", tipColour: "#72723a", headColour: "#4a3320", hasHeads: quality === "high" });
++  const reed = makeReedGeometry(THREE, random, { bladeCount: countFor(quality, 9, 7, 6), height: 1.9, width: 0.04, baseColour: "#262c12", tipColour: "#72723a", headColour: "#1f170f", hasHeads: quality === "high" });
    placeMany(THREE, group, reed, layMist(makeGrassMaterial(THREE, sway, 0.04, "around-reeds"), "reeds"), reeds);
    await breathe();
+ 
 @@ -772,7 +662,7 @@ function addDeadWood(THREE, pile, { random, quality, land, pond }) {
      addTree(THREE, pile, random, { height: 4.4 * stump[2], radius: 0.62 * stump[2], lean: 0.08, limbs: 0, twigs: 0, crownFrom: 0.6, reach: 0.2, rise: 0.3, isBroken: true, look: LOOK.bark, sides: countFor(quality, 6, 4, 3), segments: countFor(quality, 5, 3, 2) });
    }
@@ -2309,7 +2320,7 @@ index 1f47b6c..22c9f1f 100644
  
  // How much more light the sky gives here than in Fishing.
  const SHADE_LIFT = 1.8;
-@@ -969,7 +849,12 @@ const SHADE_LIFT = 1.8;
+@@ -969,12 +849,28 @@ const SHADE_LIFT = 1.8;
  function makeMistGreener(pond) {
    const setLook = pond.setWeatherLook;
    let skyLight = null;
@@ -2322,17 +2333,33 @@ index 1f47b6c..22c9f1f 100644
      if (object.isHemisphereLight === true) {
        skyLight = object;
        skyLight.groundColor.b *= 1.4;
-@@ -986,6 +871,9 @@ function makeMistGreener(pond) {
+     }
+   });
++  // The colour each sheet got from us last: one that still has it was not painted
++  // anew since, and must not be tinted twice.
++  const lastColours = new Map();
++  function tintSheet(sheet) {
++    const last = lastColours.get(sheet);
++    if (last !== undefined && last.equals(sheet.color)) {
++      return;
++    }
++    tint(sheet.color);
++    lastColours.set(sheet, sheet.color.clone());
++  }
+   function tint(colour) {
+     colour.setRGB(colour.r * MIST_TINT[0], colour.g * MIST_TINT[1], colour.b * MIST_TINT[2]);
+   }
+@@ -986,6 +882,9 @@ function makeMistGreener(pond) {
        skyLight.color.b *= 1.2;
      }
      tint(pond.fog.color);
 +    for (const sheet of sheets) {
-+      tint(sheet.color);
++      tintSheet(sheet);
 +    }
      tint(pond.sky.uniforms.hazeColour.value);
    }
    pond.setWeatherLook = function setGreenerLook(look) {
-@@ -995,26 +883,39 @@ function makeMistGreener(pond) {
+@@ -995,26 +894,39 @@ function makeMistGreener(pond) {
    tintAll();
  }
  
@@ -2352,7 +2379,7 @@ index 1f47b6c..22c9f1f 100644
      // Flat slabs of bare rock, half sunk in the moss along the road.
      const away = roadDistance(pointX, pointZ);
 -    return away > 1.3 && away < 4.2 && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
-+    return away > 1.3 && away < 4.2 && (pointZ > 86 || pointX > 14) && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
++    return away > 1.3 && away < 4.2 && (pointZ > 101 || pointX > 16) && Math.hypot(pointX - GIANT.x, pointZ - GIANT.z) > 5.5 && Math.hypot(pointX - TOWER.x, pointZ - TOWER.z) > 7;
    }).map(function toSlab(spot) {
      const size = 0.7 + random() * 1.1;
      return { x: spot.x, y: land.heightAt(spot.x, spot.z) + 0.04, z: spot.z, size, turn: random() * FULL_TURN, tall: 0.2 + random() * 0.12 };
@@ -2378,7 +2405,7 @@ index 1f47b6c..22c9f1f 100644
  // Builds the scenery round the Miasma's lake. `options`: { pond (from
  // buildPond), quality, isMotionReduced, random (seeded), rest (async, a break
  // for the page), onProgress(share) }. Returns what SPEC.md section 9 asks for:
-@@ -1044,36 +945,21 @@ export async function buildAround(THREE, options) {
+@@ -1044,36 +956,21 @@ export async function buildAround(THREE, options) {
    pond.group.traverse(function soften(object) {
      if (object.isMesh === true && sheets.includes(object.name) && object.material.fog === false) {
        fadeFromAbove(object.material);
@@ -2419,7 +2446,7 @@ index 1f47b6c..22c9f1f 100644
    pools.name = "around-pools";
    pools.receiveShadow = true;
    group.add(pools);
-@@ -1090,6 +976,7 @@ export async function buildAround(THREE, options) {
+@@ -1090,6 +987,7 @@ export async function buildAround(THREE, options) {
    const pieces = await addRock(THREE, pile, { quality, scatterRocks: boulderSpots(random, quality, land), breathe });
    const giant = addDeadWood(THREE, pile, { random, quality, land, pond: drawnPond });
    await breathe();
@@ -2427,7 +2454,7 @@ index 1f47b6c..22c9f1f 100644
    await addWorks(THREE, pile, { random, quality, land, breathe });
    const solid = pile.build(workMaterial, "around-solid");
    group.add(solid);
-@@ -1102,37 +989,32 @@ export async function buildAround(THREE, options) {
+@@ -1102,37 +1000,32 @@ export async function buildAround(THREE, options) {
    }
    for (let step = 0; step < 24; step += 1) {
      const turn = (step / 23 - 0.5) * 4;
@@ -2471,7 +2498,7 @@ index 1f47b6c..22c9f1f 100644
  
    // On the best quality whatever faces the glow in the sky would shine white,
    // like snow, so the copy is dull there.
-@@ -1159,6 +1041,7 @@ export async function buildAround(THREE, options) {
+@@ -1159,6 +1052,7 @@ export async function buildAround(THREE, options) {
        return;
      }
      sunkSheet = lakeSheet.geometry;
@@ -2479,7 +2506,7 @@ index 1f47b6c..22c9f1f 100644
      const places = sunkSheet.getAttribute("position");
      for (let index = 0; index < places.count; index += 1) {
        const share = rimShare(places.getX(index) + lakeSheet.position.x, places.getZ(index) + lakeSheet.position.z);
-@@ -1176,7 +1059,13 @@ export async function buildAround(THREE, options) {
+@@ -1176,7 +1070,13 @@ export async function buildAround(THREE, options) {
        if (Number.isFinite(nearY)) {
          askedHeight = nearY;
        }
@@ -2494,7 +2521,7 @@ index 1f47b6c..22c9f1f 100644
      },
      // From the map's centre to the furthest corner of the land.
      groundReach: 160,
-@@ -1213,13 +1102,13 @@ export async function buildAround(THREE, options) {
+@@ -1213,13 +1113,13 @@ export async function buildAround(THREE, options) {
        wetness.value = rain;
        sway.swayRain.value = rain;
        sway.swayGust.value = gust;
@@ -2510,7 +2537,7 @@ index 1f47b6c..22c9f1f 100644
      },
      // Everything here is light enough to stay as it was built.
      setQuality() {},
-@@ -1227,10 +1116,7 @@ export async function buildAround(THREE, options) {
+@@ -1227,10 +1127,7 @@ export async function buildAround(THREE, options) {
        isStill = flag === true;
      },
      dispose() {

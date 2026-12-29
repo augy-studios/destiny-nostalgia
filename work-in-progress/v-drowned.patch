@@ -1,3 +1,34 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..42929a9 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -367,7 +367,7 @@ export const EXPLORE_MAPS = [
+     name: "Bay of Drowned Wishes",
+     sentenceName: "the Bay of Drowned Wishes",
+     place: "Dreaming City",
+-    line: "Bent old trees, bright mist and a very still pool. Follow the cliff and look for the blue light.",
++    line: "Bent old trees, bright mist and a very still pool. Follow the cliff, slip under the big slab and see how far the caves go.",
+     kind: "pond",
+     sceneId: "drowned-wishes",
+     musicPlace: "Dreaming City",
+@@ -384,10 +384,14 @@ export const EXPLORE_MAPS = [
+       spot("shore", "Down by the pool", [0, 2, 0], 0, 0.03),
+       spot("tree", "Up in the big tree", [-24, 18, -32], 0.75, 0.12),
+       spot("cliff", "Sun over the cliff", [-16, 3, 10], -0.75, 0.2),
+-      spot("cave", "The mouth of the cave", [13, 2.4, 70], 0.1, 0),
+-      spot("path", "The path to the blue door", [57, 4.4, -103], -1, 0.1),
++      spot("cave", "The mouth of the cave", [14, 2.4, 79], 0.1, 0.06),
++      spot("path", "The slanted door", [66, 5.4, -112.4], -1.26, 0.14),
+       spot("ledges", "The far end, looking back", [46, 4, -139], 3.1, 0.04),
+-      spot("lair", "The hidden cave", [109, 7, -118], -1.5, 0.12),
++      spot("tunnel", "Blue crystal in the dark", [91, 5.7, -118], -1.6, 0.1),
++      spot("lair", "The hidden hall", [116, 11.2, -112], -2.92, 0.02),
++      spot("chest", "The blue end of the hall", [122, 10.9, -66], -2.6, 0.06),
++      spot("passage", "The wet way back", [138.6, 10.4, -50], -3.0, -0.04),
++      spot("glow", "Glowing plants by the water", [72, 2.4, 94.4], 0.2, 0.06),
+       spot("above", "High above it all", [-46, 46, 34], -0.72, -0.42),
+     ],
+     isOpen: true,
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-blocks.js b/main-site/js/explore/ponds/drowned-wishes-around-blocks.js
 new file mode 100644
 index 0000000..485e1e7
@@ -245,14 +276,399 @@ index 0000000..485e1e7
 +    }
 +  });
 +}
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
+new file mode 100644
+index 0000000..158e96c
+--- /dev/null
++++ b/main-site/js/explore/ponds/drowned-wishes-around-cave-things.js
+@@ -0,0 +1,379 @@
++// Explore: what stands and grows in the caves of the Bay of Drowned Wishes (see
++// drowned-wishes-around-caves-plan.js): the glowing plants by the water, vines
++// and hanging moss, grass in the hall's hollow, the netted balls the Fallen left
++// on the ledge, and the chest at the far end with its beam of light.
++
++import { countFor } from "../../fishing/scene-parts.js";
++import { CORNER_NOISE_GLSL } from "../../fishing/corner-noise.js";
++import { joinGeometries, placeMany } from "../../fishing/scene-plants.js";
++import { fractalNoise } from "../../fishing/scene-terrain.js";
++import { makePoolWater } from "./drowned-wishes-around-caves-look.js";
++import { CHEST, POOL, rockAt } from "./drowned-wishes-around-caves-plan.js";
++import { makeTuftCards } from "./drowned-wishes-around-land.js";
++import { LAIR } from "./drowned-wishes-around-plan.js";
++
++// The banks of glowing plants: middle x and z, half sizes, how many (of all),
++// and how many tall stalks stand in it.
++const BANKS = [
++  { x: 68.6, z: 82.6, wide: 5.6, deep: 3.9, share: 0.42, stalks: 10 },
++  { x: 86.6, z: 87, wide: 4, deep: 1.8, share: 0.12, stalks: 4 },
++  { x: 33.2, z: 103.4, wide: 5.8, deep: 2.6, share: 0.3, stalks: 2 },
++  { x: 143.2, z: -36.4, wide: 1.8, deep: 3.5, share: 0.16, stalks: 0 },
++];
++
++/* ------------------------------------------------------------------ */
++/* Shapes                                                               */
++/* ------------------------------------------------------------------ */
++
++// Gives every corner of a geometry one colour, or one worked out from its place.
++function paintAll(THREE, geometry, colourAt) {
++  const position = geometry.getAttribute("position");
++  const colours = new Float32Array(position.count * 3);
++  for (let index = 0; index < position.count; index += 1) {
++    colours.set(colourAt(position.getX(index), position.getY(index), position.getZ(index)), index * 3);
++  }
++  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
++  return geometry;
++}
++
++// A small plant, one unit high: a thin green stem with a round glowing head.
++function makePlant(THREE, isCoarse) {
++  const stem = new THREE.CylinderGeometry(0.022, 0.034, 0.8, 3, 1, true);
++  stem.translate(0, 0.4, 0);
++  paintAll(THREE, stem, function stemColour(pointX, pointY) {
++    return [0.03 + 0.10 * pointY, 0.10 + 0.34 * pointY, 0.08 + 0.26 * pointY];
++  });
++  let head = new THREE.IcosahedronGeometry(0.135, 1);
++  if (isCoarse) {
++    head = new THREE.SphereGeometry(0.15, 5, 3);
++  }
++  head.scale(1, 1.15, 1);
++  head.translate(0, 0.88, 0);
++  paintAll(THREE, head, function headColour(pointX, pointY) {
++    const up = Math.min(1, Math.max(0, (pointY - 0.72) / 0.3));
++    return [0.30 + 0.62 * up, 0.78 + 0.62 * up, 0.80 + 0.62 * up];
++  });
++  // Round heads come without a list of corners to begin with.
++  return joinGeometries(THREE, [stem, head]);
++}
++
++// A tall stalk, one unit high, that bends over at the top into a hanging glowing
++// tassel.
++function makeStalk(THREE) {
++  const line = new THREE.CatmullRomCurve3([[0, 0, 0], [0.012, 0.4, 0.01], [-0.008, 0.78, 0], [0.012, 0.95, 0], [0.05, 0.985, 0], [0.085, 0.94, 0]].map((place) => { return new THREE.Vector3(place[0], place[1], place[2]); }));
++  const stem = new THREE.TubeGeometry(line, 11, 0.0085, 4, false);
++  paintAll(THREE, stem, function stalkColour(pointX, pointY) {
++    const up = Math.pow(Math.max(0, pointY), 3);
++    return [0.06 + 0.42 * up, 0.17 + 0.80 * up, 0.15 + 0.80 * up];
++  });
++  const tassel = new THREE.ConeGeometry(0.036, 0.13, 6, 1);
++  tassel.translate(0.087, 0.9, 0);
++  paintAll(THREE, tassel, function tasselColour() {
++    return [1.05, 1.6, 1.62];
++  });
++  return joinGeometries(THREE, [stem, tassel]);
++}
++
++// A hanging vine, one unit long: a string with small pointed leaves on both
++// sides, all in single triangles.
++function makeVine(THREE, random) {
++  const positions = [];
++  const normals = [];
++  const colours = [];
++  // Adds a triangle in one colour.
++  function addLeaf(corners, colour) {
++    for (const corner of corners) {
++      positions.push(corner[0], corner[1], corner[2]);
++      normals.push(0.3, 0.6, 0.4);
++      colours.push(colour[0], colour[1], colour[2]);
++    }
++  }
++  addLeaf([[-0.008, 0, 0], [0.008, 0, 0], [0, -1, 0]], [0.10, 0.12, 0.05]);
++  for (let index = 0; index < 26; index += 1) {
++    const down = -(index + random()) / 27;
++    const angle = index * 2.4;
++    const long = 0.055 + 0.05 * random();
++    const outX = Math.cos(angle) * long;
++    const outZ = Math.sin(angle) * long;
++    const light = 0.75 + 0.6 * random();
++    addLeaf([[0, down, 0], [outX - outZ * 0.35, down - 0.02, outZ + outX * 0.35], [outX * 1.25, down - 0.07, outZ * 1.25]], [0.17 * light, 0.26 * light, 0.07 * light]);
++  }
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
++  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
++  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
++  return geometry;
++}
++
++// A pale root that hangs from a roof, one unit long, crooked and pointed.
++function makeRoot(THREE) {
++  const root = new THREE.CylinderGeometry(0.05, 0.004, 1, 5, 7, true);
++  root.translate(0, -0.5, 0);
++  const position = root.getAttribute("position");
++  for (let index = 0; index < position.count; index += 1) {
++    const down = -position.getY(index);
++    position.setX(index, position.getX(index) + 0.06 * Math.sin(down * 7) * down);
++    position.setZ(index, position.getZ(index) + 0.05 * Math.sin(down * 5 + 2) * down);
++  }
++  root.computeVertexNormals();
++  return paintAll(THREE, root, function rootColour(pointX, pointY) {
++    return [0.62 + 0.2 * pointY, 0.58 + 0.2 * pointY, 0.55 + 0.2 * pointY];
++  });
++}
++
++// One of the netted balls, about 1 metre in radius: hide laced over scrap, with
++// ropes round it and a ring on one side.
++function makeNettedBall(THREE, isCoarse) {
++  let cuts = 24;
++  if (isCoarse) {
++    cuts = 12;
++  }
++  const ball = new THREE.SphereGeometry(0.93, cuts, Math.round(cuts * 0.7));
++  const position = ball.getAttribute("position");
++  const colours = new Float32Array(position.count * 3);
++  for (let index = 0; index < position.count; index += 1) {
++    const pointX = position.getX(index);
++    const pointY = position.getY(index);
++    const pointZ = position.getZ(index);
++    const bulge = Math.abs(Math.sin(pointX * 4.1 + pointY * 2.3 + 1) * Math.sin(pointY * 4.4 - pointZ * 1.7) * Math.sin(pointZ * 3.7 + 0.6));
++    const out = 0.94 + 0.17 * Math.pow(bulge, 0.45);
++    position.setXYZ(index, pointX * out, pointY * out * 0.95, pointZ * out);
++    const light = 0.4 + 0.9 * bulge;
++    colours.set([0.155 * light, 0.112 * light, 0.090 * light], index * 3);
++  }
++  ball.computeVertexNormals();
++  ball.setAttribute("color", new THREE.BufferAttribute(colours, 3));
++  const parts = [ball];
++  const turns = [[0.2, 0.1], [1.3, 0.5], [1.9, -0.6], [0.7, 1.3], [2.6, 0.9]];
++  for (const turn of turns) {
++    const rope = new THREE.TorusGeometry(0.99, 0.034, 4, cuts);
++    rope.rotateX(turn[0]);
++    rope.rotateY(turn[1]);
++    parts.push(paintAll(THREE, rope, function ropeColour(pointX, pointY) { return [0.21 + 0.05 * pointY, 0.15 + 0.04 * pointY, 0.115 + 0.03 * pointY]; }));
++  }
++  const ring = new THREE.TorusGeometry(0.34, 0.085, 6, Math.round(cuts * 0.7));
++  ring.translate(0, 0, 1);
++  ring.rotateY(0.6);
++  ring.rotateX(-0.25);
++  parts.push(paintAll(THREE, ring, function ringColour() { return [0.20, 0.185, 0.18]; }));
++  const lid = new THREE.CylinderGeometry(0.27, 0.3, 0.12, 10);
++  lid.rotateX(Math.PI / 2);
++  lid.translate(0, 0, 0.99);
++  lid.rotateY(0.6);
++  lid.rotateX(-0.25);
++  parts.push(paintAll(THREE, lid, function lidColour() { return [0.09, 0.08, 0.08]; }));
++  return joinGeometries(THREE, parts);
++}
++
++// A box of one colour for the chest, moved and leaned: [x, y, z, wide, tall,
++// deep, red, green, blue].
++function makeBox(THREE, row) {
++  const box = new THREE.BoxGeometry(row[3], row[4], row[5]);
++  box.translate(row[0], row[1], row[2]);
++  return paintAll(THREE, box, function boxColour() { return [row[6], row[7], row[8]]; });
++}
++
++/* ------------------------------------------------------------------ */
++/* The chest                                                            */
++/* ------------------------------------------------------------------ */
++
++// The dark parts of the chest: a tray that narrows downward, a lid with raised
++// rims, clasps and feet.
++const CHEST_BODY = [
++  [0, 0.05, 0, 1.24, 0.1, 0.66, 0.05, 0.055, 0.065], [0, 0.26, 0, 1.32, 0.34, 0.72, 0.075, 0.08, 0.09], [0, 0.5, 0, 1.46, 0.11, 0.86, 0.105, 0.11, 0.125],
++  [0, 0.62, 0, 1.4, 0.13, 0.8, 0.07, 0.075, 0.085], [0, 0.71, 0, 1.18, 0.06, 0.6, 0.10, 0.105, 0.12], [-0.58, 0.68, 0, 0.12, 0.1, 0.84, 0.12, 0.125, 0.14], [0.58, 0.68, 0, 0.12, 0.1, 0.84, 0.12, 0.125, 0.14],
++  [-0.42, 0.3, -0.38, 0.1, 0.36, 0.06, 0.13, 0.13, 0.145], [0.42, 0.3, -0.38, 0.1, 0.36, 0.06, 0.13, 0.13, 0.145], [0, 0.3, -0.375, 0.42, 0.2, 0.05, 0.10, 0.10, 0.11],
++  [-0.56, 0.04, -0.3, 0.16, 0.12, 0.14, 0.12, 0.12, 0.13], [0.56, 0.04, -0.3, 0.16, 0.12, 0.14, 0.12, 0.12, 0.13],
++];
++// What shines on it: a thin orange line round the seam, two green lights, small
++// blue marks on the corners.
++const CHEST_LIGHTS = [
++  [0, 0.435, -0.375, 1.3, 0.016, 0.02, 1.5, 0.62, 0.12], [-0.67, 0.435, 0, 0.02, 0.016, 0.72, 1.5, 0.62, 0.12], [0.67, 0.435, 0, 0.02, 0.016, 0.72, 1.5, 0.62, 0.12],
++  [-0.2, 0.62, -0.408, 0.17, 0.06, 0.02, 0.3, 2.2, 0.5], [0.06, 0.62, -0.408, 0.17, 0.06, 0.02, 0.3, 2.2, 0.5], [0.5, 0.62, -0.408, 0.03, 0.03, 0.02, 0.6, 1.5, 1.9], [-0.5, 0.62, -0.408, 0.03, 0.03, 0.02, 0.6, 1.5, 1.9],
++];
++
++// The beam over the chest: pale cyan, widening upward and fading out.
++function makeBeam(THREE, shared) {
++  const geometry = new THREE.CylinderGeometry(1.05, 0.5, 4.8, 20, 1, true);
++  geometry.translate(CHEST.x, CHEST.y + 3, CHEST.z);
++  const material = new THREE.ShaderMaterial({
++    uniforms: { airTime: shared.airTime, cornerNumbers: shared.cornerNumbers },
++    vertexShader: ["varying vec3 seen;", "varying vec3 outward;", "varying vec2 place;", "void main() {", "  vec4 inView = modelViewMatrix * vec4(position, 1.0);", "  seen = inView.xyz;", "  outward = normalMatrix * normal;", "  place = uv;", "  gl_Position = projectionMatrix * inView;", "}"].join("\n"),
++    fragmentShader: [
++      "varying vec3 seen;",
++      "varying vec3 outward;",
++      "varying vec2 place;",
++      "uniform float airTime;",
++      CORNER_NOISE_GLSL,
++      "void main() {",
++      "  float through = abs(dot(normalize(seen), normalize(outward)));",
++      "  float soft = through * through * smoothstep(0.0, 0.06, place.y) * pow(1.0 - place.y, 1.5);",
++      "  float dust = 0.72 + 0.56 * noise(vec2(place.x * 16.0, place.y * 3.0 - airTime * 0.22));",
++      "  float dim = 1.0 / (1.0 + dot(seen, seen) / 1500.0);",
++      "  gl_FragColor = vec4(vec3(0.42, 0.95, 1.10) * soft * dust * dim * smoothstep(0.4, 3.0, length(seen)), 1.0);",
++      "}",
++    ].join("\n"),
++    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
++  });
++  const mesh = new THREE.Mesh(geometry, material);
++  mesh.name = "around-chest-beam";
++  mesh.renderOrder = 3;
++  return mesh;
++}
++
++/* ------------------------------------------------------------------ */
++/* Everything                                                           */
++/* ------------------------------------------------------------------ */
++
++// Finds the roof over a place: goes up from a height until there is rock.
++function roofOver(pointX, pointY, pointZ) {
++  for (let height = pointY; height < pointY + 26; height += 0.25) {
++    if (rockAt(pointX, height, pointZ, true) > 0) {
++      return height;
++    }
++  }
++  return null;
++}
++
++// Adds all of it, in groups that belong to one part of the caves each, so that
++// they can be put away: { hall, cavern, passage, thin }. `floorAt(x, z)` is the
++// height of the caves' floor; `thin` are the meshes a slow device may thin out.
++export async function addCaveThings(THREE, { group, random, quality, materials, shared, floorAt, breathe }) {
++  const isCoarse = quality === "low";
++  const parts = { hall: new THREE.Group(), cavern: new THREE.Group(), passage: new THREE.Group(), thin: [] };
++  for (const name of ["hall", "cavern", "passage"]) {
++    parts[name].name = "around-things-" + name;
++    group.add(parts[name]);
++  }
++  const glowing = materials.caveGlow;
++
++  /* The glowing plants. */
++
++  const plant = makePlant(THREE, isCoarse);
++  const stalk = makeStalk(THREE);
++  for (const [index, bank] of BANKS.entries()) {
++    const plants = [];
++    const wanted = Math.round(countFor(quality, 2600, 1500, 900) * bank.share);
++    for (let turn = 0; turn < wanted * 2 && plants.length < wanted; turn += 1) {
++      const angle = random() * Math.PI * 2;
++      const reach = Math.sqrt(random());
++      const pointX = bank.x + Math.cos(angle) * reach * bank.wide;
++      const pointZ = bank.z + Math.sin(angle) * reach * bank.deep;
++      const height = floorAt(pointX, pointZ);
++      // Thinner toward the edge.
++      if (random() < (reach - 0.6) * 1.8 || height < 0.2 || rockAt(pointX, height + 0.8, pointZ, true) > 0) {
++        continue;
++      }
++      const size = 0.3 + random() * 0.26;
++      const light = 0.75 + random() * 0.4;
++      plants.push({ x: pointX, y: height - 0.04, z: pointZ, sx: size, sy: size, sz: size, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.3, tiltZ: (random() - 0.5) * 0.3, colour: new THREE.Color().setRGB(light, light, light) });
++    }
++    let home = parts.cavern;
++    if (index === 3) {
++      home = parts.passage;
++    }
++    const mesh = placeMany(THREE, home, plant, glowing, plants);
++    mesh.name = "around-glow-plants";
++    parts.thin.push(mesh);
++    const stalks = [];
++    for (let number = 0; number < bank.stalks; number += 1) {
++      const angle = number * 2.4 + 0.5;
++      const reach = 0.2 + 0.34 * Math.sqrt(number / bank.stalks);
++      const pointX = bank.x + Math.cos(angle) * reach * bank.wide;
++      const pointZ = bank.z + Math.sin(angle) * reach * bank.deep;
++      const size = 2.1 + random() * 1.1;
++      stalks.push({ x: pointX, y: floorAt(pointX, pointZ) - 0.05, z: pointZ, sx: size * 1.5, sy: size, sz: size * 1.5, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.08, colour: new THREE.Color().setRGB(1, 1, 1) });
++    }
++    if (stalks.length > 0) {
++      placeMany(THREE, home, stalk, glowing, stalks).name = "around-glow-stalks";
++    }
++    await breathe();
++  }
++
++  /* The pool. */
++
++  parts.cavern.add(makePoolWater(THREE, shared, CORNER_NOISE_GLSL, [[BANKS[0].x, 1.5, BANKS[0].z, 4.4], [BANKS[1].x, 1.6, BANKS[1].z, 2.8]]));
++
++  /* Vines, roots and hanging moss. */
++
++  const vines = [];
++  // Puts a vine under the roof at a place.
++  function hangVine(pointX, pointZ, from, long) {
++    const roof = roofOver(pointX, from, pointZ);
++    if (roof !== null) {
++      vines.push({ x: pointX, y: roof + 0.15, z: pointZ, sx: 1.7 + random(), sy: long, sz: 1.7 + random(), rotation: random() * 6.3, colour: new THREE.Color().setRGB(0.8 + random() * 0.6, 0.85 + random() * 0.5, 0.8) });
++    }
++  }
++  for (let index = 0; index < countFor(quality, 34, 24, 14); index += 1) {
++    const angle = index * 2.39996;
++    const reach = 2.4 + 8 * Math.sqrt((index + 0.5) / 34);
++    hangVine(POOL.x + Math.cos(angle) * reach, POOL.z + Math.sin(angle) * reach * 0.8, 3, 1 + random() * random() * 2.6);
++  }
++  // Thick ones frame the gap to the blue cavern.
++  for (const place of [[50.4, 95], [50.2, 95.6], [50.6, 98.8], [50.2, 99.2], [49.6, 96.6], [50, 97.8]]) {
++    hangVine(place[0], place[1], 4, 1.8 + random() * 2);
++  }
++  placeMany(THREE, parts.cavern, makeVine(THREE, random), materials.caveLoose, vines).name = "around-vines";
++
++  const roots = [];
++  for (const place of [[49.2, 95.2, 5.6], [49.4, 99, 5.8], [49, 98.2, 3.4], [48.6, 95.9, 3], [47, 99.6, 4.4], [46.2, 94.6, 3.6], [44, 90.4, 3.2]]) {
++    const roof = roofOver(place[0], 4, place[1]);
++    if (roof !== null) {
++      roots.push({ x: place[0], y: roof + 0.2, z: place[1], sx: 3.4, sy: place[2], sz: 3.4, rotation: random() * 6.3, tiltX: 0.12 * (random() - 0.5), colour: new THREE.Color().setRGB(1, 1, 1) });
++    }
++  }
++  placeMany(THREE, parts.cavern, makeRoot(THREE), materials.caveLoose, roots).name = "around-roots";
++  await breathe();
++
++  const strings = [];
++  for (let index = 0; index < countFor(quality, 90, 54, 26); index += 1) {
++    const angle = random() * Math.PI * 2;
++    const reach = 8.4 + random() * random() * 7;
++    const pointX = LAIR.holeX + Math.cos(angle) * reach;
++    const pointZ = LAIR.holeZ + Math.sin(angle) * reach;
++    const roof = roofOver(pointX, 13, pointZ);
++    if (roof !== null) {
++      strings.push({ x: pointX, y: roof + 0.2, z: pointZ, sx: 0.55, sy: 1.4 + random() * random() * 5.4, sz: 0.55, rotation: random() * 6.3, tiltX: Math.PI, colour: new THREE.Color().setRGB(2, 1.75, 0.8) });
++    }
++  }
++  const tuft = makeTuftCards(THREE, "#2a2810", "#837a34");
++  if (strings.length > 0) {
++    placeMany(THREE, parts.hall, tuft, materials.caveGrass, strings).name = "around-hanging-moss";
++  }
++
++  /* The grass in the hollow. */
++
++  const grass = [];
++  const wantedGrass = countFor(quality, 2600, 1300, 420);
++  for (let turn = 0; turn < wantedGrass * 4 && grass.length < wantedGrass; turn += 1) {
++    const pointX = 114 + random() * 24;
++    const pointZ = -104 + random() * 34;
++    const height = floorAt(pointX, pointZ);
++    const patch = fractalNoise(pointX * 0.17 + 3, pointZ * 0.17 + 90, 687, 2);
++    if (height < 3 || height > 10.4 || patch < 0.36 || random() > (patch - 0.3) * 5) {
++      continue;
++    }
++    const size = 0.16 + random() * random() * 0.42;
++    const warm = random();
++    grass.push({ x: pointX, y: height - 0.04, z: pointZ, sx: 0.3 + size * 2, sy: size, sz: 0.3 + size * 2, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.3, colour: new THREE.Color().setRGB(1.7 + warm * 0.9, 1.75 + warm * 0.4, 0.75) });
++  }
++  const lawn = placeMany(THREE, parts.hall, tuft, materials.caveGrass, grass);
++  lawn.name = "around-hall-grass";
++  parts.thin.push(lawn);
++  await breathe();
++
++  /* The netted balls and the chest. */
++
++  const balls = [];
++  for (const place of [[111, -109.2, 1, 0.3], [120.6, -108, 0.95, 1.8], [129.6, -110.6, 0.9, 3], [109.4, -117, 0.85, 4.2]]) {
++    balls.push({ x: place[0], y: floorAt(place[0], place[1]) + place[2] * 0.82, z: place[1], sx: place[2], sy: place[2], sz: place[2], rotation: place[3], tiltX: 0.3 * place[3], colour: new THREE.Color().setRGB(1, 1, 1) });
++  }
++  placeMany(THREE, parts.hall, makeNettedBall(THREE, isCoarse), materials.caveLoose, balls).name = "around-netted-balls";
++
++  for (const [rows, material, name] of [[CHEST_BODY, materials.caveLoose, "around-chest"], [CHEST_LIGHTS, glowing, "around-chest-lights"]]) {
++    const joined = joinGeometries(THREE, rows.map((row) => { return makeBox(THREE, row); }));
++    placeMany(THREE, parts.hall, joined, material, [{ x: CHEST.x, y: CHEST.y + 0.22, z: CHEST.z, sx: 1.12, sy: 1.12, sz: 1.12, rotation: 0.22, colour: new THREE.Color().setRGB(1, 1, 1) }]).name = name;
++  }
++  parts.hall.add(makeBeam(THREE, shared));
++  return parts;
++}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
 new file mode 100644
-index 0000000..6871336
+index 0000000..e9002fc
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-look.js
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,246 @@
 +// Explore: how the caves of the Bay of Drowned Wishes look (see
-+// drowned-wishes-around-caves.js). Shader pieces only; the look file
++// drowned-wishes-around-lair.js). Shader pieces only; the look file
 +// (drowned-wishes-around-look.js) puts them together with what the rest of the
 +// bay uses. The light is worked out beforehand and kept in every corner; the
 +// haze is added up along the line of sight, from a small picture of the caves'
@@ -286,16 +702,18 @@ index 0000000..6871336
 +  "  float shows = 1.0;",
 +  "  for (int step = 0; step < 7; step += 1) {",
 +  "    vec3 here = eye + way * (float(step) + 0.5) / 7.0;",
-+  "    vec4 air = texture2D(caveAirMap, cavePlace(here.xz));",
-+  "    vec3 tint = air.rgb * air.rgb;",
++  "    vec2 place = cavePlace(here.xz) * vec2(0.5, 1.0);",
++  "    vec3 tint = texture2D(caveAirMap, place).rgb;",
++  "    tint *= tint;",
++  "    float thick = texture2D(caveAirMap, place + vec2(0.5, 0.0)).r;",
 +  // In the hall the dust is brighter high up, most of all by the hole.
 +  "    if (here.x > 107.0 && here.z < -60.0) {",
 +  "      vec2 fromHole = here.xz - vec2(" + written(LAIR.holeX) + ", " + written(LAIR.holeZ) + ");",
 +  "      float bright = exp(-dot(fromHole, fromHole) / 260.0);",
 +  "      tint *= 0.74 + 0.45 * smoothstep(5.0, 18.0, here.y) + 1.5 * bright * smoothstep(9.0, 21.0, here.y);",
-+  "      air.a *= 1.0 - 0.75 * smoothstep(20.0, 28.0, here.y);",
++  "      thick *= 1.0 - 0.75 * smoothstep(20.0, 28.0, here.y);",
 +  "    }",
-+  "    float gone = 1.0 - exp(-air.a / 12.0 * each);",
++  "    float gone = 1.0 - exp(-thick / 12.0 * each);",
 +  "    colour += tint * gone * shows;",
 +  "    shows *= 1.0 - gone;",
 +  "  }",
@@ -371,10 +789,10 @@ index 0000000..6871336
 +  "  float slant = 0.5 + 0.5 * dot(flatFace, normalize(vec3(-0.45, 0.35, 0.82)));",
 +  "  vec3 within = bayPoint - toEye * 0.9;",
 +  "  float cloud = drift(within.xy * 0.7 + within.z * 0.5) * 0.6 + 0.4 * drift(within.zy * 1.7 + within.x);",
-+  "  float veil = smoothstep(0.10, 0.0, abs(noise(within.zy * 0.9 + within.x * 0.8) - 0.5)) * noise(within.xy * 1.3 + 4.0);",
++  "  float veil = smoothstep(0.56, 0.80, noise(within.zy * vec2(0.5, 2.6) + within.x * 0.8)) * noise(within.xy * 1.3 + 4.0);",
 +  "  float edge = smoothstep(1.35, 1.75, tone);",
 +  "  float rim = pow(1.0 - clamp(abs(dot(face, toEye)), 0.0, 1.0), 3.0);",
-+  "  vec3 body = mix(vec3(0.030, 0.105, 0.33), vec3(0.20, 0.50, 0.80), smoothstep(0.25, 0.95, slant * 0.75 + cloud * 0.55));",
++  "  vec3 body = mix(vec3(0.045, 0.110, 0.27), vec3(0.24, 0.50, 0.76), smoothstep(0.25, 0.95, slant * 0.75 + cloud * 0.55));",
 +  "  body = mix(body, vec3(0.50, 0.80, 0.98), 0.75 * edge + 0.4 * veil + 0.45 * rim);",
 +  "  body *= mix(0.75, 1.0, fine) * min(tone, 1.15);",
 +  "  stone = body * 0.5;",
@@ -394,6 +812,9 @@ index 0000000..6871336
 +  "}",
 +  "stone *= 1.0 - 0.42 * wet;",
 +].join("\n");
++
++// Things that shine by themselves are their own colour.
++export const CAVE_GLOW_COLOUR = "float glowing = 1.0;";
 +
 +// Puts light, wet shine and dark backs together.
 +export const CAVE_LIGHTING = [
@@ -494,10 +915,10 @@ index 0000000..6871336
 +}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
 new file mode 100644
-index 0000000..2445b91
+index 0000000..79776fc
 --- /dev/null
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-caves-plan.js
-@@ -0,0 +1,491 @@
+@@ -0,0 +1,493 @@
 +// Explore: the caves of the Bay of Drowned Wishes as numbers (see
 +// drowned-wishes-around.js). One function says for any point how deep it lies
 +// in the rock; the walls, the floor an orb rests on and the light are all worked
@@ -529,21 +950,21 @@ index 0000000..2445b91
 +const PASSAGES = [
 +  // The recess before the door, wide open to the bay.
 +  { line: [[82, 3.7, -117.5, 9, 11.5], [84.4, 3.7, -117.5, 7.4, 9.6], [86.6, 3.75, -117.5, 5, 6.8]], roof: "arch", rough: 0.5 },
-+  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.2, -114, 5.4, 9]], roof: "arch", rough: 1.1 },
++  { line: [[90, 3.9, -117.5, 3.9, 5.4], [93.5, 4.3, -118, 4.7, 6.2], [98, 5.1, -118.9, 4.3, 6.6], [102.5, 6.3, -119, 4, 7], [106.5, 7.9, -117.4, 4.4, 8], [110, 9.2, -114, 5.4, 9]], roof: "arch", rough: 1.6 },
 +  // Out behind the terrace, and all the way back through the cliff.
 +  {
 +    line: [
 +      [136.6, 9, -57, 2, 3.8], [138.4, 8.6, -51, 2.7, 5.4], [140.6, 8.1, -41, 3.5, 6.8], [140, 7.5, -30, 2.7, 6.2], [134, 7.2, -14, 2.5, 6], [128, 7, 0, 3, 6.6],
 +      [112, 5.6, 28, 2.6, 5.8], [84, 4.7, 46, 3, 6.4], [60, 4.4, 63, 2.7, 6], [51.5, 4.2, 77, 2.8, 5.6], [47.5, 3.6, 87, 3, 6],
 +    ],
-+    roof: "tent", peak: 0.35, rough: 0.9,
++    roof: "tent", peak: 0.35, rough: 1.5,
 +  },
 +  // From the mouth to the blue cavern.
-+  { line: [[11, 0.1, 64, 14.5, 17], [11.4, 0.1, 67.4, 12.5, 13.5], [12.6, 0.2, 71, 10.2, 9.8], [13.6, 0.45, 76, 8.8, 8.4], [15.6, 0.8, 83, 7.6, 7.6], [21.6, 1.3, 90.5, 6.6, 7.4], [30, 1.7, 95.5, 6, 7.6]], roof: "arch", rough: 1.2 },
++  { line: [[11, 0.1, 64, 14.5, 17], [11.4, 0.1, 67.4, 12.5, 13.5], [12.6, 0.2, 71, 10.2, 9.8], [13.6, 0.45, 76, 8.8, 8.4], [15.6, 0.8, 83, 7.6, 7.6], [21.6, 1.3, 90.5, 6.6, 7.4], [30, 1.7, 95.5, 6, 7.6]], roof: "arch", rough: 1.8 },
 +  // The dark gap to the pool, over a step of rubble.
-+  { line: [[49, 1.9, 97, 2.9, 6.6], [54.5, 2.6, 95.4, 2.4, 5.8], [60, 1.2, 93, 3.2, 6.6]], roof: "tent", peak: -0.3, rough: 0.8 },
++  { line: [[49, 1.9, 97, 2.9, 6.6], [54.5, 2.6, 95.4, 2.4, 5.8], [60, 1.2, 93, 3.2, 6.6]], roof: "tent", peak: -0.3, rough: 1.2 },
 +  // The pool's far arm, the tent-shaped gap, and the red-brown cave past it.
-+  { line: [[80, 0.7, 86.4, 5.4, 7.4], [86.4, 0.9, 83.6, 5, 6.6], [90.4, 1.1, 80.6, 2.3, 4.8], [93.6, 1.2, 78, 3.6, 5.4], [98.6, 1.4, 73.4, 3.8, 5.2], [102.4, 1.8, 69.6, 3, 4]], roof: "tent", peak: 0.2, rough: 0.8 },
++  { line: [[80, 0.7, 86.4, 5.4, 7.4], [86.4, 0.9, 83.6, 5, 6.6], [90.4, 1.1, 80.6, 2.3, 4.8], [93.6, 1.2, 78, 3.6, 5.4], [98.6, 1.4, 73.4, 3.8, 5.2], [102.4, 1.8, 69.6, 3, 4]], roof: "tent", peak: 0.2, rough: 1.4 },
 +];
 +
 +// Bodies of rock inside the caves: middle [x, y, z], half sizes, and how far
@@ -724,7 +1145,7 @@ index 0000000..2445b91
 +  const shaft = Math.max(fromHole - LAIR.holeRadius - 2.4 * smoothStep(24, 17, pointY) - 0.8 * smoothStep(34, 42, pointY), 12 - pointY);
 +  room.wall = Math.min(wall, shaft);
 +  room.under = hallFloorAt(pointX, pointZ) - pointY;
-+  room.rough = 1.9;
++  room.rough = 2.5;
 +  // The shaft is smoother.
 +  if (pointY > 24) {
 +    room.rough = 0.9;
@@ -743,7 +1164,7 @@ index 0000000..2445b91
 +  const height = Math.max(0, pointY - sizes.floor) / sizes.tall;
 +  room.wall = (Math.pow(Math.pow(out, 3.4) + Math.pow(height, 3.4), 1 / 3.4) - 1) * Math.min(sizes.wide, sizes.deep, sizes.tall);
 +  room.under = sizes.floor + sizes.bowl * smoothStep(0.99, 0.75, out) - pointY;
-+  room.rough = 1.3;
++  room.rough = 2.4;
 +  return true;
 +}
 +const CAVERN = { x: 39.4, z: 98, wide: 12, deep: 11.4, floor: 1.7, tall: 9, bowl: 0 };
@@ -857,8 +1278,8 @@ index 0000000..2445b91
 +  [122, -96, 12, [0.44, 0.32, 0.30], [0.315, 0.195, 0.20], 0.034],
 +  [125, -80, 10, [0.34, 0.24, 0.235], [0.27, 0.17, 0.185], 0.034],
 +  // The terrace: deep blue.
-+  [125, -62, 8, [0.075, 0.125, 0.27], [0.026, 0.055, 0.155], 0.022],
-+  [130, -52, 8, [0.07, 0.115, 0.26], [0.024, 0.05, 0.15], 0.020],
++  [125, -62, 8, [0.095, 0.145, 0.27], [0.030, 0.060, 0.150], 0.024],
++  [130, -52, 8, [0.09, 0.135, 0.25], [0.028, 0.055, 0.140], 0.022],
 +  // The wet passage.
 +  [139, -44, 6, [0.12, 0.155, 0.28], [0.075, 0.10, 0.215], 0.024],
 +  [140, -30, 8, [0.13, 0.17, 0.30], [0.085, 0.115, 0.24], 0.028],
@@ -910,7 +1331,7 @@ index 0000000..2445b91
 +  [CRYSTALS.x + 1, 8.6, CRYSTALS.z + 0.4, 4.2, 0.42, 1.35, 2.2],
 +  [104.6, 10.6, -115.4, 3.4, 0.30, 1.0, 1.9],
 +  // The blue over the terrace, the chest, the pale light in the exit.
-+  [123, 15.6, -63, 9, 0.05, 0.19, 0.75],
++  [123, 15.6, -63, 9, 0.10, 0.24, 0.62],
 +  [CHEST.x, CHEST.y + 2.4, CHEST.z + 0.6, 4.2, 0.35, 0.95, 1.25],
 +  [139.4, 11, -48, 4, 0.55, 0.62, 1.1],
 +  // The glowing plants: by the wet passage, the cavern's, the pool's two.
@@ -927,7 +1348,9 @@ index 0000000..2445b91
 +
 +// How openly a point lies before a surface, 0 to 1: dark in corners and cracks.
 +function opennessAt(pointX, pointY, pointZ, normalX, normalY, normalZ) {
-+  let open = 1;
++  // Blocks that stand back are darker than those that stand out.
++  const recess = rockAt(pointX, pointY, pointZ, false);
++  let open = 1 - 0.42 * Math.min(1.1, Math.max(-0.55, recess)) * (1 - 0.7 * Math.abs(normalY));
 +  for (const away of [0.7, 1.7, 3.4]) {
 +    const air = -rockAt(pointX + normalX * away, pointY + normalY * away, pointZ + normalZ * away, false);
 +    open -= Math.max(0, away - Math.max(0, air)) / away * 0.36;
@@ -989,23 +1412,41 @@ index 0000000..2445b91
 +  { name: "around-cavern", from: [-10, -3, MOUTH.z + 1.2], to: [54, 18, 116] },
 +  { name: "around-pool-cave", from: [54, -3, MOUTH.z + 1.2], to: [110, 16, 106] },
 +];
-diff --git a/main-site/js/explore/ponds/drowned-wishes-around-caves.js b/main-site/js/explore/ponds/drowned-wishes-around-caves.js
-new file mode 100644
-index 0000000..89070e1
---- /dev/null
-+++ b/main-site/js/explore/ponds/drowned-wishes-around-caves.js
-@@ -0,0 +1,532 @@
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-lair.js b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
+index f8f4ed7..79f5d5a 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-lair.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-lair.js
+@@ -1,251 +1,542 @@
+-// Explore: the caves of the Bay of Drowned Wishes (see drowned-wishes-around.js):
+-// the tunnel behind the door with the blue light, the round chamber it leads to,
+-// lit through a hole in its roof, and the cave one comes in by at the back.
 +// Explore: builds the caves of the Bay of Drowned Wishes (see
 +// drowned-wishes-around-caves-plan.js for their shape and light). The rock's
 +// skin is drawn round the air: space is cut into small cubes, and wherever a
 +// cube has both rock and air in it, it gets one corner of the skin. Loose cut
 +// blocks, slabs and crystals are added to the same meshes.
-+
-+import { countFor } from "../../fishing/scene-parts.js";
-+import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+ 
+ import { countFor } from "../../fishing/scene-parts.js";
+ import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
+-import { DOOR, LAIR, MOUTH } from "./drowned-wishes-around-plan.js";
+-import { KIND, addLooseRock, addSplitStone, blocksAt, weave } from "./drowned-wishes-around-stone.js";
+-
+-// The middle line of each cave's floor: [x, floor, z, half width, height].
+-// Their ends are wide, so nobody looks past them into the inside of the cliff.
+-const TUNNEL = [[84.2, DOOR.floor, -117.5, 6.6, 10.8], [86.4, DOOR.floor, -117.4, 4.6, 8], [89.5, 3.9, -117, 3.7, 6.8], [93, 4.2, -115.6, 3.6, 6.4], [98, 4.6, -115.8, 3.4, 6], [102, 4.9, -117.2, 4, 6.6], [109, 5, -118, 5.4, 7.8]];
+-const CAVE = [[11.5, 0.1, 67.2, 13, 17], [12.6, 0.2, 70.4, 9.8, 12.4], [13.6, 0.5, 75.5, 8.3, 9.8], [15, 0.8, 82, 7.4, 8.6], [21, 1.4, 92, 6, 7], [28, 1.8, 99, 4.6, 5.4], [34, 2, 103, 2, 2.6]];
+-
+-// The place on a cave's middle line at a share of its length.
+-function lineAt(line, share) {
+-  const place = Math.min(0.9999, Math.max(0, share)) * (line.length - 1);
+-  const number = Math.floor(place);
+-  const along = place - number;
+-  return line[number].map((value, index) => {
+-    return value + (line[number + 1][index] - value) * along;
+-  });
 +import { cutBlock } from "./drowned-wishes-around-blocks.js";
 +import { CAVE_FIELD, CAVE_PIECES, CRYSTALS, POOL, caveLightAt, placeLightAt, rockAt } from "./drowned-wishes-around-caves-plan.js";
-+import { DOOR, LAIR } from "./drowned-wishes-around-plan.js";
++import { LAIR } from "./drowned-wishes-around-plan.js";
 +
 +// What a corner is made of, for the shader.
 +export const STUFF = { rock: 0, crystal: 1, sparks: 2 };
@@ -1022,8 +1463,48 @@ index 0000000..89070e1
 +// A list of corners for one mesh.
 +function makeSkin() {
 +  return { positions: [], normals: [], marks: [], lights: [], indices: [] };
-+}
-+
+ }
+ 
+-// Adds one cave as a hose of rock seen from inside, with a flat floor.
+-// `lookOf(x, y, z, share)` gives how much light there is, up to 0.6: from there
+-// on the shader takes a corner for crystal.
+-function addHose(heap, line, sizes, isClosed, lookOf) {
+-  const { around, steps, seed } = sizes;
+-  const rows = [];
+-  for (let step = 0; step <= steps; step += 1) {
+-    const share = step / steps;
+-    const here = lineAt(line, share);
+-    const before = lineAt(line, share - 0.04);
+-    const after = lineAt(line, share + 0.04);
+-    const length = Math.hypot(after[0] - before[0], after[2] - before[2]);
+-    const sideX = -(after[2] - before[2]) / length;
+-    const sideZ = (after[0] - before[0]) / length;
+-    const numbers = [];
+-    for (let turn = 0; turn <= around; turn += 1) {
+-      if (turn === around) {
+-        numbers.push(numbers[0]);
+-        continue;
+-      }
+-      const angle = (turn / around) * Math.PI * 2;
+-      const drum = Math.abs(((turn / around) * 2 + 0.5) % 2 - 1) * 15;
+-      const alongLine = share * 40;
+-      let bulge = blocksAt(alongLine, drum, 3.4, 4.2, seed) * 1.3 + (fractalNoise(alongLine * 0.6 + 9, drum * 0.6 + 9, seed + 1, 3) - 0.5) * 1.5;
+-      let up = Math.sin(angle);
+-      const across = Math.cos(angle);
+-      let tone = 0.8;
+-      let mossy = 0;
+-      if (up < 0) {
+-        // The floor: nearly flat, higher at the walls.
+-        up = 0.05 * Math.abs(across) - 0.02 + 0.025 * (bulge - 0.6);
+-        bulge *= Math.abs(across);
+-        tone = 1.05;
+-        mossy = 0;
+-      }
+-      const pointX = here[0] + sideX * across * (here[3] + bulge);
+-      const pointZ = here[2] + sideZ * across * (here[3] + bulge);
+-      const pointY = here[1] + up * (here[4] + bulge);
+-      const light = lookOf(pointX, pointY, pointZ, share);
+-      numbers.push(heap.corner(pointX, pointY, pointZ, [KIND.cave, tone * (0.8 + 0.3 * bulge), mossy, light]));
 +const lightHere = [0, 0, 0];
 +
 +// Adds a corner and works out its light. `mark` is [stuff, tone, moss, wet].
@@ -1062,7 +1543,7 @@ index 0000000..89070e1
 +    }
 +    // Crystal looks out of the roof, most of it over the terrace.
 +    const vein = fractalNoise(pointX * 0.12 + 9, pointZ * 0.12 + 9, 683, 2) + 0.13 * smoothStep(-80, -64, pointZ);
-+    if (pointY > 11.6 && pointY < 23 && upward < 0.2 && vein > 0.53) {
++    if (pointY > 13 && pointY < 23 && upward < -0.25 && vein > 0.52) {
 +      stuff = STUFF.crystal;
 +      tone = 0.8;
 +    }
@@ -1083,18 +1564,27 @@ index 0000000..89070e1
 +    }
 +    if (upward > 0.5) {
 +      tone += 0.12;
-+    }
+     }
+-    rows.push(numbers);
 +    return fillMark(answer, stuff, tone, 0, 0);
-+  }
+   }
+-  weave(heap, rows, false);
+-  if (isClosed) {
+-    // Its far end: a wall of rock.
+-    const last = rows[rows.length - 1];
+-    const end = line[line.length - 1];
+-    const back = heap.corner(end[0] + 1.6, end[1] + end[4] * 0.4, end[2] + 1.2, [KIND.cave, 0.8, 0, 0.1]);
+-    for (let turn = 1; turn < last.length; turn += 1) {
+-      heap.face(last[turn - 1], last[turn], back);
 +  if (pointZ < 74 && pointX > 50) {
 +    // The wet passage.
 +    wet = 0.95 * smoothStep(0.3, 0.8, upward);
 +    if (pointX > 88 && pointZ > 62) {
 +      wet = 0;
 +      tone = 0.95;
-+    }
+     }
 +    return fillMark(answer, stuff, tone, 0.05, wet);
-+  }
+   }
 +  // The caves behind the mouth.
 +  mossy = 0.12;
 +  wet = 0.45 * smoothStep(0.3, 0.8, upward);
@@ -1114,8 +1604,24 @@ index 0000000..89070e1
 +    tone = 1.4;
 +  }
 +  return fillMark(answer, stuff, tone, mossy, wet);
-+}
-+
+ }
+ 
+-// How much of the daylight through the roof reaches a place, 0 to 1, and how
+-// much of the crystal's blue. Written into the corners after they are lit.
+-export function caveLightAt(pointX, pointY, pointZ) {
+-  if (pointZ > 0) {
+-    return [0, 0];
+-  }
+-  const offX = pointX - LAIR.holeX + 3.4 * (1 - Math.min(1, (pointY - LAIR.floor) / 20));
+-  const offZ = pointZ - LAIR.holeZ - 2 * (1 - Math.min(1, (pointY - LAIR.floor) / 20));
+-  const away = Math.hypot(offX, offZ);
+-  let shaft = 0.96 * Math.exp(-away * away / 85) + 0.34 * Math.exp(-away / 15);
+-  if (pointY > LAIR.top + 1) {
+-    shaft = 0.7 + 0.3 * smoothStep(LAIR.top, 40, pointY);
+-  }
+-  const throat = Math.hypot(pointX - 88, (pointZ + 116.6) * 0.8, (pointY - 7) * 0.6);
+-  const blue = Math.exp(-throat * throat / 95) + 0.32 * smoothStep(12, 20, pointY) * smoothStep(24, 20, pointY);
+-  return [Math.min(1, shaft * smoothStep(92, 106, pointX)), Math.min(1, blue)];
 +// Writes a mark's four numbers.
 +function fillMark(answer, stuff, tone, mossy, wet) {
 +  answer[0] = stuff;
@@ -1123,12 +1629,38 @@ index 0000000..89070e1
 +  answer[2] = mossy;
 +  answer[3] = wet;
 +  return answer;
-+}
-+
+ }
+ 
+-// The height of the chamber's floor.
+-export function lairFloorAt(pointX, pointZ) {
+-  const offX = pointX - LAIR.x;
+-  const offZ = pointZ - LAIR.z;
+-  const away = Math.hypot(offX, offZ);
+-  const rough = (fractalNoise(pointX * 0.2 + 5, pointZ * 0.2 + 60, 671, 3) - 0.5) * 1.1 * smoothStep(0, 9, Math.hypot(offX + 17, offZ));
+-  // The ledge at the back.
+-  const ledge = 2.3 * smoothStep(11.5, 12.6, offX - 0.25 * offZ + (fractalNoise(pointZ * 0.3 + 9, 3, 673, 2) - 0.5) * 3);
+-  return LAIR.floor + rough + ledge + 0.5 * smoothStep(15, 19, away);
+-}
 +/* ------------------------------------------------------------------ */
 +/* The skin of the rock                                                 */
 +/* ------------------------------------------------------------------ */
-+
+ 
+-// Adds the chamber: walls of blocks, a roof of blue crystal, the shaft up to the
+-// cliff's top, and the floor.
+-function addChamber(heap, quality) {
+-  const around = countFor(quality, 76, 52, 30);
+-  // [height, reach]
+-  const profile = [[3.6, 20.4], [6, 20], [8, 19.7], [10, 19.4], [12, 18.8], [14, 17.8], [15.6, 16], [16.8, 13.6], [17.8, 11.2], [18.8, 9], [20.4, 7.6], [24, 7.2], [28, 7.4], [32, 7.6], [36, 7.8], [39.5, 7.7], [41, 6.2]];
+-  const rows = [];
+-  profile.forEach((level, row) => {
+-    const toward = smoothStep(14, 18.8, level[0]);
+-    const middleX = LAIR.x + (LAIR.holeX - LAIR.x) * toward;
+-    const middleZ = LAIR.z + (LAIR.holeZ - LAIR.z) * toward;
+-    const numbers = [];
+-    for (let turn = 0; turn <= around; turn += 1) {
+-      if (turn === around) {
+-        numbers.push(numbers[0]);
+-        continue;
 +// Reads how deep every crossing of the lines lies in the rock, for one piece.
 +async function readRock(piece, step, breathe) {
 +  // The first and last line each way: one more on every side than is drawn.
@@ -1155,7 +1687,25 @@ index 0000000..89070e1
 +            }
 +          }
 +        }
-+      }
+       }
+-      const angle = (turn / around) * Math.PI * 2;
+-      const drum = Math.abs(((turn / around) * 2) % 2 - 1) * 58;
+-      const calm = smoothStep(41, 36, level[0]);
+-      const byTunnel = 0.1 + 0.9 * smoothStep(0.32, 0.5, Math.hypot(Math.sin(angle), Math.min(0, Math.cos(angle)) + 1));
+-      const bulge = (blocksAt(drum, level[0], 5, 6, 677) - 0.5) * 3 * calm * byTunnel;
+-      const reach = level[1] + bulge * (1 - 0.6 * toward);
+-      const isRoof = level[0] > 14.5 && level[0] < 20.5;
+-      const drop = (blocksAt(drum + 200, row * 3, 4, 4, 679) - 0.4) * 2.4;
+-      let height = level[0];
+-      if (isRoof) {
+-        height -= drop;
+-      }
+-      // Blue crystal in the roof, and dark sparkling crystal down the south wall.
+-      let crystal = 0;
+-      const patch = fractalNoise(drum * 0.09 + 9, level[0] * 0.12 + 9, 683, 2);
+-      const isSouth = Math.sin(angle) > 0.45 && level[0] > 7;
+-      if ((isRoof && patch > 0.36) || (isSouth && level[0] < 15 && patch > 0.4)) {
+-        crystal = 1;
 +    }
 +    await breathe();
 +  }
@@ -1220,8 +1770,25 @@ index 0000000..89070e1
 +        const pointY = (least[1] + level + sumY / cuts) * step;
 +        const pointZ = (least[2] + row + sumZ / cuts) * step;
 +        numbers[place] = addCorner(skin, [pointX, pointY, pointZ], normal, markFor(pointX, pointY, pointZ, normal[1], mark));
-+      }
-+    }
+       }
+-      const pointX = middleX + Math.cos(angle) * reach;
+-      const pointZ = middleZ + Math.sin(angle) * reach;
+-      // The hole the tunnel comes in by is cut by the shader.
+-      const number = heap.corner(pointX, height, pointZ, [KIND.cave, 0.85 + 0.12 * bulge, 0.25 * (1 - crystal), 0.6 + 0.4 * crystal]);
+-      numbers.push(number);
+     }
+-    rows.push(numbers);
+-  });
+-  weave(heap, rows, false);
+-  // The floor, ring by ring.
+-  const rings = countFor(quality, 20, 13, 8);
+-  const floor = [];
+-  for (let ring = 0; ring <= rings; ring += 1) {
+-    const numbers = [];
+-    for (let turn = 0; turn <= around; turn += 1) {
+-      if (turn === around) {
+-        numbers.push(numbers[0]);
+-        continue;
 +    await breathe();
 +  }
 +  // Every edge between rock and air gets a face through the four cubes round it.
@@ -1249,12 +1816,31 @@ index 0000000..89070e1
 +        if (isRock !== depths[place + nextRow] > 0) {
 +          addFace(numbers[place - 1 - countX], numbers[place - countX], numbers[place - 1], numbers[place], !isRock);
 +        }
-+      }
-+    }
+       }
+-      const angle = (turn / around) * Math.PI * 2;
+-      // It reaches a little way into the tunnel.
+-      const reach = 0.001 + (21 + 5 * smoothStep(-0.95, -0.985, Math.cos(angle))) * (ring / rings);
+-      const pointX = LAIR.x + Math.cos(angle) * reach;
+-      const pointZ = LAIR.z + Math.sin(angle) * reach;
+-      const grass = smoothStep(0.36, 0.55, fractalNoise(pointX * 0.16 + 3, pointZ * 0.16 + 90, 687, 2)) * smoothStep(19, 12, reach);
+-      numbers.push(heap.corner(pointX, lairFloorAt(pointX, pointZ), pointZ, [KIND.cave, 0.95, grass, 0.6]));
+     }
+-    floor.push(numbers);
 +    await breathe();
-+  }
-+}
-+
+   }
+-  weave(heap, floor, false);
+ }
+ 
+-// Adds the tunnel behind the door, and the cave one comes in by, which closes in
+-// the dark.
+-export function addTunnels(heap, quality) {
+-  const steps = countFor(quality, 30, 20, 17);
+-  addHose(heap, TUNNEL, { around: countFor(quality, 30, 24, 20), steps, seed: 661 }, false, function tunnelOpen() {
+-    return 0.5;
+-  });
+-  addHose(heap, CAVE, { around: countFor(quality, 56, 38, 20), steps: Math.round(steps * 1.4), seed: 663 }, true, function caveOpen(pointX, pointY, pointZ, share) {
+-    return Math.min(0.58, 0.34 + 1.7 * Math.max(0, 0.3 - share));
+-  });
 +// Finds the floor and the roof in every column of a piece: the tallest stretch
 +// of air in it. Returns { floors, roofs }, NaN where there is no air.
 +function findFloors(rock) {
@@ -1292,8 +1878,29 @@ index 0000000..89070e1
 +    }
 +  }
 +  return { floors, roofs };
-+}
-+
+ }
+ 
+-// Adds the chamber and the boulders in it.
+-export function addLair(heap, quality, random) {
+-  addChamber(heap, quality);
+-  // Boulders on the chamber's floor: a split one with the tree, a dark leaning
+-  // one in the middle, and loose ones round the walls.
+-  const detail = countFor(quality, 20, 13, 9);
+-  const floor = lairFloorAt(129, -124) - 0.3;
+-  const inside = { kind: KIND.cave, rough: 0.24, tone: 1.05, moss: 0.75, pinch: 0.5, detail };
+-  addSplitStone(heap, [[-3.4, -1], [-3.1, 1.6], [-1.2, 3.2], [0.6, 3], [2.6, 1.7], [3.6, -1]], 4.6, { ...inside, x: 130, y: floor, z: -125.4, turn: 0.4, seed: 691, splits: [[0.3, 0.3, 1.1]] });
+-  addSplitStone(heap, [[-3.6, -1], [-2.6, 1.6], [1.4, 4], [2.6, 3], [3.2, -1]], 3, { ...inside, x: 121, y: floor, z: -114.6, turn: -0.5, seed: 693, tone: 0.6, splits: [[1.2, 0.3, 0.7]] });
+-  addSplitStone(heap, [[-3.2, -1], [-3.4, 2.4], [-1, 4.4], [2, 4.1], [3.6, 1.6], [3.4, -1]], 6, { ...inside, x: 114, y: floor, z: -128.4, turn: 0.9, seed: 695, rough: 0.12 });
+-  for (let index = 0; index < 13; index += 1) {
+-    const angle = 0.4 + index * 0.43 + random() * 0.2;
+-    const reach = 15.6 + random() * 3;
+-    const pointX = LAIR.x + Math.cos(angle) * reach;
+-    const pointZ = LAIR.z + Math.sin(angle) * reach;
+-    if (pointX < 113 && Math.abs(pointZ + 118) < 6) {
+-      continue;
+-    }
+-    const size = 0.9 + random() * 2.2;
+-    addLooseRock(heap, random, [pointX, lairFloorAt(pointX, pointZ) + size * 0.15, pointZ], size, Math.ceil(detail * 0.5), { tone: 0.8, moss: 0.4, flat: 0.8, kind: KIND.cave });
 +/* ------------------------------------------------------------------ */
 +/* Cut blocks                                                           */
 +/* ------------------------------------------------------------------ */
@@ -1348,7 +1955,7 @@ index 0000000..89070e1
 +  [118.2, 7, -103.4, 1.7, 5.2, 0.9, 0.4, 0.5, 0.35, 0.85],
 +  [119.6, 17.2, -108, 3.4, 5.4, 4.4, 0.7, 0.3, 0.5, 0.75], [126.6, 18, -105.4, 5, 3.2, 3.6, 0.3, 0.7, -0.3, 0.7], [135.4, 16.6, -108.6, 3.6, 4.6, 3.8, -0.5, 0.2, 0.4, 0.7],
 +  // The great crystal belly over the terrace.
-+  [121, 15, -66.6, 7, 4.4, 5.6, 0.3, 0.3, 0.25, 0.85], [127.6, 15.6, -64.4, 6.6, 4.6, 6, -0.25, 0.6, -0.2, 0.95], [133.4, 14.4, -62.4, 5, 4.4, 5, 0.35, 0.2, 0.3, 0.85], [117.4, 13.6, -61.6, 4, 4.6, 4.6, 0.2, 0.5, 0.4, 0.75], [126, 14.6, -58.6, 4.4, 2.8, 3.8, 0.2, 0.9, 0.15, 0.8],
++  [121, 15, -66.6, 7, 4.4, 5.6, 0.3, 0.3, 0.25, 0.85], [128, 16.2, -65.4, 6.6, 4.4, 5.6, -0.25, 0.6, -0.2, 0.95], [133.4, 14.4, -62.4, 5, 4.4, 5, 0.35, 0.2, 0.3, 0.85], [117.4, 13.6, -61.6, 4, 4.6, 4.6, 0.2, 0.5, 0.4, 0.75], [120.6, 14.4, -57.4, 4, 2.6, 3.4, 0.2, 0.9, 0.15, 0.8],
 +  // Beside the exit.
 +  [140, 12.6, -56.4, 2.6, 6.6, 2.4, 0.2, 0.4, -0.3, 0.75], [139.4, 10.2, -58.4, 1.6, 3.4, 1.4, -0.3, 0.6, -0.4, 0.7],
 +];
@@ -1366,7 +1973,7 @@ index 0000000..89070e1
 +  if (stuff === STUFF.crystal) {
 +    // Long clean faces that end in slanted points.
 +    Object.assign(given, { cuts: 6, bite: 0.62, chip: 0.07, wear: 0, taper: 0.06 });
-+  }
+   }
 +  let corners = [];
 +  const mark = [0, 0, 0, 0];
 +  cutBlock(given, function add(place, normal, isEdge) {
@@ -1387,12 +1994,22 @@ index 0000000..89070e1
 +      corners = [];
 +    }
 +  });
-+}
-+
-+/* ------------------------------------------------------------------ */
+ }
+ 
+ /* ------------------------------------------------------------------ */
+-/* What is under a place in there                                       */
 +/* All of it                                                            */
-+/* ------------------------------------------------------------------ */
-+
+ /* ------------------------------------------------------------------ */
+ 
+-// The floor and the roof of the caves at a place, for one at `nearY`, or null
+-// where there is none. Fills in `answer` ({ height, ceiling }).
+-export function caveAt(pointX, pointZ, nearY, answer) {
+-  const fromHole = Math.hypot(pointX - LAIR.holeX, pointZ - LAIR.holeZ);
+-  const fromMiddle = Math.hypot(pointX - LAIR.x, pointZ - LAIR.z);
+-  if (fromHole < LAIR.holeRadius - 0.6) {
+-    answer.height = lairFloorAt(pointX, pointZ);
+-    answer.ceiling = undefined;
+-    return true;
 +// Turns a skin into a geometry.
 +function finishSkin(THREE, skin) {
 +  const geometry = new THREE.BufferGeometry();
@@ -1405,32 +2022,46 @@ index 0000000..89070e1
 +  return geometry;
 +}
 +
-+// Paints the caves' air (colour and thickness) and their light from all sides as
-+// two small pictures seen from above, one dot to a metre. The shader reads them
-+// for everything that isn't rock, and for the haze along a line of sight.
++// Paints the caves' air and their light from all sides as two small pictures seen
++// from above, one dot to a metre. The shader reads them for everything that isn't
++// rock, and for the haze along a line of sight. The air's picture is twice as
++// wide: its colour on the left, and on the right (red) how thick it is.
 +export function paintCaveAir(THREE) {
 +  const wide = CAVE_FIELD.right - CAVE_FIELD.left;
 +  const deep = CAVE_FIELD.near - CAVE_FIELD.far;
-+  const air = new Uint8Array(wide * deep * 4);
-+  const light = new Uint8Array(wide * deep * 4);
++  const pens = [wide * 2, wide].map((width) => {
++    const canvas = document.createElement("canvas");
++    canvas.width = width;
++    canvas.height = deep;
++    return canvas.getContext("2d");
++  });
++  const air = pens[0].createImageData(wide * 2, deep);
++  const light = pens[1].createImageData(wide, deep);
++  air.data.fill(255);
++  light.data.fill(255);
 +  const here = new Float32Array(7);
 +  for (let row = 0; row < deep; row += 1) {
 +    for (let column = 0; column < wide; column += 1) {
 +      placeLightAt(CAVE_FIELD.left + column + 0.5, CAVE_FIELD.far + row + 0.5, here);
-+      const place = (row * wide + column) * 4;
++      const airPlace = (row * wide * 2 + column) * 4;
 +      for (let part = 0; part < 3; part += 1) {
-+        air[place + part] = 255 * Math.sqrt(here[part + 3]);
-+        light[place + part] = 255 * Math.sqrt(here[part]);
++        // Kept as their roots, so that the dark keeps its steps.
++        air.data[airPlace + part] = 255 * Math.sqrt(here[part + 3]);
++        light.data[(row * wide + column) * 4 + part] = 255 * Math.sqrt(here[part]);
 +      }
-+      air[place + 3] = 255 * Math.min(1, here[6] * 12);
-+      light[place + 3] = 255;
++      air.data[airPlace + wide * 4] = 255 * Math.min(1, here[6] * 12);
 +    }
-+  }
-+  return [air, light].map((dots) => {
-+    const picture = new THREE.DataTexture(dots, wide, deep, THREE.RGBAFormat);
-+    picture.magFilter = THREE.LinearFilter;
+   }
+-  if (fromMiddle < LAIR.radius - 0.4 && nearY < 24) {
+-    answer.height = lairFloorAt(pointX, pointZ);
+-    answer.ceiling = 14.4 + 2.6 * smoothStep(17, 10, fromMiddle);
+-    return true;
++  return [[pens[0], air], [pens[1], light]].map(([pen, dots]) => {
++    pen.putImageData(dots, 0, 0);
++    const picture = new THREE.CanvasTexture(pen.canvas);
++    picture.flipY = false;
++    picture.generateMipmaps = false;
 +    picture.minFilter = THREE.LinearFilter;
-+    picture.needsUpdate = true;
 +    return picture;
 +  });
 +}
@@ -1467,7 +2098,22 @@ index 0000000..89070e1
 +      },
 +    });
 +    rock.depths = null;
-+  }
+   }
+-  for (const line of [TUNNEL, CAVE]) {
+-    for (let index = 1; index < line.length; index += 1) {
+-      const from = line[index - 1];
+-      const to = line[index];
+-      const wayX = to[0] - from[0];
+-      const wayZ = to[2] - from[2];
+-      const along = Math.min(1, Math.max(0, ((pointX - from[0]) * wayX + (pointZ - from[2]) * wayZ) / (wayX * wayX + wayZ * wayZ)));
+-      const aside = Math.hypot(pointX - from[0] - wayX * along, pointZ - from[2] - wayZ * along);
+-      const floor = from[1] + (to[1] - from[1]) * along;
+-      const tall = from[4] + (to[4] - from[4]) * along;
+-      const wide = from[3] + (to[3] - from[3]) * along;
+-      if (aside < wide && nearY < floor + tall + 2 && (line !== CAVE || pointZ > MOUTH.z - 1)) {
+-        answer.height = floor;
+-        answer.ceiling = floor + tall * (0.92 - 0.35 * (aside / wide) * (aside / wide));
+-        return true;
 +  const blockStep = countFor(quality, 1.3, 2.4, 0);
 +  BLOCKS.forEach((row, number) => { addCaveBlock(pieces, row, number, STUFF.rock, blockStep); });
 +  SPLINTERS.forEach((row, number) => { addCaveBlock(pieces, row, number + 200, STUFF.crystal, blockStep); });
@@ -1479,7 +2125,7 @@ index 0000000..89070e1
 +    for (const piece of pieces) {
 +      if (pointX < piece.from[0] || pointX >= piece.to[0] || pointZ < piece.from[2] || pointZ >= piece.to[2]) {
 +        continue;
-+      }
+       }
 +      const column = piece.columnAt(pointX, pointZ);
 +      if (column < 0 || Number.isNaN(piece.floors[column])) {
 +        return false;
@@ -1501,13 +2147,14 @@ index 0000000..89070e1
 +    // The pool is water to rest on.
 +    if (Math.hypot((pointX - POOL.x) / 1.2, pointZ - POOL.z) < POOL.wide + 2) {
 +      answer.height = Math.max(answer.height, POOL.water);
-+    }
+     }
 +    answer.ceiling = undefined;
 +    if (found.roof < 100) {
 +      answer.ceiling = found.roof;
 +    }
 +    return true;
-+  }
+   }
+-  return false;
 +
 +  return {
 +    pieces: pieces.map((piece) => {
@@ -1523,10 +2170,299 @@ index 0000000..89070e1
 +    },
 +    // Whether a point lies in the caves, with a roof over it.
 +    isInside(pointX, pointY, pointZ) {
-+      return findAt(pointX, pointZ) && pointY < found.roof + 0.4 && (pointY < 22 || Math.hypot(pointX - LAIR.holeX, pointZ - LAIR.holeZ) > LAIR.holeRadius) && pointX > DOOR.x - 100;
++      return findAt(pointX, pointZ) && pointY < found.roof + 0.4 && (pointY < 22 || Math.hypot(pointX - LAIR.holeX, pointZ - LAIR.holeZ) > LAIR.holeRadius);
 +    },
 +  };
+ }
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-look.js b/main-site/js/explore/ponds/drowned-wishes-around-look.js
+index 6906508..29d54e9 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-look.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-look.js
+@@ -7,7 +7,8 @@
+ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise.js";
+ import { paintBarkTexture, paintMudTexture } from "../../fishing/ponds/drowned-wishes-parts.js";
+ import { seededRandom } from "../../fishing/fish-models.js";
+-import { DOOR, FIELD, LAIR, MOUTH, SUN_WAY } from "./drowned-wishes-around-plan.js";
++import { CAVE_AIR_GLSL, CAVE_COLOUR, CAVE_FOG, CAVE_GLOW_COLOUR, CAVE_LIGHTING, CAVE_PLANT_LIGHTING } from "./drowned-wishes-around-caves-look.js";
++import { DOOR, FIELD, MOUTH, SUN_WAY } from "./drowned-wishes-around-plan.js";
+ 
+ /* ------------------------------------------------------------------ */
+ /* Pictures                                                             */
+@@ -330,6 +331,20 @@ const VERTEX_MOVE = [
+   "bayNormal = bayUp;",
+ ].join("\n");
+ 
++// Writes for the shader how far `place` lies outside an outline (see outsideOf
++// in the plan).
++function outsideInShader(outline) {
++  let written = "-99.0";
++  outline.forEach((from, index) => {
++    const to = outline[(index + 1) % outline.length];
++    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
++    const across = (to[0] - from[0]) / length;
++    const up = (to[1] - from[1]) / length;
++    written = "max(" + written + ", (place.y - (" + from[1].toFixed(3) + ")) * (" + across.toFixed(4) + ") - (place.x - (" + from[0].toFixed(3) + ")) * (" + up.toFixed(4) + "))";
++  });
++  return written;
 +}
++
+ const FRAGMENT_HEAD = [
+   "varying vec3 bayPoint;",
+   "varying vec3 bayNormal;",
+@@ -351,11 +366,14 @@ const FRAGMENT_HEAD = [
+   "uniform vec3 earthLight;",
+   "uniform float mirrorFloor;",
+   "const vec3 SUN_WAY = vec3(" + SUN_WAY.map((value) => { return value.toFixed(4); }).join(", ") + ");",
+-  "const vec2 LAIR_LIGHT = vec2(" + (LAIR.holeX - 3).toFixed(1) + ", " + (LAIR.holeZ + 2).toFixed(1) + ");",
+   "const vec3 DOOR_PLACE = vec3(" + [DOOR.x, DOOR.floor, DOOR.z].map((value) => { return value.toFixed(2); }).join(", ") + ");",
+   "const vec3 MOUTH_PLACE = vec3(" + [MOUTH.x, MOUTH.floor, MOUTH.z].map((value) => { return value.toFixed(2); }).join(", ") + ");",
+   CORNER_NOISE_GLSL,
++  "#ifdef IN_CAVE",
++  CAVE_AIR_GLSL,
++  "#else",
+   AIR_GLSL,
++  "#endif",
+   "float drift(vec2 spot) {",
+   "  return 0.54 * noise(spot) + 0.30 * noise(spot.yx * 2.3 + 17.0) + 0.16 * noise(spot * 5.3 + 5.0);",
+   "}",
+@@ -381,35 +399,28 @@ const FRAGMENT_HEAD = [
+   "  if (place.x < 0.0 || place.x > 1.0 || place.y < 0.0 || place.y > 1.0) { return vec2(1.0); }",
+   "  return texture2D(groundLight, place).rg;",
+   "}",
+-  // How far inside the door or the cave's mouth a place on the cliff is: below 1
+-  // in the hole, whose rim is ragged.
++  // How far outside the recess of the door or the cave's mouth a place on the
++  // cliff is, in metres; below 0 in the hole, whose rim is a little chipped.
+   "float openingAt(vec3 point) {",
+-  "  float inside = 9.0;",
++  "  float away = 9.0;",
+   "  vec2 place = vec2(point.z - DOOR_PLACE.z, point.y - DOOR_PLACE.y);",
+-  "  if (abs(point.x - DOOR_PLACE.x) < 9.0) { inside = length(vec2(place.x + 0.22 * (place.y - 2.4), place.y - 2.3) / vec2(" + DOOR.halfWide.toFixed(1) + ", " + DOOR.tall.toFixed(1) + ")); }",
++  "  if (abs(point.x - DOOR_PLACE.x) < 9.0) { away = " + outsideInShader(DOOR.outline) + "; }",
+   "  if (abs(point.z - MOUTH_PLACE.z) < 9.0) {",
+   "    place = vec2(point.x - MOUTH_PLACE.x, point.y - MOUTH_PLACE.y);",
+-  "    inside = min(inside, length(vec2(place.x, place.y - 2.2) / vec2(" + MOUTH.halfWide.toFixed(1) + ", " + MOUTH.tall.toFixed(1) + ")));",
++  "    away = min(away, " + outsideInShader(MOUTH.outline) + ");",
+   "  }",
+-  "  return inside + 0.3 * (noise(place * 0.5 + 20.0) - 0.5) + 0.1 * (noise(place * 1.9 + 40.0) - 0.5);",
++  "  return away + 0.9 * (noise(place * 0.45 + 20.0) - 0.5) + 0.25 * (noise(place * 1.9 + 40.0) - 0.5);",
+   "}",
+ ].join("\n");
+ 
+ // Stone of every kind. mark: kind, tone (128 is plain), moss, open to the sky.
+-// lit: sun, the light in the chamber, the blue light, how near an edge.
++// lit: the sun.
+ const STONE_COLOUR = [
+   "float kind = floor(bayMark.x + 0.5);",
+   // The face of the cliff is plain rock with holes in it.
+   "if (kind == 1.0) {",
+   "  kind = 0.0;",
+-  "  if (bayPoint.y < 16.0 && openingAt(bayPoint) < 1.0) { discard; }",
+-  "}",
+-  // The tunnel ends at the chamber's wall, which leans in toward the top.
+-  "if (kind == 4.0 && bayMark.w < 140.0 && bayPoint.x > 104.0 && length(bayPoint.xz - vec2(" + LAIR.x.toFixed(1) + ", " + LAIR.z.toFixed(1) + ")) < 19.9 - 0.026 * (bayPoint.y - 5.0) * (bayPoint.y - 5.0)) { discard; }",
+-  // The way from the tunnel into the chamber, in the wall but not in the floor.
+-  "if (kind == 4.0 && bayPoint.x > 104.5 && bayPoint.x < 112.0 && abs(normalize(cross(dFdx(bayPoint), dFdy(bayPoint))).y) < 0.7) {",
+-  "  vec2 inWall = vec2(bayPoint.z + 118.0, bayPoint.y - 7.2);",
+-  "  if (length(inWall / vec2(3.3, 3.9)) + 0.28 * (noise(inWall * 0.6 + 20.0) - 0.5) + 0.09 * (noise(inWall * 2.1 + 40.0) - 0.5) < 1.0) { discard; }",
++  "  if (bayPoint.y < 16.0 && openingAt(bayPoint) < 0.0) { discard; }",
+   "}",
+   "float tone = bayMark.y / 128.0;",
+   "float mossy = bayMark.z / 255.0;",
+@@ -468,24 +479,7 @@ const STONE_COLOUR = [
+   "vec3 moss = mix(vec3(0.080, 0.075, 0.020), vec3(0.150, 0.125, 0.036), patchy) * (0.4 + 3.0 * light) * (0.5 + 2.0 * fine);",
+   "vec3 glow = vec3(0.0);",
+   "float shine = 0.0;",
+-  "if (kind > 3.5 && kind < 4.5 && open > 0.62) {",
+-  // Glassy blue crystal in great facets with sparks in it: the more open a
+-  // corner of the caves is marked, the more of it.
+-  "  float glassy = smoothstep(0.74, 0.80, open + (light - 0.25) * 0.5 + (patchy - 0.5) * 0.3);",
+-  // Great smooth faces first, then crowds of small shards, each with a slant
+-  // and a brightness of its own; a few of them catch the light.
+-  "  vec2 shards = texture2D(plateMap, wallPlace / 9.0).rg;",
+-  "  vec2 splinters = texture2D(plateMap, wallPlace.yx / 2.3 + 0.37).rg;",
+-  "  float crowd = smoothstep(0.40, 0.56, drift(wallPlace / 5.0 + 70.0));",
+-  "  float slant = 0.5 + 0.5 * dot(flatFace, normalize(vec3(-0.5, -0.4, 0.77)));",
+-  "  float facet = mix(slant * slant, mix(shards.r * shards.r, splinters.r * splinters.r, crowd), 0.35 + 0.55 * crowd);",
+-  "  float seam = mix(1.0 - shards.g, 1.0 - splinters.g, crowd);",
+-  "  float spark = smoothstep(0.86, 0.95, splinters.r) * splinters.g * crowd * nearBy * smoothstep(0.52, 0.66, noise(wallPlace * 0.7 + 3.0));",
+-  "  float litUp = 0.25 + 0.75 * bayLit.y / 255.0 + 0.8 * bayLit.z / 255.0;",
+-  "  stone = mix(stone, vec3(0.012, 0.018, 0.075) * (0.3 + 1.4 * facet), glassy);",
+-  "  glow = glassy * litUp * (vec3(0.010, 0.020, 0.115) * (0.06 + 2.6 * facet * facet) * (1.0 - 0.6 * seam) + vec3(0.07, 0.13, 0.38) * spark);",
+-  "  open = 0.6;",
+-  "} else if (kind > 1.5 && kind < 2.5) {",
++  "if (kind > 1.5 && kind < 2.5) {",
+   // The spire: smooth, pale, seamed.
+   "  stone = vec3(0.34, 0.31, 0.38) * (0.82 + 0.3 * wide) * tone;",
+   "  stone *= 1.0 - 0.3 * step(0.93, fract(bayPoint.y / 7.0)) * (1.0 - mossy);",
+@@ -497,7 +491,7 @@ const STONE_COLOUR = [
+   // Pale ledges with lichen.
+   "  stone = mix(stone * 1.25, vec3(0.50, 0.42, 0.37) * (0.35 + 1.9 * light), smoothstep(0.3, 0.8, face.y) * 0.75);",
+   "}",
+-  "stone = mix(stone, moss, mossHere * step(kind, 0.5 + 3.6 * step(3.5, kind)));",
++  "stone = mix(stone, moss, mossHere * step(kind, 0.5));",
+   "float sun = bayLit.x / 255.0;",
+   "vec2 floorLit = vec2(1.0);",
+ ].join("\n");
+@@ -537,13 +531,13 @@ const LAND_COLOUR = [
+   "vec3 stone = mix(vec3(0.165, 0.098, 0.086), vec3(0.500, 0.315, 0.252), smoothstep(0.05, 0.60, light * 1.1 + (middle - 0.5) * 0.3)) * (0.62 + 0.75 * broad);",
+   "stone *= mix(1.0, 0.40 + 1.7 * small, 0.65 * nearBy);",
+   "stone *= mix(1.0, (0.42 + 1.0 * plate) * mix(0.40, 1.0, plates.g), torn);",
+-  "stone = mix(stone, greyOf(stone) * vec3(0.98, 0.80, 0.88) * (0.62 + 1.4 * pebble.g), share.x);",
++  "stone = mix(stone, greyOf(stone) * vec3(1.02, 0.86, 0.80) * (0.52 + 1.35 * pebble.g), share.x);",
+   "stone *= 1.0 - 0.35 * scoop;",
+   "vec3 earth = mix(vec3(0.060, 0.052, 0.022), vec3(0.150, 0.118, 0.046), smoothstep(0.35, 0.65, middle)) * (0.35 + 2.3 * small);",
+   "stone = mix(stone, earth, smoothstep(0.15, 0.6, share.y + (small - 0.3) * 0.8) * 0.9);",
+   // White-grey salt in long streaks on the dark wet flat by the cave.
+   "float salt = smoothstep(0.50, 0.64, noise(bent * vec2(0.42, 2.3) + 60.0) * 0.55 + noise(bent * vec2(1.7, 6.8) + 9.0) * 0.45) * share.z;",
+-  "stone = mix(stone * (1.0 - 0.25 * share.z), vec3(0.50, 0.50, 0.56) * (0.5 + 1.6 * light), salt * 0.8);",
++  "stone = mix(stone * (1.0 - 0.25 * share.z), vec3(0.50, 0.50, 0.56) * (0.5 + 1.6 * light), salt * 0.4);",
+   // Pebbles near the ledges and along the cliff's foot.
+   "stone = mix(stone, vec3(0.36, 0.27, 0.24) * (0.3 + 2.4 * pebble.g), smoothstep(0.55, 0.75, middle + 0.25 * share.w - 0.12) * 0.45);",
+   // The flat by the cave is grey and nearly black, not brown.
+@@ -617,19 +611,13 @@ const GRASS_COLOUR = [
+   "float shine = 0.0;",
+   "vec3 glow = vec3(0.0);",
+   "vec2 floorLit = groundLitAt(bayPoint.xz);",
+-  // Inside the cliff it stands in the light that falls through the roof.
+-  "if (bayPoint.x > 97.0 && bayPoint.y < 22.0) {",
+-  "  floorLit = vec2(0.0, 0.05);",
+-  "  glow = stone * vec3(2.3, 1.4, 1.1) * exp(-0.012 * dot(bayPoint.xz - LAIR_LIGHT, bayPoint.xz - LAIR_LIGHT));",
+-  "}",
+   // On the ledges of the cliff the picture of the ground says nothing.
+-  "if (bayPoint.y > 4.8 && bayPoint.y > 22.0 * step(97.0, bayPoint.x)) { floorLit = vec2(0.10, 0.85); }",
++  "if (bayPoint.y > 4.8) { floorLit = vec2(0.10, 0.85); }",
+   "float sun = floorLit.x;",
+   "float open = floorLit.y;",
+ ].join("\n");
+ 
+-// The light on it all. Inside the cliff it comes from the hole in the roof
+-// (warm) and from the crystal (blue).
++// The light on it all.
+ const LIGHTING = [
+   "if (mirrorFloor > -50.0 && bayPoint.y < mirrorFloor) { discard; }",
+   "float facing = max(0.0, dot(face, SUN_WAY));",
+@@ -648,19 +636,28 @@ const LIGHTING = [
+   "#endif",
+   "vec3 baked = sunLight * facing * sun + (dome + warmth) * open;",
+   "#ifdef IS_STONE",
+-  "if (kind > 3.5 && kind < 4.5) {",
+-  "  baked = vec3(2.1, 1.28, 1.06) * (1.0 + 3.0 * smoothstep(21.0, 30.0, bayPoint.y)) * pow(max(bayLit.y, 0.0) / 255.0, 1.5) * (0.35 + 0.65 * max(0.0, face.y)) + vec3(0.20, 0.32, 2.5) * pow(max(bayLit.z, 0.0) / 255.0, 1.3) + vec3(0.12, 0.095, 0.14) * open * (1.0 + 2.2 * step(0.0, bayPoint.z));",
++  // The stone in the shade is grey with a breath of violet, not red.
++  "if (kind < 1.5) {",
++  "  float even = dot(dome + warmth, vec3(0.3, 0.5, 0.2)) * open;",
++  "  baked = sunLight * facing * sun + mix((dome + warmth) * open, even * vec3(0.98, 0.97, 1.08), 0.72) * 1.42;",
++  "  float grey = dot(stone, vec3(0.3, 0.5, 0.2));",
++  // Some blocks are of a plain cool grey.
++  "  float cool = step(0.70, noise(floor(wallPlace / vec2(6.4, 8.0) + 0.9 * vec2(noise(wallPlace * 0.13), noise(wallPlace.yx * 0.13 + 7.0))) * 3.7 + 11.0));",
++  "  stone = mix(stone, grey * vec3(1.03, 0.98, 1.03), 0.52 + 0.3 * cool);",
++  // Violet light out of the door on what stands round it.
++  "  vec3 fromDoor = bayPoint - vec3(86.5, 6.0, -117.6);",
++  "  baked += vec3(0.42, 0.42, 1.65) * exp(-dot(fromDoor, fromDoor) / 26.0) * (0.35 + 0.65 * max(0.0, dot(face, normalize(-fromDoor))));",
+   "}",
+   "#endif",
+   "#ifdef IS_LAND",
+-  "  baked += vec3(0.05, 0.09, 0.55) * exp(-0.075 * dot(bayPoint - vec3(" + (DOOR.x - 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + "), bayPoint - vec3(" + (DOOR.x - 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + ")));",
++  "  baked += vec3(0.16, 0.17, 0.62) * exp(-0.055 * dot(bayPoint - vec3(" + (DOOR.x + 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + "), bayPoint - vec3(" + (DOOR.x + 2).toFixed(1) + ", 3.0, " + DOOR.z.toFixed(1) + ")));",
+   "#endif",
+   "stone *= 1.0 - 0.35 * bayWind.z;",
+   "vec3 seen = stone * baked + glow;",
+   "seen += fogColor * vec3(0.95, 0.88, 0.86) * shine * 0.28 * (0.35 + 0.65 * open);",
+   // Whoever flies into the rock is in the dark, not in an empty shell.
+   "#ifdef IS_STONE",
+-  "if (!gl_FrontFacing && (kind < 3.5 || kind > 4.5)) { seen *= 0.45; }",
++  "if (!gl_FrontFacing) { seen *= 0.45; }",
+   "#endif",
+   "outgoingLight = seen;",
+ ].join("\n");
+@@ -669,10 +666,8 @@ const FOG_CODE = [
+   "#ifdef USE_FOG",
+   "  float air = airAt(bayPoint, cameraPosition, fogDensity);",
+   "#ifdef IS_STONE",
+-  // No mist in the cave at the back.
+-  "  if (bayMark.x > 3.5 && bayMark.x < 4.5 && bayPoint.z > 0.0) { air *= 0.3 * smoothstep(70.0, 58.0, cameraPosition.z); }",
+   // The spire stands far out and pale in the mist.
+-  "  if (bayMark.x > 1.5 && bayMark.x < 3.5) { air = mix(air, 1.0, 0.36); }",
++  "  if (bayMark.x > 1.5 && bayMark.x < 3.5) { air = mix(air, 1.0, 0.74); }",
+   "#endif",
+   "  vec3 airColour = mix(fogColor * vec3(0.66, 0.60, 0.64), fogColor, smoothstep(0.15, 0.75, air));",
+   "#ifdef IS_STONE",
+@@ -688,14 +683,9 @@ const FOG_CODE = [
+   "  }",
+   "#endif",
+   "  gl_FragColor.rgb = mix(gl_FragColor.rgb, airColour, min(0.985, air));",
+-  // Red light in the shade of whatever stands before the sun.
++  // A little warm light in the shade of whatever stands before the sun.
+   "  float before = pow(max(0.0, dot(normalize(bayPoint - cameraPosition), SUN_WAY)), 9.0);",
+-  "  gl_FragColor.rgb += dot(fogColor, vec3(0.33)) * vec3(0.070, 0.019, 0.011) * before * smoothstep(20.0, 70.0, distance(bayPoint, cameraPosition)) * step(cameraPosition.x, 96.0);",
+-  // The dust in the chamber glows in the light from the roof.
+-  "  if (cameraPosition.x > 96.0 && cameraPosition.y < 23.0 && bayPoint.x > 96.0) {",
+-  "    vec2 half2 = mix(cameraPosition.xz, bayPoint.xz, 0.6) - LAIR_LIGHT;",
+-  "    gl_FragColor.rgb += vec3(0.27, 0.135, 0.108) * (1.0 - exp(-0.045 * distance(bayPoint, cameraPosition))) * exp(-0.011 * dot(half2, half2)) * (0.45 + 0.03 * bayPoint.y);",
+-  "  }",
++  "  gl_FragColor.rgb += dot(fogColor, vec3(0.33)) * vec3(0.017, 0.011, 0.010) * before * smoothstep(20.0, 70.0, distance(bayPoint, cameraPosition)) * step(cameraPosition.x, 96.0);",
+   "#endif",
+ ].join("\n");
+ 
+@@ -706,10 +696,17 @@ const KINDS = {
+   leaf: { defines: { IS_LEAF: 1, HAS_PICTURE: 1 }, colour: LEAF_COLOUR },
+   loose: { defines: { FROM_GROUND: 1 }, colour: GRASS_COLOUR },
+   grass: { defines: { IS_GRASS: 1, FROM_GROUND: 1, HAS_PICTURE: 1 }, colour: GRASS_COLOUR },
++  // The caves, and what grows in them.
++  cave: { defines: { IN_CAVE: 1 }, colour: CAVE_COLOUR, lighting: CAVE_LIGHTING, fog: CAVE_FOG },
++  caveWood: { defines: { IS_WOOD: 1, HAS_PICTURE: 1, IN_CAVE: 1 }, colour: WOOD_COLOUR, lighting: CAVE_PLANT_LIGHTING, fog: CAVE_FOG },
++  caveLeaf: { defines: { IS_LEAF: 1, HAS_PICTURE: 1, IN_CAVE: 1 }, colour: LEAF_COLOUR, lighting: CAVE_PLANT_LIGHTING, fog: CAVE_FOG },
++  caveGrass: { defines: { IS_GRASS: 1, FROM_GROUND: 1, HAS_PICTURE: 1, IN_CAVE: 1 }, colour: GRASS_COLOUR, lighting: CAVE_PLANT_LIGHTING, fog: CAVE_FOG },
++  caveGlow: { defines: { FROM_GROUND: 1, IN_CAVE: 1 }, colour: CAVE_GLOW_COLOUR, lighting: "outgoingLight = vColor.rgb;", fog: CAVE_FOG },
++  caveLoose: { defines: { FROM_GROUND: 1, IN_CAVE: 1 }, colour: GRASS_COLOUR, lighting: CAVE_PLANT_LIGHTING, fog: CAVE_FOG },
+ };
+ 
+ // The numbers every material here shares.
+-export function makeShared(THREE, pictures) {
++export function makeShared(THREE, pictures, caveAir) {
+   return {
+     bayWind: { value: new THREE.Color(0, 0, 0) },
+     airTime: { value: 0 },
+@@ -720,6 +717,8 @@ export function makeShared(THREE, pictures) {
+     leafMap: { value: pictures.leaves },
+     bladeMap: { value: pictures.blades },
+     groundLight: { value: null },
++    caveAirMap: { value: caveAir[0] },
++    caveLightMap: { value: caveAir[1] },
+     cornerNumbers: { value: makeCornerNumbers(THREE) },
+     sunLight: { value: new THREE.Color(1, 1, 1) },
+     skyLight: { value: new THREE.Color(1, 1, 1) },
+@@ -729,21 +728,27 @@ export function makeShared(THREE, pictures) {
+   };
+ }
+ 
+-// Makes the material of one kind ("stone", "land", "wood", "leaf", "loose", "grass").
++// Makes the material of one kind (see KINDS).
+ export function makeBayMaterial(THREE, kindName, shared) {
+   const kind = KINDS[kindName];
+   const material = new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.DoubleSide, vertexColors: kind.defines.FROM_GROUND === 1 });
+   if (kindName === "land") {
+     material.side = THREE.FrontSide;
+   }
++  let lighting = LIGHTING;
++  let fog = FOG_CODE;
++  if (kind.lighting !== undefined) {
++    lighting = kind.lighting;
++    fog = kind.fog;
++  }
+   material.defines = Object.assign({}, kind.defines);
+   material.onBeforeCompile = function addBay(shader) {
+     Object.assign(shader.uniforms, shared);
+     shader.vertexShader = VERTEX_HEAD + "\n" + shader.vertexShader.replace("#include <begin_vertex>", VERTEX_MOVE);
+     shader.fragmentShader = shader.fragmentShader
+       .replace("void main() {", FRAGMENT_HEAD + "\nvoid main() {")
+-      .replace("vec3 outgoingLight = reflectedLight.indirectDiffuse;", "vec3 outgoingLight;\n" + kind.colour + "\n" + LIGHTING)
+-      .replace("#include <fog_fragment>", FOG_CODE);
++      .replace("vec3 outgoingLight = reflectedLight.indirectDiffuse;", "vec3 outgoingLight;\n" + kind.colour + "\n" + lighting)
++      .replace("#include <fog_fragment>", fog);
+   };
+   material.customProgramCacheKey = function cacheKey() {
+     return "drowned-wishes-around-" + kindName;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-plan.js b/main-site/js/explore/ponds/drowned-wishes-around-plan.js
 index aefce47..af599f0 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-plan.js
@@ -1619,20 +2555,273 @@ index aefce47..af599f0 100644
    // The rim sinks under the mist.
    const rim = Math.min(pointX - FIELD.left, pointZ - FIELD.far, FIELD.near + 14 - pointZ);
    return height - 2.6 * (1 - smoothStep(0, 26, rim + broad * 14));
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-small.js b/main-site/js/explore/ponds/drowned-wishes-around-small.js
+index 81ad711..e792c4a 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-small.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-small.js
+@@ -1,29 +1,30 @@
+-// Explore: small things in the Bay of Drowned Wishes (see
+-// drowned-wishes-around.js): ferns on the cliff's ledges, grass, flowers and
+-// hanging moss in the chamber, and the light that falls through its roof.
++// Explore: the ferns on the ledges of the cliff in the Bay of Drowned Wishes
++// (see drowned-wishes-around.js).
+ 
+ import { countFor } from "../../fishing/scene-parts.js";
+ import { placeMany } from "../../fishing/scene-plants.js";
+ import { fractalNoise } from "../../fishing/scene-terrain.js";
+-import { lairFloorAt } from "./drowned-wishes-around-lair.js";
+ import { makeTuftCards } from "./drowned-wishes-around-land.js";
+-import { DOOR, LAIR } from "./drowned-wishes-around-plan.js";
++import { DOOR } from "./drowned-wishes-around-plan.js";
+ 
+-// Plants the ferns, the chamber's grass and flowers. `cliffs` are the cliff's
+-// stretches, whose level places carry the ferns. Returns the mesh of it all.
+-export async function addPetals(THREE, { group, random, quality, materials, cliffs, breathe }) {
++// Plants the ferns. `rocks` are geometries whose level places carry them: the
++// cliff's stretches and the stones round the door. Returns the mesh of them all.
++export async function addFerns(THREE, { group, random, quality, materials, rocks, breathe }) {
+   const plants = [];
+-  const wanted = countFor(quality, 1100, 560, 170);
++  const wanted = countFor(quality, 1300, 660, 200);
+   const ledges = [];
+-  for (const cliff of cliffs) {
+-    const position = cliff.geometry.getAttribute("position");
+-    const normal = cliff.geometry.getAttribute("normal");
++  for (const rock of rocks) {
++    const position = rock.getAttribute("position");
++    const normal = rock.getAttribute("normal");
+     for (let index = 0; index < position.count; index += 1) {
++      const pointX = position.getX(index);
+       const height = position.getY(index);
+-      if (normal.getY(index) > 0.38 && height > 3.5 && height < 44 && Math.hypot(position.getX(index) - DOOR.x, height - 5, position.getZ(index) - DOOR.z) > 8 && position.getX(index) < 100 && fractalNoise(position.getX(index) * 0.1 + 50, position.getZ(index) * 0.1 + height * 0.1 + 50, 907, 2) > 0.47) {
+-        ledges.push([position.getX(index), height, position.getZ(index)]);
++      const pointZ = position.getZ(index);
++      const isOpen = Math.hypot(pointX - DOOR.x, height - 5, pointZ - DOOR.z) > 5.5;
++      if (normal.getY(index) > 0.38 && height > 3.5 && height < 44 && isOpen && pointX < 100 && fractalNoise(pointX * 0.1 + 50, pointZ * 0.1 + height * 0.1 + 50, 907, 2) > 0.47) {
++        ledges.push([pointX, height, pointZ]);
+         // Most of them round the door.
+-        if (position.getZ(index) < -85 && position.getX(index) < 92) {
++        if (pointZ < -85 && pointX < 92) {
+           ledges.push(ledges[ledges.length - 1], ledges[ledges.length - 1], ledges[ledges.length - 1]);
+         }
+       }
+@@ -36,70 +37,7 @@ export async function addPetals(THREE, { group, random, quality, materials, clif
+     const warm = random();
+     plants.push({ x: ledge[0] + (random() - 0.5), y: ledge[1] - 0.15, z: ledge[2] + (random() - 0.5), sx: size * 1.9, sy: size * 0.8, sz: size * 1.9, rotation: random() * 6.3, tiltX: (random() - 0.5) * 0.7, tiltZ: 0.3 * random(), colour: new THREE.Color().setRGB(1.3 + warm * 0.9, 1.35 + warm * 0.5, 0.7) });
+   }
+-  // Grass and flowers on the chamber's floor, thickest in the light.
+-  for (let index = 0; index < countFor(quality, 1500, 800, 220); index += 1) {
+-    const angle = random() * Math.PI * 2;
+-    const reach = Math.sqrt(random()) * 17;
+-    const pointX = LAIR.x + Math.cos(angle) * reach;
+-    const pointZ = LAIR.z + Math.sin(angle) * reach;
+-    if (fractalNoise(pointX * 0.16 + 3, pointZ * 0.16 + 90, 687, 2) < 0.43) {
+-      continue;
+-    }
+-    const size = 0.22 + random() * random() * 0.6;
+-    const colour = new THREE.Color().setRGB(1.1 + random() * 0.45, 1.05, 0.5);
+-    if (index % 14 === 0) {
+-      colour.setRGB(2.6, 1.1, 3.4);
+-    }
+-    plants.push({ x: pointX, y: lairFloorAt(pointX, pointZ) - 0.03, z: pointZ, sx: size * 2.6, sy: size, sz: size * 2.6, rotation: random() * 6.3, colour });
+-  }
+-  // Moss that hangs from the rim of the hole.
+-  for (let index = 0; index < countFor(quality, 60, 34, 14); index += 1) {
+-    const angle = random() * Math.PI * 2;
+-    const reach = 7.1 + random() * 1.2;
+-    plants.push({ x: LAIR.holeX + Math.cos(angle) * reach, y: 22.6 - random() * 2, z: LAIR.holeZ + Math.sin(angle) * reach, sx: 0.75, sy: 2 + random() * random() * 6, sz: 0.75, rotation: random() * 6.3, tiltX: Math.PI, colour: new THREE.Color().setRGB(1.9, 1.7, 0.8) });
+-  }
+-  const tuft = makeTuftCards(THREE, "#2a2810", "#837a34");
+-  const mesh = placeMany(THREE, group, tuft, materials.grass, plants);
++  const mesh = placeMany(THREE, group, makeTuftCards(THREE, "#2a2810", "#837a34"), materials.grass, plants);
+   mesh.name = "around-ferns";
+   return mesh;
+ }
+-
+-// The warm light that stands in the chamber under the hole, as a soft column.
+-export function makeShaft(THREE, shared) {
+-  const geometry = new THREE.CylinderGeometry(6.4, 10.5, 34, 28, 1, true);
+-  geometry.translate(LAIR.holeX - 1.4, LAIR.floor + 17, LAIR.holeZ + 0.8);
+-  const material = new THREE.ShaderMaterial({
+-    uniforms: { airTime: shared.airTime, sunLight: shared.sunLight },
+-    vertexShader: [
+-      "varying vec3 seen;",
+-      "varying vec3 outward;",
+-      "varying vec3 place;",
+-      "void main() {",
+-      "  vec4 inView = modelViewMatrix * vec4(position, 1.0);",
+-      "  seen = inView.xyz;",
+-      "  outward = normalMatrix * normal;",
+-      "  place = position;",
+-      "  gl_Position = projectionMatrix * inView;",
+-      "}",
+-    ].join("\n"),
+-    fragmentShader: [
+-      "uniform float airTime;",
+-      "uniform vec3 sunLight;",
+-      "varying vec3 seen;",
+-      "varying vec3 outward;",
+-      "varying vec3 place;",
+-      "void main() {",
+-      "  float through = abs(dot(normalize(seen), normalize(outward)));",
+-      "  float high = (place.y - " + LAIR.floor.toFixed(1) + ") / 34.0;",
+-      "  float soft = through * through * smoothstep(0.0, 0.16, high) * smoothstep(1.0, 0.45, high) * smoothstep(0.5, 6.0, length(seen));",
+-      "  float streak = 0.75 + 0.25 * sin(atan(outward.x, outward.z) * 7.0 + airTime * 0.05);",
+-      "  gl_FragColor = vec4(sunLight * vec3(0.105, 0.066, 0.062) * soft * streak, 1.0);",
+-      "}",
+-    ].join("\n"),
+-    transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
+-  });
+-  const mesh = new THREE.Mesh(geometry, material);
+-  mesh.name = "around-shaft";
+-  mesh.renderOrder = 3;
+-  return mesh;
+-}
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-stone.js b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
-index 4be8a98..7489355 100644
+index 4be8a98..3d87537 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-stone.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-stone.js
-@@ -8,7 +8,7 @@
+@@ -8,9 +8,10 @@
  // open it is to the sky.
  
  import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
 -import { CLIFF, DOOR, LAIR, MOUTH, PINNACLE } from "./drowned-wishes-around-plan.js";
++import { addCutStone } from "./drowned-wishes-around-blocks.js";
 +import { CLIFF, DOOR, LAIR, MOUTH, PINNACLE, outsideOf } from "./drowned-wishes-around-plan.js";
  
- export const KIND = { rock: 0, cliff: 1, spire: 2, glow: 3, cave: 4, pale: 6 };
+-export const KIND = { rock: 0, cliff: 1, spire: 2, glow: 3, cave: 4, pale: 6 };
++export const KIND = { rock: 0, cliff: 1, spire: 2, glow: 3, pale: 6 };
  
-@@ -429,20 +429,19 @@ function cliffAt(share) {
+ /* ------------------------------------------------------------------ */
+ /* Heaps                                                                */
+@@ -130,11 +131,6 @@ export function addSplitStone(heap, outline, deep, given) {
+   planes.push([seedTilt * 0.5, 0.16, 1, half], [-seedTilt * 0.6, 0.12, -1, half]);
+   planes.push([0.45, 0.1, 0.85, half * 1.12], [-0.5, 0.2, 0.8, half * 1.1], [0.55, 0.25, -0.8, half * 1.08], [-0.45, 0.05, -0.88, half * 1.1]);
+ 
+-  // In the caves a corner this open would count as crystal.
+-  let most = 1;
+-  if (options.kind === KIND.cave) {
+-    most = 0.58;
+-  }
+   const around = options.detail * 2;
+   const rowCount = options.detail;
+   const cosine = Math.cos(options.turn);
+@@ -182,7 +178,7 @@ export function addSplitStone(heap, outline, deep, given) {
+       sideY = sideY * push + middleY;
+       sideZ *= push;
+       const height = options.y + sideY;
+-      const mark = [options.kind, options.tone * (0.86 + 0.5 * broad), options.moss, Math.max(0.15, open) * (0.55 + 0.45 * smoothStep(-0.6, 2.4, height)) * most];
++      const mark = [options.kind, options.tone * (0.86 + 0.5 * broad), options.moss, Math.max(0.15, open) * (0.55 + 0.45 * smoothStep(-0.6, 2.4, height))];
+       numbers.push(heap.corner(options.x + sideX * cosine + sideZ * sine, height, options.z - sideX * sine + sideZ * cosine, mark));
+     }
+     rows.push(numbers);
+@@ -217,7 +213,7 @@ function fromDrawing(points, middle, foot, size) {
+ export const LEFT = { x: -38, z: -48, middle: 480, foot: 1180, size: 0.0367 };
+ export const MIDDLE = { x: 10, z: -69, middle: 1630, foot: 1108, size: 0.049 };
+ export const RIGHT = { x: 41, z: -47, middle: 2560, foot: 1090, size: 0.038 };
+-export const DOME = { x: 13, z: 27 };
++export const DOME = { x: 25, z: 22 };
+ 
+ // The three great boulders with trees, and the bare pyramid by the middle one:
+ // what the pool mirrors.
+@@ -242,11 +238,21 @@ export function addGreatBoulders(heap, detail) {
+ 
+ // The dome by the start, the bare rocks all round, and the heaps at the cliff.
+ export function addBoulders(heap, detail, random) {
+-  // The dome beside the start: a round head on broad shoulders, one tree on each side.
++  // The first tree rock beside the path: a round head on a broad stepped foot,
++  // one tree on each side.
+   const dome = { x: DOME.x, y: -0.4, turn: -0.5, rough: 0.6, tone: 0.9, moss: 0.4, pinch: 0.62 };
+-  addSplitStone(heap, [[-4.8, -4], [-4.4, 6], [-3.2, 10], [-0.6, 12.2], [2.2, 11.6], [4.2, 8.6], [5.4, 4], [6.4, -4]], 10.5, { ...dome, z: DOME.z, detail, seed: 441, splits: [[-2.8, 0.1, 1.2]] });
+-  addSplitStone(heap, [[-7.8, -4], [-7, 4.6], [-5.6, 6], [-3, 5], [-2, -4]], 8, { ...dome, z: DOME.z + 0.6, detail: Math.ceil(detail * 0.8), seed: 443 });
+-  addSplitStone(heap, [[-2.8, -4], [-1.8, 5.4], [0.4, 7.4], [3.6, 6.8], [6.4, 3.2], [9.4, -4]], 9, { ...dome, z: DOME.z - 3.4, detail, seed: 445, splits: [[2.6, -0.5, 1]] });
++  addSplitStone(heap, [[-4.6, -4], [-4.4, 6], [-3.2, 10], [-0.6, 12.2], [2.2, 11.6], [4.2, 8.6], [5.2, 4], [5.8, -4]], 10, { ...dome, z: DOME.z, detail, seed: 441, splits: [[-2.8, 0.1, 1.2]] });
++  addSplitStone(heap, [[-7.4, -4], [-6.8, 4.6], [-5.4, 6], [-3, 5], [-2, -4]], 8, { ...dome, z: DOME.z + 0.6, detail: Math.ceil(detail * 0.8), seed: 443 });
++  addSplitStone(heap, [[-2.8, -4], [-1.8, 5.4], [0.4, 7.2], [3.6, 6.2], [5.6, 3.2], [7.4, -4]], 9, { ...dome, z: DOME.z - 2.6, detail, seed: 445, splits: [[2.6, -0.5, 1]] });
++  const cut = countStep(detail);
++  // Its lower half goes up in broken steps.
++  const steps = [
++    [-5.6, 1.4, 3.2, 5.2, 3.8, 4, 0.3], [-2.2, 1.7, 4.8, 5.4, 4.4, 3.4, -0.2], [2.6, 1.5, 4.4, 4.6, 3.6, 3.8, 0.5], [5.8, 1.2, 1, 3.6, 3, 4.8, 0.1], [4.6, 1.3, -4.6, 5, 3.4, 3.6, -0.4], [-1.4, 1.2, -6.4, 5.4, 3, 3, 0.2], [-6.4, 1, -2.4, 3.6, 2.6, 4.6, -0.3],
++    [-3.8, 3.8, 2.6, 3.6, 3.2, 3.4, 0.6], [3.4, 3.6, 2.6, 3.8, 3, 3.2, 0.1],
++  ];
++  steps.forEach((row, index) => {
++    addCutStone(heap, { at: [DOME.x + row[0], row[1], DOME.z + row[2]], size: [row[3], row[4], row[5]], turns: [0.08, row[6], -0.06], seed: 520 + index, step: cut, wear: 0.16, chip: 0.22, cuts: 5, bite: 0.42, taper: 0.16 }, { kind: KIND.rock, tone: 0.9, moss: 0.55 });
++  });
+   // The pyramid, the low pale rock, the wedge one can stand on, and pointed
+   // rocks out in the mist: x, z, turn, outline, depth, tone.
+   const bare = [
+@@ -277,13 +283,67 @@ export function addBoulders(heap, detail, random) {
+   // The dark rock with ferns on top that closes the far end's left side.
+   addSplitStone(heap, [[-8, -2], [-8.6, 5], [-7.6, 12], [-4, 14.6], [3, 13.8], [7, 9], [9.4, -2]], 13, { x: 8, y: 0, z: -145, turn: 0.3, detail, rough: 0.8, seed: 481, tone: 0.8, moss: 0.95, pinch: 0.45, splits: [[-2, 0.1, 1.4], [4, -0.3, 1.2]] });
+   addSplitStone(heap, [[-6, -2], [-4.6, 3.4], [0, 5.4], [5, 3], [7, -2]], 9, { x: -3, y: 0, z: -138, turn: 1.1, detail: Math.ceil(detail * 0.7), rough: 0.5, seed: 483, tone: 0.85, moss: 0.3, pinch: 0.5 });
+-  // The heap at the cliff's foot with a small tree on it, and the smooth rock
+-  // that leans over the cave's mouth.
++  // The heap at the cliff's foot with a small tree on it, and the pale pointed
++  // rock that stands before the cave's mouth.
+   const pile = [[54, -9, 7.6], [59, -14, 9], [51, -15, 5.4], [56, -3, 6.4], [48, -8, 3.6], [55, -19, 4.6]];
+   for (const rock of pile) {
+     addLooseRock(heap, random, [rock[0], rock[2] * 0.24 + 0.4, rock[1]], rock[2], Math.ceil(detail * 0.62), { tone: 0.95, moss: 0.3, flat: 0.95 });
+   }
+-  addSplitStone(heap, [[-9, -2], [-11, 7], [-8.6, 15], [-4, 17], [0, 9], [5.4, -2]], 13, { x: -2, y: 0, z: 63, turn: -0.15, detail, rough: 0.35, seed: 491, tone: 0.8, moss: 0.12, pinch: 0.5 });
++  addSplitStone(heap, [[-4.6, -2], [-3.7, 2.4], [-2.5, 5.6], [-1.2, 7.7], [0.5, 8.2], [1.7, 6.8], [3.1, 3.4], [4.8, -2]], 7, { x: 1, y: 0, z: 46, turn: 0.1, detail, rough: 0.3, seed: 491, tone: 1.2, moss: 0.04, pinch: 0.5, splits: [[1.2, -0.3, 0.5]] });
++  // The long back of the wedge rock, which comes down to the path.
++  addSplitStone(heap, [[-6, -2], [-5.6, 7], [-4.4, 9.2], [-2.6, 8.6], [2.4, 5], [8.6, 0.5], [9.4, -2]], 9.6, { x: RIGHT.x + 4.4, y: -0.2, z: RIGHT.z + 0.6, turn: -0.12, detail, rough: 0.42, seed: 433, tone: 0.8, moss: 0.25, pinch: 0.4, splits: [[0.6, -0.6, 0.9], [4.4, -0.5, 0.6]] });
++  addPathBoulders(heap, cut);
++}
++
++// How long a side of a cut face may be, for a fineness of the rounded rocks.
++function countStep(detail) {
++  if (detail < 10) {
++    return 3.4;
++  }
++  return 1.7;
++}
++
++// The great plain boulders that lie on both sides of the path before the door:
++// rounded blocks two to five metres tall, some with grass on top. Rows of
++// [x, y, z, wide, tall, deep, turned round x, y, z, tone, moss].
++const PATH_BOULDERS = [
++  // Under the cliff: an upright block, and low mossy ones behind it.
++  [69.4, 2.9, -96.6, 3.6, 5.2, 3.2, 0.04, 0.3, 0.06, 1, 0.3], [72, 2.4, -103, 5, 3, 4.2, 0.1, 0.5, 0.1, 0.85, 0.95], [70.6, 1.9, -106.4, 2.8, 2, 2.4, 0.1, 1.1, 0.1, 0.9, 0.8], [73.6, 2, -90.6, 4, 2.8, 3.6, 0.1, 0.2, 0.05, 0.8, 0.9],
++  // On the side of the bay: two broad dark ones and pale flat slabs.
++  [61, 2.1, -114.6, 4.6, 3.7, 3.8, 0.1, 0.4, 0.12, 0.72, 0.3], [50.6, 1.5, -104, 5.6, 3.6, 4.6, 0.06, -0.3, 0.1, 0.72, 0.25], [48.8, 1.1, -98.6, 5, 1.7, 3, 0.05, 0.3, 0.16, 1.25, 0.05], [47.6, 1.7, -96.4, 4, 1.2, 2.6, 0.1, 0.6, 0.2, 1.3, 0.05], [52.4, 1, -94, 2.2, 1.4, 1.8, 0.1, 1, 0.1, 1.05, 0.1],
++  [48, 1, -88, 3, 2.2, 2.6, 0.1, 0.2, 0.1, 0.85, 0.3], [63.8, 1.6, -89.4, 2.4, 1.9, 2.2, 0.1, 0.8, 0.1, 0.9, 0.5], [66.6, 1.2, -84.6, 1.6, 1.2, 1.4, 0.2, 0.3, 0.1, 0.95, 0.3], [57.6, 1.9, -118.6, 2.6, 1.6, 2.2, 0.1, 0.4, 0.1, 0.8, 0.2],
++];
++
++// Adds them.
++function addPathBoulders(heap, cut) {
++  PATH_BOULDERS.forEach((row, index) => {
++    const smallest = Math.min(row[3], row[4], row[5]);
++    addCutStone(heap, { at: [row[0], row[1], row[2]], size: [row[3], row[4], row[5]], turns: [row[6], row[7], row[8]], seed: 560 + index, step: cut, wear: 0.05 * smallest, chip: 0.16 * smallest, cuts: 7, bite: 0.4, taper: 0.14 }, { kind: KIND.rock, tone: row[9], moss: row[10] });
++  });
++}
++
++// What hangs over and stands beside the slanted door: a long flat slab with a
++// second course of brown boulders above it, split uprights with grass on their
++// heads to the left, an angular grey block to the right, and rubble. Rows as
++// above.
++const DOOR_BLOCKS = [
++  // The great slab, down to the right, out over the bay.
++  [80.6, 13, -117.6, 6.4, 3.2, 12.4, 0.44, 0.04, 0.1, 1, 0.3],
++  [81.4, 16, -112.6, 5.4, 3.6, 4.6, 0.2, 0.3, 0.1, 1.15, 0.4], [81.8, 13.4, -108.2, 5, 3.8, 4.4, 0.1, -0.2, -0.05, 1.2, 0.3], [82.2, 18.4, -117.4, 4.4, 3.2, 4.8, 0.25, 0.1, 0.08, 1.05, 0.5], [82, 17.4, -122.6, 4.6, 3.6, 4.2, -0.1, 0.4, 0.05, 1, 0.4],
++  // The uprights on the left.
++  [81.8, 7.4, -124.9, 2.6, 7.6, 2.2, 0.12, 0.2, 0.03, 1.2, 0.5], [80.6, 6.2, -127.2, 2.4, 5.8, 2.3, 0.05, -0.2, 0.1, 1.1, 0.55], [82.6, 9.6, -127, 3, 7.4, 2.6, -0.06, 0.1, 0, 1, 0.5], [79.6, 5, -129.6, 2.6, 4, 2.6, -0.05, 0.4, 0.06, 1.05, 0.6], [80.4, 4.8, -124.4, 1.1, 3.6, 1.2, 0.18, 0.5, 0.1, 1.35, 0.1],
++  // The grey block that leans in from the right, and brown ones past it.
++  [82, 6.3, -110.9, 4.4, 5.6, 4, 0.28, 0.35, -0.05, 1.75, 0.05], [80.8, 4.6, -107.2, 4, 3.4, 3.8, 0.1, -0.3, 0.1, 1.15, 0.3], [81.6, 9, -106.4, 4.2, 4.6, 4, 0.05, 0.2, 0.05, 1.2, 0.35], [79.4, 4, -110.6, 1.8, 1.4, 1.6, 0.2, 0.8, 0.2, 1.6, 0.05],
++  // Rubble.
++  [79.4, 3.9, -123, 1.1, 0.7, 0.9, 0.2, 0.3, 0.1, 1.15, 0.1], [78.4, 3.5, -121.7, 0.7, 0.5, 0.6, 0.1, 0.9, 0.1, 1.2, 0.1], [80.2, 3.9, -121.6, 0.6, 0.45, 0.7, 0.2, 0.1, 0.2, 1.1, 0.1], [77.6, 3.6, -124.6, 1.3, 0.9, 1, 0.1, 0.5, 0.2, 1.05, 0.2], [78.8, 3.7, -112.8, 0.9, 0.6, 0.8, 0.1, 1.2, 0.1, 1.5, 0.05], [81.2, 4, -113.6, 0.6, 0.4, 0.5, 0.1, 0.3, 0.1, 1.5, 0.05],
++];
++
++// Adds the frame of the door.
++export function addDoorFrame(heap, cut) {
++  DOOR_BLOCKS.forEach((row, index) => {
++    const smallest = Math.min(row[3], row[4], row[5]);
++    addCutStone(heap, { at: [row[0], row[1], row[2]], size: [row[3], row[4], row[5]], turns: [row[6], row[7], row[8]], seed: 610 + index, step: cut, wear: 0.03 * smallest, chip: 0.05 * smallest + 0.04, cuts: 5, bite: 0.34, taper: 0.04 }, { kind: KIND.rock, tone: row[9], moss: row[10] });
++  });
+ }
+ 
+ // Loose rocks along the cliff's foot, and slabs like planks beside the door and
+@@ -429,20 +489,19 @@ function cliffAt(share) {
  // are cut by the shader (openingAt in the look file), or their rims would be
  // steps of the size of the cliff's squares.
  function drawnIn(pointX, pointZ, up) {
@@ -1658,3 +2847,393 @@ index 4be8a98..7489355 100644
  
  // Adds a stretch of the cliff, from one share of its length to another: its face
  // toward the bay, its top, and its back down into the mist.
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-trees.js b/main-site/js/explore/ponds/drowned-wishes-around-trees.js
+index 6a4841c..f5d7b3b 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-trees.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-trees.js
+@@ -12,9 +12,36 @@ import { DOME, LEFT, MIDDLE, RIGHT } from "./drowned-wishes-around-stone.js";
+ // So far off the drawing's lines of sight are as good as parallel.
+ const FAR_OFF = -4000;
+ 
+-// The pale slender tree in the chamber, drawn after the picture of it: one bare
+-// stem in a double bend, a wide crown to the left and a small one high up on the
+-// right. Limbs and clumps of leaves are given as those of the pond's trees are.
++// The two pale trees in the hall. Limbs and clumps of leaves are given as those of
++// the pond's trees are.
++// The one in front: a short stout stem that opens into a fan of thin white
++// boughs, with flat crowns one above another and one long arm to the right.
++const FAN_TREE = {
++  moss: [],
++  limbs: [
++    { path: [[0, 12, 0], [4, -26, 2], [-3, -62, 4], [2, -92, 2]], from: 17, to: 11, strands: 2 },
++    { path: [[2, -88, 0], [34, -112, 6], [84, -116, 12], [134, -132, 10], [186, -158, 4], [226, -190, 0]], from: 8.5, to: 1.6, strands: 1 },
++    { path: [[80, -115, 12], [122, -108, 26], [168, -122, 34], [204, -146, 34]], from: 4, to: 1.1, strands: 0 },
++    { path: [[0, -88, 0], [-34, -122, -8], [-78, -138, -12], [-116, -164, -10], [-140, -196, -6]], from: 8, to: 1.6, strands: 1 },
++    { path: [[-34, -122, -8], [-74, -118, 18], [-112, -134, 34], [-136, -152, 40]], from: 4.4, to: 1.2, strands: 0 },
++    { path: [[2, -92, 0], [-12, -138, 8], [6, -184, 10], [-22, -232, 4], [-44, -276, 0]], from: 8.5, to: 2, strands: 1 },
++    { path: [[4, -180, 10], [34, -212, 14], [58, -248, 8], [52, -286, 2]], from: 4.6, to: 1.4, strands: 0 },
++    { path: [[-10, -134, 8], [26, -160, 34], [58, -178, 52], [92, -200, 60]], from: 5, to: 1.3, strands: 0 },
++    { path: [[-4, -120, 0], [-26, -156, -36], [-58, -184, -56], [-84, -214, -62]], from: 5, to: 1.3, strands: 0 },
++    { path: [[0, -96, 0], [22, -132, -34], [62, -154, -58], [104, -176, -66]], from: 4.6, to: 1.2, strands: 0 },
++    { path: [[-20, -228, 4], [-62, -248, 8], [-92, -272, 10]], from: 3.4, to: 1.1, strands: 0 },
++  ],
++  pads: [
++    [-52, -300, 0, 40, 13, -44, -276, 1], [-96, -286, 8, 32, 11, -90, -270, 6], [-14, -308, -6, 36, 12, -40, -276, 6], [44, -300, 0, 36, 12, 52, -286, 1], [76, -272, 6, 30, 10, 58, -250, 6],
++    [-110, -204, -10, 38, 12, -130, -190, 1], [-148, -206, -6, 32, 11, -140, -196, 6], [-72, -212, -30, 40, 12, -84, -210, 6], [-30, -218, -40, 36, 12, -60, -190, 1], [-128, -166, 36, 34, 11, -130, -150, 6],
++    [34, -214, 30, 40, 13, 60, -190, 1], [88, -214, 50, 38, 12, 92, -200, 6], [12, -200, -36, 36, 11, 60, -160, 6], [104, -190, -60, 38, 12, 104, -176, 1], [62, -186, -40, 34, 11, 62, -156, 6],
++    [214, -198, 2, 38, 12, 226, -190, 1], [250, -204, 0, 28, 10, 226, -190, 6], [178, -178, 6, 34, 11, 186, -158, 6], [206, -156, 34, 32, 10, 204, -146, 1],
++  ],
++  bareTwigs: [[34, -112, 60, -140], [84, -116, 110, -150], [134, -132, 150, -160], [-34, -122, -60, -150], [-78, -138, -90, -180], [120, -108, 150, -96], [-12, -138, -40, -160], [6, -184, 30, -200], [160, -120, 190, -104]],
++};
++
++// The one behind it: one bare stem in a double bend, a wide crown to the left
++// and a small one high up on the right.
+ const LAIR_TREE = {
+   moss: [],
+   limbs: [
+@@ -88,7 +115,7 @@ function spreadOut(tree, root, deep, seed) {
+ // Trees by the piece, gathered into meshes of wood and of leaves. Those the
+ // pool mirrors ("great") are kept apart from the rest ("small").
+ export function makeGrove(THREE) {
+-  const lists = { great: [[], []], small: [[], []] };
++  const lists = { great: [[], []], small: [[], []], hall: [[], []] };
+   const crownSpots = [];
+   return {
+     crownSpots,
+@@ -214,6 +241,8 @@ const ORANGE = [1.18, 0.86, 0.62];
+ const OLIVE = [0.92, 0.96, 0.74];
+ const PALE = [1.25, 1.12, 0.95];
+ const SMALL_TREES = [
++  // On the ledges round the door.
++  [84, null, -108, 5, 0.7, 0, OLIVE], [80.8, null, -127.4, 3.4, 2.4, 1, ORANGE],
+   // The cleft behind the pinnacle, and its ledges.
+   [74, null, -51, 7, 0.4, 0, ORANGE], [74, 30, -63, 6, 2.6, 1, ORANGE], [77, 15, -70, 5, 3.4, 0, OLIVE], [72.5, 38, -53, 6, 1.9, 1, ORANGE],
+   // The heap at the cliff's foot, and over the player's left at the back.
+@@ -229,8 +258,9 @@ const SMALL_TREES = [
+ ];
+ export const FAR_HILL = { x: -74, z: -166 };
+ 
+-// Plants all the trees. `groundOf(x, z)` is the top of the rock at a place.
+-export async function plantTrees(THREE, { grove, random, quality, groundOf, lairFloor, breathe }) {
++// Plants all the trees. `groundOf(x, z)` is the top of the rock at a place,
++// `hallFloor(x, z)` the floor inside the cliff.
++export async function plantTrees(THREE, { grove, random, quality, groundOf, hallFloor, breathe }) {
+   const great = {
+     along: countFor(quality, 1.9, 1.5, 0.9), around: countFor(quality, 8, 6, 5), twigAlong: 2, twigs: countFor(quality, 2, 1, 0), forks: 0, cards: countFor(quality, 30, 17, 8),
+   };
+@@ -263,9 +293,11 @@ export async function plantTrees(THREE, { grove, random, quality, groundOf, lair
+   const domeRight = buildTree(THREE, MIDDLE_TREE, [1580, 890], 0.025, 70, great, random, 89);
+   putDown("small", domeRight, DOME.x + 5, 5.6, DOME.z + 1.6, 3.5, 1, null, [0.9, 0.86, 0.7]);
+   await breathe();
+-  // The pale one in the chamber, on the split boulder.
+-  const lairTree = buildTree(THREE, LAIR_TREE, [1465, 930], 0.038, 40, great, random, 97);
+-  putDown("small", lairTree, 128.9, lairFloor + 2.1, -125.2, -Math.PI / 2, 1, 0.8, [1.35, 1.3, 1.15], 2);
++  // The two pale ones in the hall: on the mossy dome, and before the pillar.
++  const fan = buildTree(THREE, FAN_TREE, [0, 0], 0.021, 60, great, random, 97);
++  putDown("hall", fan, 126, hallFloor(126, -97) - 0.25, -97, 2.9, 1, 0, [0.98, 1.22, 0.62], 2.5);
++  const bent = buildTree(THREE, LAIR_TREE, [1465, 930], 0.034, 40, great, random, 99);
++  putDown("hall", bent, 134.4, hallFloor(134.4, -98.6) - 0.3, -98.6, 0.5, 1, 0, [0.98, 1.22, 0.62], 2.2);
+   await breathe();
+ 
+   // The small ones: three shapes, each about 1 metre high, put down many times.
+@@ -278,6 +310,7 @@ export async function plantTrees(THREE, { grove, random, quality, groundOf, lair
+   for (const row of SMALL_TREES) {
+     let height = row[1];
+     if (height === null) {
++      // On the rock.
+       height = groundOf(row[0], row[2]) - 0.1 * row[3];
+     }
+     putDown("small", shapes[row[5]], row[0], height, row[2], row[4], row[3], null, row[6]);
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around-water.js b/main-site/js/explore/ponds/drowned-wishes-around-water.js
+index 43d13bd..79fedb8 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around-water.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around-water.js
+@@ -216,7 +216,7 @@ export function makeBayWater(THREE, { heightAt, cell, mirrorSize, shared }) {
+     }
+     eye.setFromMatrixPosition(camera.matrixWorld);
+     tellEye(eye, scene);
+-    const isInside = eye.x > DOOR.x && eye.y < LAIR.top;
++    const isInside = (eye.x > DOOR.x + 6 && eye.y < LAIR.top) || (eye.z > 74 && eye.y < 14);
+     if (!state.hasMirror || shared.bayWind.value.b > 0.8 || eye.y < WATER || eye.y > 34 || isInside) {
+       own.mirrorShare.value = 0;
+       return;
+diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
+index 6152703..ba1e02d 100644
+--- a/main-site/js/explore/ponds/drowned-wishes-around.js
++++ b/main-site/js/explore/ponds/drowned-wishes-around.js
+@@ -1,9 +1,11 @@
+ // Explore: the whole of the Bay of Drowned Wishes round its fishing spot, as it
+ // is in the game: a dark still pool in torn mud, twisted trees on great split
+ // boulders, bright mist lying flat behind them, and along the right side a huge
+-// rust-brown cliff with a free pinnacle before it. A path leads along the cliff
+-// to a door with blue light in it, and through that to a round chamber under a
+-// hole in the roof. On the left there is only the sea in the mist.
++// grey-brown cliff with a free pinnacle before it. A path leads along the cliff
++// to a slanted door under a great slab, and through that into the caves (see
++// drowned-wishes-around-caves-plan.js): a long hall under a hole in the roof, and
++// a way back through the cliff to the cave mouth behind the start. On the left
++// there is only the sea in the mist.
+ //
+ // The pond (js/fishing/ponds/drowned-wishes.js) draws the boulders small and near
+ // and the cliff as an edge of haze, for one who stands still. Here only its
+@@ -16,13 +18,14 @@ import { countFor } from "../../fishing/scene-parts.js";
+ import { seededRandom } from "../../fishing/fish-models.js";
+ import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
+ import { addFar } from "./drowned-wishes-around-far.js";
+-import { addLair, addTunnels, caveAt, caveLightAt, lairFloorAt } from "./drowned-wishes-around-lair.js";
++import { addCaveThings } from "./drowned-wishes-around-cave-things.js";
++import { buildCaves, paintCaveAir } from "./drowned-wishes-around-lair.js";
+ import { addLoose, makeGround } from "./drowned-wishes-around-land.js";
+ import { lightUp, makeShade, paintGroundLight } from "./drowned-wishes-around-light.js";
+ import { makeBayMaterial, makeShared, paintPictures } from "./drowned-wishes-around-look.js";
+-import { DOOR, FIELD, LAIR, WATER } from "./drowned-wishes-around-plan.js";
+-import { addPetals, makeShaft } from "./drowned-wishes-around-small.js";
+-import { addBoulders, addCliff, addFootRocks, addGreatBoulders, addLedges, addPinnacle, makeHeap } from "./drowned-wishes-around-stone.js";
++import { FIELD, WATER } from "./drowned-wishes-around-plan.js";
++import { addFerns } from "./drowned-wishes-around-small.js";
++import { addBoulders, addCliff, addDoorFrame, addFootRocks, addGreatBoulders, addLedges, addPinnacle, makeHeap } from "./drowned-wishes-around-stone.js";
+ import { makeGrove, plantTrees } from "./drowned-wishes-around-trees.js";
+ import { MIRROR_LAYER, makeBayWater, openSky } from "./drowned-wishes-around-water.js";
+ 
+@@ -56,8 +59,9 @@ function findLights(pond) {
+ 
+ // Leaves the banks of mist out where they would lie through the caves.
+ const NO_MIST_INSIDE = [
+-  "if (vPlace.y < 14.0 && vPlace.x > -8.0 && vPlace.x < 42.0 && vPlace.z > 63.0 && vPlace.z < 107.0) { alpha = 0.0; }",
+-  "    if (vPlace.y < 22.0 && vPlace.x > 86.0 && vPlace.x < 148.0 && vPlace.z > -140.0 && vPlace.z < -96.0) { alpha = 0.0; }",
++  "if (vPlace.y < 14.0 && vPlace.x > -8.0 && vPlace.x < 50.0 && vPlace.z > 67.0 && vPlace.z < 116.0) { alpha = 0.0; }",
++  "    if (vPlace.y < 16.0 && vPlace.x > 50.0 && vPlace.x < 112.0 && vPlace.z > 34.0 && vPlace.z < 106.0) { alpha = 0.0; }",
++  "    if (vPlace.y < 24.0 && vPlace.x > 87.0 && vPlace.x < 152.0 && vPlace.z > -136.0 && vPlace.z < 34.0) { alpha = 0.0; }",
+   "    gl_FragColor = vec4(colour, alpha);",
+ ].join("\n");
+ 
+@@ -93,6 +97,17 @@ function findOutdoors(scene, outdoors) {
+   });
+ }
+ 
++// The parts of the caves by the names of their meshes, and the places they can be
++// seen from: [least x, least z] to [most x, most z].
++const CAVE_SIGHTS = [
++  { names: ["around-tunnel"], from: [36, -156], to: [136, -78] },
++  { names: ["around-hall", "around-wood-hall", "around-leaves-hall", "around-things-hall"], from: [84, -142], to: [162, -26] },
++  { names: ["around-passage-far", "around-things-passage"], from: [112, -72], to: [162, 40] },
++  { names: ["around-passage-near"], from: [44, -30], to: [150, 98] },
++  { names: ["around-cavern"], from: [-46, 14], to: [78, 122] },
++  { names: ["around-pool-cave", "around-things-cavern"], from: [4, 56], to: [114, 122] },
++];
++
+ // Shows things or not. By layers, as whoever made them switches `visible`.
+ function showAll(objects, isShown) {
+   for (const object of objects) {
+@@ -105,7 +120,7 @@ function showAll(objects, isShown) {
+ }
+ 
+ // Makes groundAt(x, z, nearY).
+-function makeGroundAt(ground, shade) {
++function makeGroundAt(ground, shade, caveAt) {
+   const answer = { height: 0, kind: "none", still: undefined, ceiling: undefined };
+   return function groundAt(pointX, pointZ, nearY) {
+     let eyeHeight = 400;
+@@ -153,9 +168,10 @@ export async function buildAround(THREE, options) {
+   const lights = findLights(pond);
+ 
+   const pictures = await paintPictures(THREE, quality, breathe);
+-  const shared = makeShared(THREE, pictures);
++  const caveAir = paintCaveAir(THREE);
++  const shared = makeShared(THREE, pictures, caveAir);
+   const materials = {};
+-  for (const kind of ["stone", "land", "wood", "leaf", "loose", "grass"]) {
++  for (const kind of ["stone", "land", "wood", "leaf", "loose", "grass", "cave", "caveWood", "caveLeaf", "caveGrass", "caveGlow", "caveLoose"]) {
+     materials[kind] = makeBayMaterial(THREE, kind, shared);
+   }
+   onProgress(0.15);
+@@ -190,17 +206,24 @@ export async function buildAround(THREE, options) {
+     keep(cliff, true, "around-cliff", false);
+     await breathe();
+   }
+-  for (const addCave of [addLair, addTunnels]) {
+-    const cave = makeHeap(bodies);
+-    addCave(cave, quality, random);
+-    keep(cave, false, "around-" + addCave.name, false);
+-  }
++  const frame = makeHeap(bodies);
++  addDoorFrame(frame, countFor(quality, 1, 1.7, 3.4));
++  keep(frame, true, "around-door-frame", false);
+   const far = makeHeap(bodies);
+   addFar(far, quality);
+   keep(far, false, "around-far", false);
+   await breathe();
+   onProgress(0.45);
+ 
++  /* The caves. */
++
++  const caves = await buildCaves(THREE, quality, breathe);
++  for (const piece of caves.pieces) {
++    const mesh = new THREE.Mesh(piece.geometry, materials.cave);
++    mesh.name = piece.name;
++    group.add(mesh);
++  }
++
+   /* The trees, and the light on everything. */
+ 
+   const shade = await makeShade(bodies, breathe);
+@@ -210,17 +233,24 @@ export async function buildAround(THREE, options) {
+     return Math.max(ground.heightAt(pointX, pointZ), shade.topAt(pointX, pointZ));
+   }
+   const grove = makeGrove(THREE);
+-  await plantTrees(THREE, { grove, random, quality, groundOf, lairFloor: lairFloorAt(128, -124), breathe });
++  await plantTrees(THREE, { grove, random, quality, groundOf, hallFloor: caves.floorAt, breathe });
+   for (const spot of grove.crownSpots) {
+-    if (spot[1] > 0) {
++    // Not those in the hall, which stand under the cliff.
++    if (spot[1] > 0 && !caves.isInside(spot[0], spot[1], spot[2])) {
+       shade.addCrown(spot[0], spot[1], spot[2], spot[3], spot[4]);
+     }
+   }
+-  for (const kind of ["great", "small"]) {
++  for (const kind of ["great", "small", "hall"]) {
+     const [wood, leaves] = await grove.finish(kind, shade, breathe);
+-    for (const [geometry, material, name] of [[wood, materials.wood, "around-wood"], [leaves, materials.leaf, "around-leaves"]]) {
++    let kinds = [materials.wood, materials.leaf];
++    let ending = "";
++    if (kind === "hall") {
++      kinds = [materials.caveWood, materials.caveLeaf];
++      ending = "-hall";
++    }
++    for (const [geometry, material, name] of [[wood, kinds[0], "around-wood"], [leaves, kinds[1], "around-leaves"]]) {
+       const mesh = new THREE.Mesh(geometry, material);
+-      mesh.name = name;
++      mesh.name = name + ending;
+       if (kind === "great") {
+         mesh.layers.enable(MIRROR_LAYER);
+       }
+@@ -236,15 +266,6 @@ export async function buildAround(THREE, options) {
+       away = 2.4;
+     }
+     await lightUp(THREE, stone.geometry, shade, breathe, away);
+-    if (stone.name === "around-addLair" || stone.name === "around-addTunnels") {
+-      const position = stone.geometry.getAttribute("position");
+-      const lit = stone.geometry.getAttribute("lit");
+-      for (let index = 0; index < position.count; index += 1) {
+-        const light = caveLightAt(position.getX(index), position.getY(index), position.getZ(index));
+-        lit.setY(index, light[0] * 255);
+-        lit.setZ(index, light[1] * 255);
+-      }
+-    }
+     if (stone.name === "around-far") {
+       stone.geometry.getAttribute("lit").array.fill(255);
+     }
+@@ -269,29 +290,47 @@ export async function buildAround(THREE, options) {
+   const water = makeBayWater(THREE, { heightAt: ground.heightAt, cell: countFor(quality, 3, 4.4, 9), mirrorSize, shared });
+   group.add(water.mesh);
+   water.follow(pond.group.parent);
+-  const lair = group.getObjectByName("around-addLair");
+-  const outdoors = { rain: [] };
+-  water.onEye(function hideOutdoors(eye, scene) {
+-    if (outdoors.rain.length === 0) {
+-      findOutdoors(scene, outdoors);
+-    }
+-    // It doesn't rain under a roof.
+-    const isInCave = eye.z > 66 && eye.z < 108 && eye.x > -6 && eye.x < 42 && eye.y < 14;
+-    const isInLair = eye.x > DOOR.x + 3 && eye.y < LAIR.top && Math.hypot(eye.x - LAIR.x, eye.z - LAIR.z) < 44;
+-    const isUnderHole = Math.hypot(eye.x - LAIR.holeX, eye.z - LAIR.holeZ) < LAIR.holeRadius;
+-    showAll(outdoors.rain, !isInCave && (!isInLair || isUnderHole));
+-    // Nothing of the chamber shows from the bay but through its door.
+-    lair.visible = Math.hypot(eye.x - LAIR.x, eye.z - LAIR.z) < 82;
+-  });
+   // Says whether no rock stands at a place.
+   function isFree(pointX, pointZ) {
+     return shade.topAt(pointX, pointZ) < ground.heightAt(pointX, pointZ) + 0.1;
+   }
+   const grass = await addLoose(THREE, { group, random, quality, ground, materials, isFree, breathe });
+   const shards = group.getObjectByName("around-shards");
+-  const ferns = await addPetals(THREE, { group, random, quality, materials, cliffs: stones.filter((stone) => { return stone.name === "around-cliff"; }), breathe });
+-  const shaft = makeShaft(THREE, shared);
+-  group.add(shaft);
++  const rocks = stones.filter((stone) => { return stone.name === "around-cliff" || stone.name === "around-door-frame"; });
++  const ferns = await addFerns(THREE, { group, random, quality, materials, rocks: rocks.map((stone) => { return stone.geometry; }), breathe });
++  // Everything there is so far, but for the caves, lies under the open sky.
++  const pieceNames = caves.pieces.map((piece) => { return piece.name; });
++  const openThings = group.children.filter((child) => {
++    return !pieceNames.includes(child.name) && !child.name.endsWith("-hall") && child !== water.mesh;
++  });
++  const inside = await addCaveThings(THREE, { group, random, quality, materials, shared, floorAt: caves.floorAt, breathe });
++  // The parts of the caves, each with where it can be seen from: least and most
++  // x, least and most z.
++  const sights = CAVE_SIGHTS.map((sight) => {
++    return { ...sight, objects: sight.names.map((name) => { return group.getObjectByName(name); }) };
++  });
++  const outdoors = { rain: [] };
++  water.onEye(function hideUnseen(eye, scene) {
++    if (outdoors.rain.length === 0) {
++      findOutdoors(scene, outdoors);
++    }
++    // It doesn't rain under a roof.
++    const isIn = caves.isInside(eye.x, eye.y, eye.z);
++    showAll(outdoors.rain, !isIn);
++    // From deep inside nothing of the bay shows, but for the cliff's edge through
++    // the hole in the hall's roof.
++    const isInHall = isIn && eye.x > 113 && eye.z > -106 && eye.z < -44;
++    const isDeep = isInHall || (isIn && (eye.x > 112 || (eye.x > 26 && eye.z > 92) || (eye.x > 46 && eye.z > 0)));
++    for (const thing of openThings) {
++      thing.visible = !isDeep || (isInHall && thing.name === "around-cliff");
++    }
++    for (const sight of sights) {
++      const isSeen = eye.x > sight.from[0] && eye.x < sight.to[0] && eye.z > sight.from[1] && eye.z < sight.to[1];
++      for (const thing of sight.objects) {
++        thing.visible = isSeen;
++      }
++    }
++  });
+   onProgress(1);
+ 
+   // Hands the pond's light on to the shaders. The numbers bring the stone and
+@@ -306,7 +345,7 @@ export async function buildAround(THREE, options) {
+   return {
+     group,
+     sheets: [],
+-    groundAt: makeGroundAt(ground, shade),
++    groundAt: makeGroundAt(ground, shade, caves.caveAt),
+     groundReach: 200,
+     // Moves the leaves and the mist and follows the weather's light. `weather`
+     // is weather.js's snapshot, or null for a clear day.
+@@ -336,13 +375,13 @@ export async function buildAround(THREE, options) {
+         return;
+       }
+       water.dropMirror();
+-      for (const plants of [grass, ferns]) {
++      for (const plants of [grass, ferns, ...inside.thin]) {
+         plants.count = Math.ceil(plants.count * 0.25);
+       }
+       shards.count = Math.ceil(shards.count * 0.2);
+       // Every second leaf goes; each is a card of two triangles.
+       group.traverse(function thin(object) {
+-        if (object.name === "around-leaves" && object.geometry.userData.isThin !== true) {
++        if (object.name.startsWith("around-leaves") && object.geometry.userData.isThin !== true) {
+           object.geometry.userData.isThin = true;
+           const kept = Array.from(object.geometry.getIndex().array).filter((corner, place) => {
+             return Math.floor(place / 6) % 2 === 0;
+@@ -356,7 +395,7 @@ export async function buildAround(THREE, options) {
+     },
+     dispose() {
+       water.dispose();
+-      for (const picture of [pictures.rock, pictures.mud, pictures.bark, pictures.leaves, pictures.plates, pictures.blades, shared.groundLight.value, shared.cornerNumbers.value]) {
++      for (const picture of [pictures.rock, pictures.mud, pictures.bark, pictures.leaves, pictures.plates, pictures.blades, shared.groundLight.value, shared.cornerNumbers.value, ...caveAir]) {
+         picture.dispose();
+       }
+       disposeAround(group);
+diff --git a/main-site/js/explore/water-places.js b/main-site/js/explore/water-places.js
+index 4f36bfe..3df2b42 100644
+--- a/main-site/js/explore/water-places.js
++++ b/main-site/js/explore/water-places.js
+@@ -97,6 +97,10 @@ const POOLS = {
+     { x: -122, z: 126, radiusX: 6, radiusZ: 11, height: -0.1 },
+     { x: -138, z: 174, radiusX: 45, radiusZ: 33, height: -0.1 },
+   ],
++  "drowned-wishes": [
++    // The pool of glowing plants in the caves.
++    { x: 73, z: 88, radiusX: 14, radiusZ: 10, height: 0.6 },
++  ],
+   "sunken-lair": [
+     // The dark pool on the mossy shelf.
+     { x: 28, z: -178, radiusX: 13, radiusZ: 8.4, height: 15.5 },

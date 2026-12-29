@@ -1847,6 +1847,279 @@ index 0000000..af5028c
 +  addDrum(made, level, -28.6, heightAt(-28.6, 51.6), 51.6, 0.32, 0.95, IRON);
 +  addDrum(made, level, -38.8, heightAt(-38.8, 62.6), 62.4, 0.32, 0.95, WHITE);
 +}
+diff --git a/main-site/js/explore/ponds/the-farm-around-grass.js b/main-site/js/explore/ponds/the-farm-around-grass.js
+new file mode 100644
+index 0000000..943e3c4
+--- /dev/null
++++ b/main-site/js/explore/ponds/the-farm-around-grass.js
+@@ -0,0 +1,267 @@
++// Explore: the grass, clover and dandelions of the Farm, which cover the ground closely
++// wherever nobody drives or walks.
++//
++// A meadow for the whole farm would be far too much to draw. So the thick grass goes along
++// with you: the ground is divided into squares, each with tufts that always stand in the
++// same places, and only the squares close to the camera and in front of it are filled.
++// Tufts shrink into the ground toward the edge of that round, each at its own distance, so
++// nothing pops up. Further off stand larger tufts that stay where they are, and the ground
++// itself is painted as turf (the-farm-around-turf.js).
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { countFor } from "../../fishing/scene-parts.js";
++import { fractalNoise, smoothStep } from "../../fishing/scene-terrain.js";
++import { distanceToPath, placeInSectors } from "./around-kit.js";
++import { DITCH, DITCH_HALF, bareShare, cloverShare, insideCliff } from "./the-farm-around-land.js";
++import { CELL } from "./the-farm-around-look.js";
++
++const SEED = 341;
++// The side of a square of the meadow (metres).
++const SQUARE = 3;
++// The meadow is filled again when the camera has moved this far (metres) or turned this
++// much (radians).
++const STEP = 1.2;
++const TURN = 0.2;
++// Squares that were worked out are kept, up to this many.
++const MOST_SQUARES = 1600;
++// The numbers kept for each tuft: x, y, z, turn, width, height, reach, kind, red, green, blue.
++const TUFT_NUMBERS = 11;
++// The kinds of tufts, by where they are on the picture of plants.
++const KINDS = [CELL.grass, CELL.flowers, CELL.clover];
++
++// A tuft, 1 high and 1 wide: `cards` cards that stand beside each other and lean outward
++// all ways, so that it looks round from every side.
++function tuftGeometry(THREE, cards) {
++  const positions = [];
++  const normals = [];
++  const uvs = [];
++  const colours = [];
++  const gives = [];
++  const indices = [];
++  const [left, foot, right, top] = KINDS[0];
++  for (let card = 0; card < cards; card += 1) {
++    const angle = (card / cards) * Math.PI * 2 + 0.3;
++    const wayX = Math.cos(angle);
++    const wayZ = Math.sin(angle);
++    // Across the way that it leans to, a little askew.
++    const sideX = -Math.sin(angle + 0.35) * 0.5;
++    const sideZ = Math.cos(angle + 0.35) * 0.5;
++    const first = positions.length / 3;
++    for (const [side, up] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) {
++      const out = 0.1 + 0.2 * up;
++      positions.push(wayX * out + sideX * side, up, wayZ * out + sideZ * side);
++      normals.push(wayX * 0.25, 1, wayZ * 0.25);
++      colours.push(0.74 + 0.34 * up, 0.76 + 0.32 * up, 0.74 + 0.34 * up);
++      gives.push(up * 0.05);
++    }
++    uvs.push(left, foot, right, foot, right, top, left, top);
++    indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
++  }
++  const geometry = new THREE.BufferGeometry();
++  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
++  geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
++  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
++  geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colours), 3));
++  geometry.setAttribute("give", new THREE.BufferAttribute(new Float32Array(gives), 1));
++  geometry.setIndex(indices);
++  geometry.computeBoundingSphere();
++  return geometry;
++}
++
++// What grows at a place: { tall (metres), kind (a number of KINDS), light, dry }, or null
++// where nothing does. `random` is the square's own.
++function growthAt(random, pointX, pointZ, height, isBuiltOn) {
++  const inside = insideCliff(pointX, pointZ);
++  const bare = bareShare(pointX, pointZ);
++  if (height === null || height < 0.12 || (inside > -0.7 && inside < 7) || random() < bare * 2.4 - 0.1 || isBuiltOn(pointX, pointZ)) {
++    return null;
++  }
++  const clover = cloverShare(pointX, pointZ);
++  const patch = fractalNoise(pointX * 0.22 + 11, pointZ * 0.22 + 4, SEED, 2);
++  const byWater = smoothStep(DITCH_HALF + 2.8, DITCH_HALF + 1, distanceToPath(DITCH, pointX, pointZ));
++  const long = smoothStep(0.46, 0.66, patch);
++  // Short turf nearly everywhere, long pale grass in clumps, clover in patches.
++  let tall = (0.12 + 0.12 * random() + (0.16 + 0.42 * random()) * long) * (1 + 1.1 * byWater);
++  let kind = 0;
++  if (random() < clover * 1.2 - 0.12) {
++    kind = 2;
++    tall = 0.09 + 0.12 * random();
++  } else if (random() < 0.07 + 0.12 * smoothStep(0.5, 0.36, patch)) {
++    kind = 1;
++    tall = Math.min(tall, 0.2 + 0.12 * random());
++  }
++  return { tall: tall * (1 - 0.4 * bare), kind, light: 0.62 + 0.26 * random() - 0.12 * clover, dry: 0.4 + 0.6 * long };
++}
++
++// Works out the tufts of one square.
++function fillSquare(column, row, density, heightAt, isBuiltOn) {
++  const random = seededRandom((column + 4000) * 8191 + (row + 4000) * 127 + SEED);
++  const tufts = [];
++  const count = Math.round(density * SQUARE * SQUARE);
++  for (let tuft = 0; tuft < count; tuft += 1) {
++    const x = (column + random()) * SQUARE;
++    const z = (row + random()) * SQUARE;
++    const height = heightAt(x, z);
++    const growth = growthAt(random, x, z, height, isBuiltOn);
++    if (growth !== null) {
++      let wide = 0.26 + growth.tall * 0.95;
++      if (growth.kind === 2) {
++        wide = 0.3 + growth.tall * 1.2;
++      }
++      const { light, dry } = growth;
++      // The earlier ones of a square are seen from the furthest off.
++      const reach = 0.5 + 0.5 * (1 - tuft / count);
++      tufts.push(x, height - 0.02, z, random() * 6.283, wide, growth.tall, reach, growth.kind, light * (0.9 + 0.16 * dry), light, light * (0.8 + 0.1 * dry));
++    }
++  }
++  return new Float32Array(tufts);
++}
++
++// The meadow that goes along with the camera. Returns { mesh, follow(camera), thinOut() }:
++// call follow() for each picture.
++export function makeMeadow(THREE, { quality, heightAt, isBuiltOn, material, reach }) {
++  let density = countFor(quality, 15, 9.5, 7.5);
++  const most = countFor(quality, 9000, 4200, 1500);
++  const geometry = tuftGeometry(THREE, countFor(quality, 3, 3, 2));
++  const kindPlaces = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
++  kindPlaces.setUsage(THREE.DynamicDrawUsage);
++  geometry.setAttribute("tuftKind", kindPlaces);
++  const mesh = new THREE.InstancedMesh(geometry, material, most);
++  mesh.name = "around-meadow";
++  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
++  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
++  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
++  mesh.count = 0;
++  mesh.frustumCulled = false;
++  mesh.receiveShadow = true;
++  const squares = new Map();
++  const seenFrom = { x: Infinity, y: 0, z: 0, heading: 0 };
++  const way = new THREE.Vector3();
++
++  // The tufts of a square, worked out the first time that they are wanted.
++  function squareAt(column, row) {
++    const key = column + "," + row;
++    if (!squares.has(key)) {
++      if (squares.size > MOST_SQUARES) {
++        squares.clear();
++      }
++      squares.set(key, fillSquare(column, row, density, heightAt, isBuiltOn));
++    }
++    return squares.get(key);
++  }
++
++  // Writes one tuft into the lists that are drawn.
++  function put(slot, tufts, from) {
++    const turn = tufts[from + 3];
++    const wide = tufts[from + 4];
++    const matrix = mesh.instanceMatrix.array;
++    const first = slot * 16;
++    matrix.fill(0, first, first + 16);
++    matrix[first] = Math.cos(turn) * wide;
++    matrix[first + 2] = -Math.sin(turn) * wide;
++    matrix[first + 5] = tufts[from + 5];
++    matrix[first + 8] = Math.sin(turn) * wide;
++    matrix[first + 10] = Math.cos(turn) * wide;
++    matrix[first + 12] = tufts[from];
++    matrix[first + 13] = tufts[from + 1];
++    matrix[first + 14] = tufts[from + 2];
++    matrix[first + 15] = 1;
++    const kind = KINDS[tufts[from + 7]];
++    kindPlaces.array[slot * 3] = kind[0] - KINDS[0][0];
++    kindPlaces.array[slot * 3 + 1] = kind[1] - KINDS[0][1];
++    kindPlaces.array[slot * 3 + 2] = tufts[from + 6] * reach;
++    mesh.instanceColor.array.set(tufts.subarray(from + 8, from + TUFT_NUMBERS), slot * 3);
++  }
++
++  // Fills the squares round the camera again.
++  function fill(eye) {
++    let count = 0;
++    const around = Math.ceil(reach / SQUARE);
++    const middleColumn = Math.floor(eye.x / SQUARE);
++    const middleRow = Math.floor(eye.z / SQUARE);
++    const headX = Math.cos(seenFrom.heading);
++    const headZ = Math.sin(seenFrom.heading);
++    for (let row = middleRow - around; row <= middleRow + around; row += 1) {
++      for (let column = middleColumn - around; column <= middleColumn + around; column += 1) {
++        const offsetX = (column + 0.5) * SQUARE - eye.x;
++        const offsetZ = (row + 0.5) * SQUARE - eye.z;
++        const isBehind = offsetX * headX + offsetZ * headZ < -SQUARE * 1.6 - Math.max(0, eye.y - 4);
++        if (!isBehind && Math.hypot(offsetX, offsetZ) < reach + SQUARE) {
++          const tufts = squareAt(column, row);
++          for (let from = 0; from < tufts.length && count < most; from += TUFT_NUMBERS) {
++            const away = Math.hypot(tufts[from] - eye.x, tufts[from + 1] - eye.y, tufts[from + 2] - eye.z);
++            if (away < tufts[from + 6] * reach + STEP) {
++              put(count, tufts, from);
++              count += 1;
++            }
++          }
++        }
++      }
++    }
++    mesh.count = count;
++    mesh.instanceMatrix.needsUpdate = true;
++    mesh.instanceColor.needsUpdate = true;
++    kindPlaces.needsUpdate = true;
++  }
++
++  return {
++    mesh,
++    follow(camera) {
++      camera.getWorldDirection(way);
++      const eye = camera.position;
++      let heading = seenFrom.heading;
++      if (Math.hypot(way.x, way.z) > 0.2) {
++        heading = Math.atan2(way.z, way.x);
++      }
++      const turned = Math.abs(Math.atan2(Math.sin(heading - seenFrom.heading), Math.cos(heading - seenFrom.heading)));
++      if (Math.hypot(eye.x - seenFrom.x, eye.y - seenFrom.y, eye.z - seenFrom.z) > STEP * 0.8 || turned > TURN) {
++        Object.assign(seenFrom, { x: eye.x, y: eye.y, z: eye.z, heading });
++        fill(eye);
++      }
++    },
++    // Fewer tufts, for a device that turns out to be slow.
++    thinOut() {
++      density *= 0.5;
++      squares.clear();
++      seenFrom.x = Infinity;
++    },
++  };
++}
++
++// The larger tufts further off, which stay where they are. Returns their meshes.
++export function addFarTufts(THREE, { group, quality, random, heightAt, isBuiltOn, material, centre }) {
++  const tufts = [];
++  const wanted = countFor(quality, 5200, 2100, 850);
++  for (let attempt = 0; attempt < wanted * 6 && tufts.length < wanted; attempt += 1) {
++    let x = -122 + random() * 130;
++    let z = -36 + random() * 184;
++    if (attempt % 3 === 0) {
++      x = -72 + random() * 70;
++      z = -10 + random() * 78;
++    }
++    if (attempt % 6 === 1) {
++      x = -104 + random() * 76;
++      z = 92 + random() * 46;
++    }
++    // Some of it grows right of the jetty and up in the wood on the cliff.
++    if (attempt % 6 === 2) {
++      x = 4 + random() * 98;
++      z = -20 + random() * 122;
++    }
++    const inside = insideCliff(x, z);
++    const height = heightAt(x, z);
++    const patch = fractalNoise(x * 0.22 + 11, z * 0.22 + 4, SEED, 2);
++    if (height > 0.12 && patch > 0.36 && (inside < -0.7 || inside > 10) && !isBuiltOn(x, z) && bareShare(x, z) < 0.3) {
++      const byWater = smoothStep(DITCH_HALF + 2.6, DITCH_HALF + 1, distanceToPath(DITCH, x, z));
++      const tall = (0.18 + 0.12 * random() + (0.14 + 0.3 * random()) * smoothStep(0.46, 0.66, patch)) * (1 + 1.3 * byWater);
++      const tone = 0.58 + random() * 0.24;
++      const wide = 0.44 + tall * 1.5;
++      tufts.push({ x, y: height - 0.02, z, sx: wide, sy: tall, sz: wide, rotation: random() * 6.283, colour: new THREE.Color(tone * (0.94 + random() * 0.14), tone, tone * 0.86) });
++    }
++  }
++  const meshes = placeInSectors(THREE, group, tuftGeometry(THREE, 2), material, tufts, countFor(quality, 4, 3, 2), centre);
++  for (const mesh of meshes) {
++    mesh.name = "around-grass";
++  }
++  return meshes;
++}
 diff --git a/main-site/js/explore/ponds/the-farm-around-hangar.js b/main-site/js/explore/ponds/the-farm-around-hangar.js
 new file mode 100644
 index 0000000..f41e0df
@@ -4697,6 +4970,157 @@ index 0000000..c13a5c8
 +  addPorchThings(THREE, farm, made, random, level, ground);
 +  stand();
 +}
+diff --git a/main-site/js/explore/ponds/the-farm-around-regions.js b/main-site/js/explore/ponds/the-farm-around-regions.js
+new file mode 100644
+index 0000000..d8b78d0
+--- /dev/null
++++ b/main-site/js/explore/ponds/the-farm-around-regions.js
+@@ -0,0 +1,145 @@
++// Explore: how everything that was built at the Farm is shared out over several
++// meshes, so that a phone or a slow computer only draws what can be seen. Each part of
++// the farm is a region of its own, which is left out while it is behind you, and the
++// small things in it (cups, bolts, tools) are meshes of their own that rest while you
++// are too far away to make them out.
++
++import { leanPile } from "./the-farm-around-parts.js";
++
++// Things shorter than this in every direction are small ones (metres).
++const SMALL = 1.15;
++
++// A pile (around-kit.js) that hands each piece on to the pile of its region and size.
++// `now.region` names the region that is being built.
++function makeSortedPile(THREE, detail, isLean, now) {
++  const piles = new Map();
++  let place = [0, 0, 0];
++  let footShade = 0.35;
++
++  // The pile that a piece belongs to, with its frame set to where the next pieces go.
++  function pileFor(isSmall) {
++    let size = "large";
++    if (isSmall) {
++      size = "small";
++    }
++    const key = now.region + "-" + size;
++    if (!piles.has(key)) {
++      piles.set(key, { pile: leanPile(THREE, detail, isLean), region: now.region, isSmall, place: null, footShade: 0.35 });
++    }
++    const entry = piles.get(key);
++    if (entry.place !== place) {
++      entry.pile.moveTo(...place);
++      entry.place = place;
++    }
++    if (entry.footShade !== footShade) {
++      entry.pile.setFootShade(footShade);
++      entry.footShade = footShade;
++    }
++    return entry.pile;
++  }
++
++  const own = leanPile(THREE, detail, isLean);
++  return {
++    moveTo(...next) {
++      place = next;
++    },
++    setFootShade(share) {
++      footShade = share;
++    },
++    makeRound: own.makeRound,
++    add(geometry, look, isMapped) {
++      geometry.computeBoundingSphere();
++      pileFor(geometry.boundingSphere.radius * 2 < SMALL).add(geometry, look, isMapped);
++    },
++    box(width, height, depth, ...rest) {
++      pileFor(Math.max(width, height, depth) < SMALL).box(width, height, depth, ...rest);
++    },
++    beam(from, to, thickness, look, depth) {
++      const long = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
++      pileFor(long < SMALL).beam(from, to, thickness, look, depth);
++    },
++    round(topRadius, bottomRadius, height, ...rest) {
++      pileFor(Math.max(topRadius * 2, bottomRadius * 2, height) < SMALL).round(topRadius, bottomRadius, height, ...rest);
++    },
++    slab(corners, thickness, look) {
++      const first = corners[0];
++      const reach = Math.max(...corners.map(function away(corner) {
++        return Math.hypot(corner[0] - first[0], corner[1] - first[1], corner[2] - first[2]);
++      }));
++      pileFor(reach < SMALL).slab(corners, thickness, look);
++    },
++    wall(...rest) {
++      pileFor(false).wall(...rest);
++    },
++    // Joins each pile into a mesh. Returns [{ mesh, region, isSmall }].
++    buildAll(material, name) {
++      const built = [];
++      for (const entry of piles.values()) {
++        if (!entry.pile.isEmpty()) {
++          built.push({ mesh: entry.pile.build(material, name + "-" + entry.region), region: entry.region, isSmall: entry.isSmall });
++        }
++      }
++      piles.clear();
++      return built;
++    },
++  };
++}
++
++// The two piles that the farm is built with, sorted by region. `setRegion(name)` says
++// which one the next pieces belong to.
++export function makeRegions(THREE, detail, isLean) {
++  const now = { region: "house" };
++  return {
++    farm: makeSortedPile(THREE, detail, isLean, now),
++    made: makeSortedPile(THREE, detail, isLean, now),
++    setRegion(name) {
++      now.region = name;
++    },
++  };
++}
++
++// Lets the meshes of small things rest while the camera is more than `reach` metres
++// from all of them. Returns a function to call with the camera for each picture.
++export function restSmallThings(built, reach) {
++  const small = built.filter(function isOfSmallThings(entry) {
++    return entry.isSmall;
++  });
++  for (const { mesh } of small) {
++    mesh.geometry.computeBoundingBox();
++  }
++  return function judge(camera) {
++    for (const { mesh } of small) {
++      mesh.visible = mesh.geometry.boundingBox.distanceToPoint(camera.position) < reach;
++    }
++  };
++}
++
++// The pond's own water has very many corners and never leaves itself out. It rests while
++// the camera is so far from the shore that the wide lake hides it, and while it is out of
++// the picture. Returns a function to call with the camera for each picture.
++export function restWater(THREE, reach) {
++  const view = new THREE.Frustum();
++  const both = new THREE.Matrix4();
++  const box = new THREE.Box3();
++  let water = null;
++  return function judge(camera, scene) {
++    if (water === null) {
++      water = scene.getObjectByName("pond-water");
++      if (water === undefined) {
++        water = null;
++        return;
++      }
++      // Rings, foam and splashes lie on the surface, a little above and below it.
++      const surface = water.getObjectByName("water-surface");
++      box.setFromObject(surface);
++      box.min.y -= 1.5;
++      box.max.y += 2;
++    }
++    const aside = Math.max(0, Math.abs(camera.position.x) - 178);
++    const inland = Math.max(0, camera.position.z + 4);
++    const isNear = Math.hypot(aside, inland, camera.position.y) < reach;
++    both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
++    view.setFromProjectionMatrix(both);
++    water.visible = isNear && view.intersectsBox(box);
++  };
++}
 diff --git a/main-site/js/explore/ponds/the-farm-around-rock.js b/main-site/js/explore/ponds/the-farm-around-rock.js
 index b53bd05..8408000 100644
 --- a/main-site/js/explore/ponds/the-farm-around-rock.js
@@ -5817,6 +6241,130 @@ index 63a9a1d..99b224a 100644
    for (let arm = 0; arm < arms; arm += 1) {
      const angle = (arm / arms) * 6.283;
      const outX = Math.sin(angle) * 2.9;
+diff --git a/main-site/js/explore/ponds/the-farm-around-turf.js b/main-site/js/explore/ponds/the-farm-around-turf.js
+new file mode 100644
+index 0000000..8b832a1
+--- /dev/null
++++ b/main-site/js/explore/ponds/the-farm-around-turf.js
+@@ -0,0 +1,118 @@
++// Explore: the two pictures that the ground of the Farm is painted with close by, both
++// seen from straight above and tiling: turf, thousands of short blades lying every way
++// over each other, and clover, a carpet of small leaves in threes. The land's material
++// (the-farm-around-land.js) lays them over the pond's own grass.
++
++import { countFor } from "../../fishing/scene-parts.js";
++import { drawWrapped } from "./around-kit.js";
++
++// A colour between two, as light as `light` says.
++function inkBetween(dark, pale, share, light) {
++  const parts = [];
++  for (let channel = 0; channel < 3; channel += 1) {
++    parts.push(Math.min(255, Math.round((dark[channel] + (pale[channel] - dark[channel]) * share) * light)));
++  }
++  return "rgb(" + parts.join(", ") + ")";
++}
++
++// Blades of grass, dark ones at the bottom, with dry ones and fallen yellow leaves.
++function drawTurf(pen, size, random) {
++  pen.fillStyle = "rgb(58, 66, 32)";
++  pen.fillRect(0, 0, size, size);
++  pen.lineCap = "round";
++  const blades = 5200;
++  for (let blade = 0; blade < blades; blade += 1) {
++    const depth = blade / blades;
++    const x = random() * size;
++    const y = random() * size;
++    const turn = random() * 6.283;
++    const long = size * (0.018 + random() * 0.04);
++    const bend = (random() - 0.5) * long * 0.7;
++    let ink = inkBetween([66, 78, 36], [134, 150, 70], depth * 0.75 + random() * 0.25, 0.82 + random() * 0.3);
++    if (random() < 0.17) {
++      ink = inkBetween([112, 104, 62], [190, 180, 116], depth, 0.86 + random() * 0.2);
++    }
++    const thick = size * (0.0022 + random() * 0.0026);
++    drawWrapped(pen, size, function drawBlade() {
++      pen.strokeStyle = ink;
++      pen.lineWidth = thick;
++      pen.beginPath();
++      pen.moveTo(x, y);
++      pen.quadraticCurveTo(x + Math.cos(turn) * long * 0.5 - Math.sin(turn) * bend, y + Math.sin(turn) * long * 0.5 + Math.cos(turn) * bend, x + Math.cos(turn) * long, y + Math.sin(turn) * long);
++      pen.stroke();
++    });
++  }
++  for (let leaf = 0; leaf < 34; leaf += 1) {
++    const x = random() * size;
++    const y = random() * size;
++    const turn = random() * 3.14;
++    const ink = inkBetween([150, 122, 50], [214, 190, 84], random(), 1);
++    drawWrapped(pen, size, function drawLeaf() {
++      pen.fillStyle = ink;
++      pen.beginPath();
++      pen.ellipse(x, y, size * 0.0085, size * 0.0048, turn, 0, 6.283);
++      pen.fill();
++    });
++  }
++}
++
++// Clover from above: round leaves in threes with a pale mark, dark gaps between them.
++function drawClover(pen, size, random) {
++  pen.fillStyle = "rgb(40, 52, 24)";
++  pen.fillRect(0, 0, size, size);
++  const plants = 1500;
++  for (let plant = 0; plant < plants; plant += 1) {
++    const depth = plant / plants;
++    const x = random() * size;
++    const y = random() * size;
++    const turn = random() * 6.283;
++    const large = size * (0.0085 + random() * 0.0075);
++    const ink = inkBetween([56, 76, 32], [146, 170, 74], depth * 0.8 + random() * 0.2, 0.86 + random() * 0.24);
++    const mark = inkBetween([80, 100, 48], [176, 194, 112], depth, 1);
++    drawWrapped(pen, size, function drawPlant() {
++      for (let part = 0; part < 3; part += 1) {
++        const heading = turn + part * 2.094;
++        const middleX = x + Math.cos(heading) * large;
++        const middleY = y + Math.sin(heading) * large;
++        pen.fillStyle = ink;
++        pen.beginPath();
++        pen.ellipse(middleX, middleY, large, large * 0.86, heading, 0, 6.283);
++        pen.fill();
++        pen.strokeStyle = mark;
++        pen.lineWidth = large * 0.17;
++        pen.beginPath();
++        pen.moveTo(x, y);
++        pen.lineTo(middleX + Math.cos(heading) * large * 0.7, middleY + Math.sin(heading) * large * 0.7);
++        pen.stroke();
++      }
++    });
++  }
++}
++
++// Paints both. Resolves to { turf, clover, dispose() }.
++export async function paintTurf(THREE, quality, random, breathe) {
++  const size = countFor(quality, 1024, 512, 512);
++  const textures = [];
++  for (const draw of [drawTurf, drawClover]) {
++    const canvas = document.createElement("canvas");
++    canvas.width = size;
++    canvas.height = size;
++    draw(canvas.getContext("2d"), size, random);
++    const texture = new THREE.CanvasTexture(canvas);
++    texture.colorSpace = THREE.SRGBColorSpace;
++    texture.wrapS = THREE.RepeatWrapping;
++    texture.wrapT = THREE.RepeatWrapping;
++    texture.anisotropy = countFor(quality, 8, 4, 2);
++    textures.push(texture);
++    await breathe();
++  }
++  return {
++    turf: textures[0],
++    clover: textures[1],
++    dispose() {
++      for (const texture of textures) {
++        texture.dispose();
++      }
++    },
++  };
++}
 diff --git a/main-site/js/explore/ponds/the-farm-around-yard.js b/main-site/js/explore/ponds/the-farm-around-yard.js
 index f9ff873..4d48c96 100644
 --- a/main-site/js/explore/ponds/the-farm-around-yard.js
