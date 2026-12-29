@@ -43,10 +43,10 @@ index 8abd385..3ed34b4 100644
      isOpen: true,
 diff --git a/main-site/js/explore/rooms/tower-two-annex-down.js b/main-site/js/explore/rooms/tower-two-annex-down.js
 new file mode 100644
-index 0000000..b11252f
+index 0000000..34a4fab
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-annex-down.js
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,436 @@
 +// Explore: the way down to the Annex of the Tower of Destiny 2: from the steel door behind
 +// the Bazaar over worn steps to a landing of teal tiles, past folding gates and closed
 +// shops, through the yellow room, down the long steel stairs and through the white passage.
@@ -88,6 +88,11 @@ index 0000000..b11252f
 +  holed(w, walls.south, [0, wide, floor - 0.1, top], [[...doorway, floor, floor + 2.9]], PANEL);
 +  for (const u of doorway) {
 +    lump(w, walls.south, [u - 0.24, u + 0.24, floor, floor + 3.1], 0, 0.34, STEEL);
++  }
++  // The feet of the frame are closed towards the yard: one would look into them there, down
++  // to the floor they stand on.
++  for (const u of [doorway[0], doorway[1] - 0.24]) {
++    patch(w, walls.south, [u, u + 0.24, floor, floor + 2.9], STEEL);
 +  }
 +  lump(w, walls.south, [doorway[0] - 0.24, doorway[1] + 0.24, floor + 2.9, floor + 3.2], 0, 0.36, STEEL);
 +  // The leaf has slid to the side: a grey plate with a small window and a red mark.
@@ -419,10 +424,14 @@ index 0000000..b11252f
 +    bowRail(w, [[x, high, back + 0.2], [x, high, back + 0.6], [x, mid, half - 0.5], [x, mid, half - 0.1]], ORANGE);
 +    bowRail(w, [[x, mid, half + 0.1], [x, mid, half + 0.5], [x, low, front - 0.05]], ORANGE);
 +  }
-+  // Pipes go down along the left wall and bend over the landing.
++  // Pipes go down along the left wall, bend over the landing, and turn into the wall behind
++  // a round collar before they reach the doorway.
++  const steel = look("steel", [0.66, 0.56, 0.34], OPEN);
 +  for (let index = 0; index < 3; index += 1) {
 +    const y = 2.9 - index * 0.26;
-+    w.pipe([[right - 0.24, high + y, back], [right - 0.24, high + y, back + 0.8], [right - 0.24, mid + y, half - 0.4], [right - 0.24 - 0.3 * index, mid + y - 0.1, half + 0.5], [right - 0.24, low + y, front]], 0.1, look("steel", [0.66, 0.56, 0.34], OPEN), [5, 6, 9][w.detail]);
++    const endY = low + y + ((mid - low) * 1.2) / (front - half - 0.5);
++    w.pipe([[right - 0.24, high + y, back], [right - 0.24, high + y, back + 0.8], [right - 0.24, mid + y, half - 0.4], [right - 0.24 - 0.3 * index, mid + y - 0.1, half + 0.5], [right - 0.24, endY + 0.18, front - 1.5], [right + 0.06, endY, front - 1.2]], 0.1, steel, [5, 6, 9][w.detail]);
++    w.turned([right + 0.02, endY, front - 1.2], [-1, 0, 0], [[0, 0.17], [0.1, 0.17], [0.11, 0.09]], [7, 9, 14][w.detail], steel);
 +  }
 +}
 +
@@ -1135,7 +1144,7 @@ index 0000000..13b7354
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-annex-plan.js b/main-site/js/explore/rooms/tower-two-annex-plan.js
 new file mode 100644
-index 0000000..ce83a56
+index 0000000..e04c562
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-annex-plan.js
 @@ -0,0 +1,206 @@
@@ -1317,10 +1326,10 @@ index 0000000..ce83a56
 +  { part: "tiles", at: [-141, -14, -35], reach: 8, colour: [1, 0.42, 0.24], strength: 0.48 },
 +  { part: "tiles", at: [-141, -13.6, -41], reach: 7, colour: [1, 0.5, 0.3], strength: 0.3 },
 +  { part: "tiles", at: [-145.4, -13, -38.1], reach: 8, colour: [0.7, 0.9, 0.86], strength: 0.48 },
-+  { part: "forge", at: [-169, -11.6, -38.1], reach: 17, colour: [0.72, 0.94, 0.92], strength: 1.91 },
-+  { part: "forge", at: [-157, -12.2, -38.1], reach: 13, colour: [0.95, 0.96, 1], strength: 1.69 },
-+  { part: "forge", at: [-159, -13, -25.6], reach: 13, colour: [1, 0.86, 0.86], strength: 0.85 },
-+  { part: "forge", at: [-159, -13, -50.4], reach: 13, colour: [1, 0.86, 0.86], strength: 0.85 },
++  { part: "forge", at: [-169, -11.6, -38.1], reach: 17, colour: [0.72, 0.94, 0.92], strength: 1.3 },
++  { part: "forge", at: [-157, -12.2, -38.1], reach: 13, colour: [0.95, 0.96, 1], strength: 0.9 },
++  { part: "forge", at: [-159, -13, -25.6], reach: 13, colour: [1, 0.86, 0.86], strength: 0.6 },
++  { part: "forge", at: [-159, -13, -50.4], reach: 13, colour: [1, 0.86, 0.86], strength: 0.6 },
 +  { part: "forge", at: [-174, -13, -24.6], reach: 13, colour: [1, 0.8, 0.82], strength: 0.55 },
 +  { part: "forge", at: [-174, -13, -51], reach: 13, colour: [1, 0.8, 0.82], strength: 0.55 },
 +  { part: "blue", at: [-124, -12.8, -24], reach: 10, colour: [0.46, 0.68, 1], strength: 0.29 },
@@ -3632,7 +3641,7 @@ index 0000000..fb82170
 +`;
 diff --git a/main-site/js/explore/rooms/tower-two-bazaar-side.js b/main-site/js/explore/rooms/tower-two-bazaar-side.js
 new file mode 100644
-index 0000000..83b740f
+index 0000000..24bbd99
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-bazaar-side.js
 @@ -0,0 +1,179 @@
@@ -3663,7 +3672,7 @@ index 0000000..83b740f
 +  const { left, right, back, door, doorTop } = SIDE_YARD;
 +  const front = BAZAAR.back;
 +  const open = 0.3;
-+  slab(w, left, right, back, front, STREET, look("bazaarFlags", [0.4, 0.2, 0.15], open));
++  slab(w, left, right, back, front, STREET, look("bazaarFlags", [0.36, 0.24, 0.2], open));
 +  w.box([(left + right) / 2, STREET + 0.02, front], [right - left, 0.05, 0.3], HUES.kerb(), "bottom");
 +  const west = plane([left, 0, front], [0, -1]);
 +  const east = plane([right, 0, back], [0, 1]);
@@ -3672,7 +3681,7 @@ index 0000000..83b740f
 +  greenWall(w, (u, v, d = 0) => {
 +    return east(u + 5, v, d);
 +  }, SEATS.back - back - 5, 811, { out: [-1, 0, 0] });
-+  const stained = look("lime", [0.46, 0.3, 0.24], open);
++  const stained = look("lime", [0.45, 0.37, 0.32], open);
 +  patch(w, west, [long - 5, long, STREET, TOP], stained);
 +  patch(w, east, [0, 5, STREET, TOP], stained);
 +  // Between the seats and the yard there are only posts, and wooden ones stand on the
@@ -4070,7 +4079,7 @@ index 0000000..a4716f7
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-bazaar-yard.js b/main-site/js/explore/rooms/tower-two-bazaar-yard.js
 new file mode 100644
-index 0000000..e46f91f
+index 0000000..e007a90
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-bazaar-yard.js
 @@ -0,0 +1,330 @@
@@ -4282,6 +4291,8 @@ index 0000000..e46f91f
 +  slab(w, left, right, back, front, LOW, look("bazaarFlags", [0.3, 0.23, 0.2], open));
 +  // The south: arches of dark wood; the second from the east stands open.
 +  const south = plane([right, 0, front], [-1, 0]);
++  // The same wall seen from the City.
++  const outside = plane([right, 0, front + 0.3], [-1, 0]);
 +  const dark = look("lime", [0.3, 0.2, 0.15], open);
 +  const bays = 6;
 +  const bay = wide / bays;
@@ -4289,18 +4300,16 @@ index 0000000..e46f91f
 +  for (let index = 0; index < bays; index += 1) {
 +    const at = bay * (index + 0.5);
 +    const cell = [bay * index, bay * (index + 1), LOW, beamTop];
-+    if (index === 1) {
-+      archWall(w, south, cell, { at, half, spring: LOW + high - half }, dark, { deep: 0.4, side: timber });
-+      latticeDoor(w, south, [at, LOW], half, high, { open, isOpen: true });
-+    } else {
-+      patch(w, south, cell, dark, -0.02);
-+      latticeDoor(w, south, [at, LOW], half, high, { open: 0.8 });
-+      // Daylight comes in through the holes over most of the doors.
-+      patch(w, south, [at - half * 0.62, at + half * 0.62, LOW + 1.3, LOW + 2.2], look("lamp", [0.72, 0.8, 1], 0.4), 0.052);
-+      archBand(w, south, { at, spring: LOW + high - half }, 0.02, half * 0.7, 0.056, look("lamp", [1, 0.62, 0.3], 0.4), 0.002);
-+    }
++    // Two faces with the thickness of a wall between them, and a real opening in each bay:
++    // the daylight comes in through the lattices.
++    const arch = { at, half, spring: LOW + high - half };
++    archWall(w, south, cell, arch, dark, { deep: 0.3, side: timber });
++    archWall(w, outside, cell, arch, HUES.clay(), { deep: 0 });
++    latticeDoor(w, south, [at, LOW], half, high, { open, isOpen: index === 1 });
++    archBand(w, outside, arch, half + 0.02, half + 0.34, -0.22, HUES.carved(), -0.2);
 +    lump(w, south, [bay * index - 0.18, bay * index + 0.18, LOW, beamTop], 0, 0.36, timber);
 +  }
++  lump(w, outside, [0, wide, beamTop - 0.02, beamTop + 0.24], 0.42, -0.24, HUES.kerb());
 +  // The east: dark arches with shelves and sacks. The west is all shelves.
 +  const east = plane([right, 0, back], [0, 1]);
 +  const deep = front - back;
@@ -4405,7 +4414,7 @@ index 0000000..e46f91f
 +  return shine;
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-bazaar.js b/main-site/js/explore/rooms/tower-two-bazaar.js
-index bbcceaa..2eca305 100644
+index bbcceaa..03916e0 100644
 --- a/main-site/js/explore/rooms/tower-two-bazaar.js
 +++ b/main-site/js/explore/rooms/tower-two-bazaar.js
 @@ -1,357 +1,350 @@
@@ -4490,8 +4499,8 @@ index bbcceaa..2eca305 100644
 +  // Rugs in red and cream before the ramen shop, long drains, and lids of steel.
 +  for (const [x, z, wide, long, turn] of [[-89.6, -21.6, 6.4, 3.4, 0.03], [-94.6, -24, 4, 2, -0.05]]) {
 +    w.within([x, STREET + 0.016, z], [Math.cos(turn), 0, Math.sin(turn)], [0, 1, 0], [-Math.sin(turn), 0, Math.cos(turn)], () => {
-+      w.box([0, 0, 0], [wide, 0.03, long], look("lime", [0.7, 0.12, 0.08]), "bottom");
-+      w.box([0, 0.012, 0], [wide - 0.3, 0.03, long - 0.3], look("rug", [0.72, 0.24, 0.17]), "bottom");
++      w.box([0, 0, 0], [wide, 0.03, long], look("lime", [0.5, 0.14, 0.11]), "bottom");
++      w.box([0, 0.012, 0], [wide - 0.3, 0.03, long - 0.3], look("rug", [0.56, 0.26, 0.22]), "bottom");
 +    });
 +  }
 +  for (const [x, z] of [[-117.4, -23.7], [-104.4, -16.2], [-86, -16.2]]) {
@@ -4720,7 +4729,7 @@ index bbcceaa..2eca305 100644
 +  slab(w, left, way[0], back, bedFront, STREET + 0.01, earth);
 +  slab(w, way[1], right, back, bedFront, STREET + 0.01, earth);
 +  w.quad([left, LAWN, -4], [right, LAWN, -4], [right, STREET + 0.01, bedFront], [left, STREET + 0.01, bedFront], earth, [[left, -4], [right, -4], [right, bedFront], [left, bedFront]]);
-+  slab(w, left, right, -4, front, LAWN, look("lawn", [0.27, 0.34, 0.12]));
++  slab(w, left, right, -4, front, LAWN, look("lawn", [0.22, 0.29, 0.12]));
 +  w.quad([middle - 1.3, LAWN + 0.03, -3.6], [middle + 1.3, LAWN + 0.03, -3.6], [middle + 1.9, STREET + 0.03, bedFront], [middle - 1.9, STREET + 0.03, bedFront], pale, [[0, 0], [2.6, 0], [3.2, 3], [-0.6, 3]]);
 +  // Beds with a white and red kerb, cut slantwise where the way begins.
 +  for (const [from, to, side] of [[left + 0.4, way[0] - 0.4, 1], [way[1] + 0.4, right - 0.8, -1]]) {
@@ -5628,10 +5637,10 @@ index 0000000..249835a
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-climb-plan.js b/main-site/js/explore/rooms/tower-two-climb-plan.js
 new file mode 100644
-index 0000000..f4872b8
+index 0000000..309385e
 --- /dev/null
 +++ b/main-site/js/explore/rooms/tower-two-climb-plan.js
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,116 @@
 +// Explore: the measures of the climb from the Hangar to the Courtyard in the Tower of
 +// Destiny 2, in metres: a shaft with two flights of open steps, an upper hall that runs
 +// north to a balcony, teal stairs back to the west, and a road in the open air. Axes and
@@ -5657,6 +5666,9 @@ index 0000000..f4872b8
 +// The road in the open, and the broad steps from it to the Courtyard at x 30. It grows
 +// wider to the east: the blue wall on its north side ends at `wide` there.
 +export const OPEN_WAY = { left: 30, right: 40, back: -18.8, wide: -26, front: -8.4, steps: 33, middle: -13 };
++
++// The higher block over the shaft, between the level behind Rahool and the Hangar.
++export const SOUTH_BLOCK = { left: 47, front: 33.6, top: 7.6 };
 +
 +// The same box where the Hangar really stands.
 +export function movedBox(box) {
@@ -8610,10 +8622,10 @@ index 0000000..8520984
 +      mirror = 0.1;
 +    }`;
 diff --git a/main-site/js/explore/rooms/tower-two-court.js b/main-site/js/explore/rooms/tower-two-court.js
-index 30f0197..dd8257f 100644
+index 30f0197..d0a5a64 100644
 --- a/main-site/js/explore/rooms/tower-two-court.js
 +++ b/main-site/js/explore/rooms/tower-two-court.js
-@@ -1,11 +1,11 @@
+@@ -1,12 +1,11 @@
 -// Explore: the middle of the Courtyard in the Tower of Destiny 2: its painted floor, the
 -// pit with the black grating, the bridge over the landing, the edge towards the City,
 -// and the balcony where Zavala stands.
@@ -8629,10 +8641,11 @@ index 30f0197..dd8257f 100644
 +import { PAINTS, barrel, ceilingLamp, cone, crate, flags, flatRing, girder, look, lump, parapet, pipes, plane, sign, slab, stairs } from "./tower-two-parts.js";
  
 -const WHITE = look("paving", [0.74, 0.74, 0.72]);
- const NAVY = look("concrete", [0.12, 0.15, 0.25]);
+-const NAVY = look("concrete", [0.12, 0.15, 0.25]);
  
  // The west edge of the sunken bay at this z.
-@@ -14,96 +14,67 @@ function bayEdge(z) {
+ function bayEdge(z) {
+@@ -14,96 +13,67 @@ function bayEdge(z) {
    return BAY.x - Math.sqrt(away);
  }
  
@@ -8778,16 +8791,87 @@ index 30f0197..dd8257f 100644
    }
  }
  
-@@ -142,7 +113,7 @@ export function buildBridge(w) {
+@@ -116,13 +86,13 @@ export function buildBridge(w) {
+   const under = PAINTS.shade(0.3);
+   // Its deck and its dark belly with beams across.
+   slab(w, left - 6, right + 6, back, front, top, look("deck", [0.36, 0.36, 0.38]));
+-  slab(w, left - 1, right + 1, back, front, low + 0.7, under);
+-  for (let index = 0; index <= 11; index += 1) {
++  slab(w, left - 5, right + 5, back, front, low + 0.7, under);
++  for (let index = -1; index <= 12; index += 1) {
+     const x = left + ((right - left) * index) / 11;
+     w.box([x, low + 0.38, (back + front) / 2], [0.34, 0.64, front - back - 0.6], PAINTS.dark(0.35), "top");
+   }
+   for (const z of [back + 2.6, (back + front) / 2, front - 2.6]) {
+-    w.box([(left + right) / 2, low + 0.22, z], [right - left, 0.36, 0.5], PAINTS.dark(0.35), "top");
++    w.box([(left + right) / 2, low + 0.22, z], [right - left + 9, 0.36, 0.5], PAINTS.dark(0.35), "top");
+   }
+   for (const x of [-11, -3.4, 4, 11.4]) {
+     shine.push(ceilingLamp(w, [x, low + 0.03, front - 1.4], [1.5, 0.24], [1, 0.95, 0.86], { open: 0.4 }));
+@@ -141,32 +111,48 @@ export function buildBridge(w) {
+       return [Math.min(flip(one), flip(two)), Math.max(flip(one), flip(two))];
      };
      const long = right - left;
-     lump(w, on, [...span(-2, long + 2), low, low + 0.52], -0.4, 0.24, PAINTS.shade());
+-    lump(w, on, [...span(-2, long + 2), low, low + 0.52], -0.4, 0.24, PAINTS.shade());
 -    lump(w, on, [...span(-2, long + 2), low + 0.52, top + 0.24], -0.4, 0.06, PAINTS.orange());
-+    lump(w, on, [...span(-2, long + 2), low + 0.5, top + 0.28], -0.42, 0.06, PAINTS.orange());
-     lump(w, on, [...span(-2, long + 2), top + 0.24, top + 0.44], -0.5, 0.3, PAINTS.dark());
-     lump(w, on, [...span(-2, long + 2), low + 0.46, low + 0.58], -0.2, 0.34, PAINTS.dark());
+-    lump(w, on, [...span(-2, long + 2), top + 0.24, top + 0.44], -0.5, 0.3, PAINTS.dark());
+-    lump(w, on, [...span(-2, long + 2), low + 0.46, low + 0.58], -0.2, 0.34, PAINTS.dark());
++    lump(w, on, [...span(-4.9, long + 4.9), low, low + 0.52], -0.4, 0.24, PAINTS.shade());
++    lump(w, on, [...span(-4.9, long + 4.9), low + 0.5, top + 0.28], -0.42, 0.06, PAINTS.orange());
++    lump(w, on, [...span(-4.9, long + 4.9), top + 0.24, top + 0.44], -0.5, 0.3, PAINTS.dark());
++    lump(w, on, [...span(-4.9, long + 4.9), low + 0.46, low + 0.58], -0.2, 0.34, PAINTS.dark());
      for (let index = 0; index <= 12; index += 1) {
-@@ -211,32 +182,11 @@ export function buildBridge(w) {
+       const u = (long * index) / 12;
+       lump(w, on, [...span(u - 0.09, u + 0.09), low + 0.58, top + 0.24], 0, 0.26, PAINTS.orange());
+     }
+-    pipes(w, [on(flip(-2), low + 0.14, 0.42), on(flip(long + 2), low + 0.14, 0.42)], 2, 0.07, PAINTS.steel());
++    pipes(w, [on(flip(-4.8), low + 0.14, 0.42), on(flip(long + 4.8), low + 0.14, 0.42)], 2, 0.07, PAINTS.steel());
+     // The rail on top.
+     w.railing([[left - 5, top, z - way * 0.24], [right + 5, top, z - way * 0.24]], PAINTS.rail(), { high: 1.15, step: 2.4, bars: 3 });
+   }
+-  // Its two feet: great wedges of cast stone, painted navy, white and orange in bands.
++  // Its feet: slanted piers at both edges that lean in under it, with bands of white and
++  // orange over a grey foot of ribbed steel. Between them it is open, so that the way from
++  // the Hangar leads straight on into the Courtyard.
++  const pale = look("concrete", [0.68, 0.68, 0.67]);
++  const orange = look("concrete", [0.72, 0.19, 0.09]);
++  const height = low + 0.6;
+   for (const side of [-1, 1]) {
+     let edge = right;
+     if (side < 0) {
+       edge = left;
+     }
+-    const outer = edge + side * 5.4;
+-    const ring = (y) => {
+-      const lean = (1 - y / (low + 0.6)) * 3.4;
+-      const inner = edge - side * 0.9 - side * lean * 0.7;
+-      return [[outer, y, front - 0.24 + lean], [inner, y, front - 0.24 + lean], [inner, y, back + 0.24], [outer, y, back + 0.24]];
+-    };
+-    for (const [from, to, paint] of [[0, 0.9, NAVY], [0.9, 2.9, look("concrete", [0.68, 0.68, 0.67])], [2.9, low + 0.6, look("concrete", [0.72, 0.19, 0.09])]]) {
+-      w.skin([ring(from), ring(to)], paint, { sharp: 0.95 });
++    for (const [from, way, reach, thick] of [[front - 0.2, 1, 3.1, 2.1], [back + 0.2, -1, 0.9, 1.1]]) {
++      const ring = (y) => {
++        const share = 1 - y / height;
++        const lean = share * reach;
++        const inner = edge - side * (0.9 + share * 0.9);
++        const outer = edge + side * (3.3 + share * 0.5);
++        const [near, far] = [from + way * lean, from + way * (lean * 0.8 - thick)];
++        return [[outer, y, near], [inner, y, near], [inner, y, far], [outer, y, far]];
++      };
++      for (const [foot, head, paint] of [[0, 1.7, look("container", [0.42, 0.44, 0.48])], [1.7, 2.7, pale], [2.7, height, orange]]) {
++        w.skin([ring(foot), ring(head)], paint, { isRound: true, sharp: 0.95 });
++      }
++      // A thick edge of steel runs up its corner on the open side.
++      const place = (y) => {
++        return add(ring(y)[1], [-side * 0.02, 0, way * 0.02]);
++      };
++      w.bar(place(0), place(height - 0.05), 0.24, 0.24, PAINTS.steel());
++      const lamp = ring(2.3)[1];
++      w.box([lamp[0], 2.3, lamp[2] - way * 0.7], [0.3, 0.36, 0.3], PAINTS.white());
+     }
+     // Boxes and pipes against its foot.
+     crate(w, [edge + side * 1.2, 0, front + 4], [1.4, 1.1, 1], PAINTS.blue(0.8), 0.1);
+@@ -211,32 +197,11 @@ export function buildBridge(w) {
    return shine;
  }
  
@@ -8991,7 +9075,7 @@ index 6f862e0..a53aed9 100644
  
  // Lays the laurel sign over places on a grid of so many parts.
 diff --git a/main-site/js/explore/rooms/tower-two-east.js b/main-site/js/explore/rooms/tower-two-east.js
-index 5ed6242..c001c29 100644
+index 5ed6242..7c72bec 100644
 --- a/main-site/js/explore/rooms/tower-two-east.js
 +++ b/main-site/js/explore/rooms/tower-two-east.js
 @@ -1,9 +1,10 @@
@@ -8999,7 +9083,7 @@ index 5ed6242..c001c29 100644
  // Rahool and Tess with its curved steps, the walkway above it with the long wall behind
  // that, and the walls round the way to the Hangar.
 -import { BAY, BRIDGE, COURT, LEVELS, TIER, ZAVALA } from "./tower-two-plan.js";
-+import { OPEN_WAY } from "./tower-two-climb-plan.js";
++import { COVER, OPEN_WAY, SOUTH_BLOCK } from "./tower-two-climb-plan.js";
 +import { BAY, BRIDGE, COURT, LEVELS, TIER } from "./tower-two-plan.js";
  import { add, chanceAt } from "./tower-two-welder.js";
 -import { PAINTS, airBox, barrel, crate, fern, girder, holed, ivy, look, lump, pane, patch, pipes, plane, roundWall, signOn, slab, stairs, table, wallLamp } from "./tower-two-parts.js";
@@ -9007,7 +9091,147 @@ index 5ed6242..c001c29 100644
  
  const LEDGE = 1.05;
  
-@@ -281,29 +282,26 @@ export function buildNorthSides(w) {
+@@ -145,6 +146,59 @@ export function buildBay(w) {
+   return shine;
+ }
+ 
++// The low part of the upper level, in the north: an open terrace, from which one looks over
++// the gap to the road. Behind it the block over the shaft begins, with slanted plates, a
++// band of orange cloth and a small balcony of orange steel.
++function buildTerrace(w, cast) {
++  const { left, right, back, step, y, top } = TIER;
++  const wallAt = left + 6;
++  // Its north side over the gap, and the end of the higher part behind it.
++  patch(w, plane([right, 0, back], [-1, 0]), [0, right - wallAt, 0, y], cast);
++  // Beside the roof over the road that wall goes on up to it.
++  patch(w, plane([right, 0, back - 0.02], [-1, 0]), [0, right - COVER.left + 0.3, y, 6.1], cast);
++  const end = plane([wallAt, 0, step], [1, 0]);
++  const wide = SOUTH_BLOCK.left - wallAt;
++  patch(w, plane([right, 0, step], [-1, 0]), [0, right - wallAt, y, top], cast);
++  const north = plane([SOUTH_BLOCK.left, 0, step], [-1, 0]);
++  patch(w, north, [0.2, wide - 0.2, y + 0.02, y + 1], look("concrete", [0.12, 0.15, 0.25]), 0.03);
++  patch(w, north, [0.2, wide - 0.2, top - 1.6, top - 0.2], look("cloth", [0.66, 0.19, 0.08]), 0.12);
++  lump(w, north, [0, wide, top - 1.8, top - 1.6], 0, 0.3, PAINTS.shade());
++  pane(w, north, [wide - 4.6, wide - 1.6, y + 1.7, y + 3.3]);
++  w.railing([[wallAt + 0.4, y, back + 0.12], [COVER.left - 0.4, y, back + 0.12]], PAINTS.rail(), { high: 1.05, step: 1.8 });
++  // The side of the block: plates that lean against it, like those over the gap.
++  const side = plane([SOUTH_BLOCK.left, 0, back], [0, 1]);
++  const long = step - back;
++  const white = look("concrete", [0.74, 0.73, 0.71]);
++  for (let index = 0; index < 5; index += 1) {
++    const from = 0.5 + index * 3.5;
++    const to = from + 2.7;
++    const head = 5.2 - 0.4 * (index % 2);
++    w.quad(side(from, y, 1.9), side(to, y, 1.9), side(to, head, 0.24), side(from, head, 0.24), white, [[from, 0], [to, 0], [to, 3.4], [from, 3.4]]);
++    for (const u of [from, to]) {
++      w.quad(side(u, y, 0), side(u, y, 1.9), side(u, head, 0.24), side(u, head, 0), PAINTS.cast());
++    }
++    w.quad(side(from, head, 0), side(to, head, 0), side(to, head, 0.24), side(from, head, 0.24), white);
++  }
++  lump(w, side, [0, long, 5.5, 5.7], 0, 0.36, PAINTS.shade());
++  const panels = 7;
++  for (let index = 0; index < panels; index += 1) {
++    const [from, to] = [(long * index) / panels + 0.08, (long * (index + 1)) / panels - 0.08];
++    const rows = [5.75, 6.5, 7.3].map((v, row) => {
++      return [0, 1, 2, 3].map((part) => {
++        return side(from + ((to - from) * part) / 3, v, 0.18 + 0.09 * Math.sin(part * 2.1 + index + row));
++      });
++    });
++    w.skin(rows, look("cloth", [0.66, 0.19, 0.08]), { sharp: 0.2 });
++  }
++  lump(w, side, [0, long, 7.36, 7.56], 0, 0.4, PAINTS.dark());
++  // The balcony, on the edge of the roof.
++  const roof = SOUTH_BLOCK.top;
++  const [near, far] = [4.6, 8.4];
++  w.box([SOUTH_BLOCK.left - 0.3, roof + 0.1, (near + far) / 2], [2.4, 0.2, far - near], PAINTS.rail());
++  w.railing([[SOUTH_BLOCK.left + 0.8, roof + 0.2, near + 0.1], [SOUTH_BLOCK.left - 1.4, roof + 0.2, near + 0.1], [SOUTH_BLOCK.left - 1.4, roof + 0.2, far - 0.1], [SOUTH_BLOCK.left + 0.8, roof + 0.2, far - 0.1]], PAINTS.rail(), { high: 1.1, step: 1.2 });
++  pipes(w, [end(wide - 0.3, y + 0.3, -0.4), end(wide - 0.3, top + 0.4, -0.4)], 2, 0.12, PAINTS.steel(), [-0.3, 0, 0]);
++}
++
+ // The wall behind the bay and the level above it, with everything on that.
+ export function buildTier(w) {
+   const shine = [];
+@@ -186,16 +240,16 @@ export function buildTier(w) {
+   // gas bottles and pipes, and a wide band of orange cloth in frames on top.
+   const wallAt = left + 6;
+   const top = TIER.top;
+-  const long = front - back;
+-  const face = plane([wallAt, 0, back], [0, 1]);
++  const long = front - TIER.step;
++  const face = plane([wallAt, 0, TIER.step], [0, 1]);
+   const bandAt = top - 2.5;
+-  holed(w, face, [0, long, y, bandAt], [[20.6, 23, y, y + 2.5]], cast, { deep: 0.7, side: PAINTS.shade(0.4) });
+-  patch(w, face, [0, 20.4, y + 0.02, y + 0.7], look("concrete", [0.12, 0.15, 0.25]), 0.03);
+-  signOn(w, face, [11, 14.6, y + 0.5, y + 4], 0.04, "letter", [0.51, 0.505, 0.5]);
+-  const panels = 11;
++  holed(w, face, [0, long, y, bandAt], [[2.6, 5, y, y + 2.5]], cast, { deep: 0.7, side: PAINTS.shade(0.4) });
++  patch(w, face, [5.2, long, y + 0.02, y + 0.7], look("concrete", [0.12, 0.15, 0.25]), 0.03);
++  signOn(w, face, [6.6, 10.2, y + 0.5, y + 4], 0.04, "letter", [0.51, 0.505, 0.5]);
++  const panels = 6;
+   for (let index = 0; index < panels; index += 1) {
+     const [from, to] = [(long * index) / panels + 0.1, (long * (index + 1)) / panels - 0.1];
+-    const isTorn = index === 4;
++    const isTorn = index === 2;
+     const rows = [bandAt + 0.1, bandAt + 0.7, bandAt + 1.4, top - 0.16].map((v, row) => {
+       return Array.from({ length: 6 }, (empty, step) => {
+         let push = 0.16 + 0.1 * Math.sin(step * 1.9 + row * 1.3 + index) * (1 - row / 4);
+@@ -213,41 +267,41 @@ export function buildTier(w) {
+   patch(w, face, [0, long, bandAt, top], PAINTS.shade());
+   lump(w, face, [0, long, bandAt - 0.24, bandAt], 0, 0.4, PAINTS.shade());
+   lump(w, face, [0, long, top - 0.12, top + 0.1], 0, 0.36, PAINTS.dark());
+-  for (const [u, count] of [[16.2, 4], [17.8, 3], [31, 4]]) {
++  for (const [u, count] of [[0.4, 4], [14.6, 3], [17, 4]]) {
+     for (let index = 0; index < count; index += 1) {
+       barrel(w, face(u + index * 0.44, y, 0.5), 0.2, 1.6, PAINTS.yellow());
+     }
+   }
+-  pipes(w, [face(0.2, bandAt - 0.6, 0.2), face(long - 9, bandAt - 0.6, 0.2)], 2, 0.09, PAINTS.steel(), [0, 1, 0]);
+-  shine.push(wallLamp(w, face, [21.8, y + 2.7], [1, 0.86, 0.6], { long: 1.4, open: 1 }));
+-  shine.push(wallLamp(w, face, [6, y + 3.1], [0.9, 0.95, 1], { long: 1.8, open: 1 }));
++  pipes(w, [face(0.2, bandAt - 0.6, 0.2), face(long - 5, bandAt - 0.6, 0.2)], 2, 0.09, PAINTS.steel(), [0, 1, 0]);
++  shine.push(wallLamp(w, face, [3.8, y + 2.7], [1, 0.86, 0.6], { long: 1.4, open: 1 }));
++  shine.push(wallLamp(w, face, [12.4, y + 3.1], [0.9, 0.95, 1], { long: 1.8, open: 1 }));
+   // White ducts hook over it at its end, among ivy.
+-  for (const u of [28.6, 30, 31.4]) {
++  for (const u of [16.4, 17.8, 19.2]) {
+     w.pipe([face(u, y + 1.4, 0.3), face(u, top + 0.7, 0.3), face(u, top + 1.1, -0.2), face(u, top + 1.1, -2.6)], 0.26, PAINTS.white(), [6, 8, 12][w.detail]);
+   }
+-  ivy(w, face(long - 0.2, top + 0.2, 0.3), face(24, top + 0.2, 0.3), 2.4, [-1, 0, 0], PAINTS.leaf(), 34, 0.8);
++  ivy(w, face(long - 0.2, top + 0.2, 0.3), face(11, top + 0.2, 0.3), 2.4, [-1, 0, 0], PAINTS.leaf(), 34, 0.8);
+   // Its end over the City, and its side beside the way to the Hangar.
+   const south = plane([wallAt, 0, front], [1, 0]);
+   patch(w, south, [0, right - wallAt, y, top], cast);
+   for (const u of [2, 6, 10]) {
+     pane(w, south, [u, u + 2.2, y + 2.4, y + 4.2]);
+   }
+-  patch(w, plane([right, 0, back], [-1, 0]), [0, right - wallAt, 0, top], cast);
+   patch(w, plane([right, 0, front], [0, -1]), [0, long, y, top], PAINTS.shade());
++  buildTerrace(w, cast);
+   // The deck on top: rails, low boxes with pipes, ducts and a mast.
+-  slab(w, wallAt, right, back, front, top, look("deck", [0.42, 0.42, 0.43]));
+-  w.railing([[wallAt + 0.3, top, back], [wallAt + 0.3, top, front - 0.2], [right, top, front - 0.2]], PAINTS.steel(), { high: 1.1, step: 2.4, bars: 2 });
+-  for (let index = 0; index < 9; index += 1) {
+-    const z = back + 2 + index * 4.1;
++  slab(w, wallAt, right, TIER.step, front, top, look("deck", [0.42, 0.42, 0.43]));
++  w.railing([[right, top, TIER.step + 0.2], [wallAt + 0.3, top, TIER.step + 0.2], [wallAt + 0.3, top, front - 0.2], [right, top, front - 0.2]], PAINTS.steel(), { high: 1.1, step: 2.4, bars: 2 });
++  for (let index = 0; index < 5; index += 1) {
++    const z = TIER.step + 2 + index * 4.1;
+     const high = 0.8 + 1.4 * chanceAt(index, 1, 71);
+     w.box([wallAt + 4 + 2 * chanceAt(index, 2, 71), top + high / 2, z], [3.4 + 2 * chanceAt(index, 3, 71), high, 2.8], [PAINTS.dark(), PAINTS.steel(), PAINTS.shade(), PAINTS.black()][index % 4], "bottom");
+     if (index % 3 === 1) {
+       crate(w, [wallAt + 1.7, top, z + 1], [1.2, 0.9, 1.6], [PAINTS.orange(), PAINTS.white(), PAINTS.blue()][Math.floor(index / 3)], 0.1);
+     }
+   }
+-  pipes(w, [[wallAt + 2.4, top + 0.3, back + 0.6], [wallAt + 2.4, top + 0.3, front - 8]], 3, 0.16, PAINTS.steel(), [1, 0, 0]);
+-  w.truss([wallAt + 6, top, 8], [wallAt + 6, top + 9, 8], { wide: 0.7, high: 0.7, bay: 1.1, thick: 0.08, strut: 0.045, look: PAINTS.redSteel() });
+-  shine.push([wallAt + 6, top + 9.4, 8, 2.4, 1, 0.24, 0.14, -0.8]);
++  pipes(w, [[wallAt + 2.4, top + 0.3, TIER.step + 0.6], [wallAt + 2.4, top + 0.3, front - 8]], 3, 0.16, PAINTS.steel(), [1, 0, 0]);
++  w.truss([wallAt + 9, top, 19], [wallAt + 9, top + 9, 19], { wide: 0.7, high: 0.7, bay: 1.1, thick: 0.08, strut: 0.045, look: PAINTS.redSteel() });
++  shine.push([wallAt + 9, top + 9.4, 19, 2.4, 1, 0.24, 0.14, -0.8]);
+   // A cage of orange steel with a work place in it, tables and boxes on the walkway.
+   const cage = [left + 4.4, 26.4];
+   for (const x of [-1.5, 1.5]) {
+@@ -281,29 +335,26 @@ export function buildNorthSides(w) {
    const shine = [];
    const { back, right, left } = COURT;
    const cast = PAINTS.concrete();
@@ -9025,15 +9249,16 @@ index 5ed6242..c001c29 100644
 -  for (let index = 0; index < 4; index += 1) {
 -    const from = door[0] - 0.4 + index * ((door[1] - door[0] + 0.8) / 4);
 -    lump(w, east, [from + 0.06, from + (door[1] - door[0] + 0.8) / 4 - 0.06, 4.8, 6.9], 0, 0.3, look("cloth", [0.66, 0.19, 0.08]));
+-  }
+-  lump(w, east, [door[0] - 0.6, door[1] + 0.6, 6.9, 7.1], 0, 0.5, PAINTS.dark());
+-  signOn(w, east, [door[0] - 5, door[0] - 1.6, 0.8, 4.2], 0.05, "way", [0.42, 0.42, 0.43]);
 +  const door = [OPEN_WAY.back + 0.1 - back + 6.4, OPEN_WAY.front - 0.1 - back + 6.4];
 +  const high = BRIDGE.top - 0.8;
 +  holed(w, east, [0, whole, 0, 8.4], [[...door, 0, high]], cast, { deep: 0.9, side: PAINTS.shade(0.5) });
 +  for (const [one, two] of [[door[0] - 0.7, door[0]], [door[1], door[1] + 0.7]]) {
 +    lump(w, east, [one, two, 0, high], 0, 0.36, PAINTS.shade());
 +    lump(w, east, [one, two, 0.02, 0.9], 0.36, 0.4, look("concrete", [0.12, 0.15, 0.25]));
-   }
--  lump(w, east, [door[0] - 0.6, door[1] + 0.6, 6.9, 7.1], 0, 0.5, PAINTS.dark());
--  signOn(w, east, [door[0] - 5, door[0] - 1.6, 0.8, 4.2], 0.05, "way", [0.42, 0.42, 0.43]);
++  }
 +  shine.push(wallLamp(w, east, [door[0] - 2.4, 5], [1, 0.9, 0.7], { long: 2, open: 1 }));
 +  // The disc that points the way, and a great letter.
 +  signOn(w, east, [door[0] - 4.6, door[0] - 1.2, 1, 4.4], 0.05, "way", [0.42, 0.42, 0.43]);
@@ -9217,7 +9442,7 @@ index 0000000..633f98a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/tower-two-far.js b/main-site/js/explore/rooms/tower-two-far.js
-index d47e55e..2a27fe7 100644
+index d47e55e..e28bfec 100644
 --- a/main-site/js/explore/rooms/tower-two-far.js
 +++ b/main-site/js/explore/rooms/tower-two-far.js
 @@ -1,8 +1,9 @@
@@ -9234,7 +9459,7 @@ index d47e55e..2a27fe7 100644
  import { add, chanceAt, cross, unitOf } from "./tower-two-welder.js";
  
  // How many steps round and outwards the mountains have.
-@@ -33,7 +34,8 @@ function ridgeAt(x, z) {
+@@ -33,21 +34,38 @@ function ridgeAt(x, z) {
      share *= 0.5;
      size *= 2.07;
    }
@@ -9243,23 +9468,44 @@ index d47e55e..2a27fe7 100644
 +  return sum - 0.55 * Math.max(sum - 0.62, 0);
  }
  
++// How wide the valley is that opens behind the Tower before the mountains begin.
++const VALLEY = 2500;
++
  // The height of the land at a place, measured from the middle of the City. Behind the
-@@ -46,8 +48,12 @@ function landAt(x, z) {
-     return LEVELS.ground - 12;
+-// Tower the mountains are close and high, and beyond the City they are far and low.
++// Tower a wide valley with low hills lies before high mountains, and beyond the City the
++// mountains are far and low.
+ function landAt(x, z) {
+   const far = Math.hypot(x, z);
+   const start = WALL.radius + 260;
+-  const rise = Math.max(0, Math.min(1, (far - start) / 2600));
++  const behind = 0.5 - 0.5 * (z / far);
++  // The foot of the mountains winds, with spurs that reach far into the valley.
++  const winding = 1 + 0.7 * (hillAt(x / 1700 + 3.1, z / 1700 + 6.4, 24) - 0.5);
++  const valley = VALLEY * soft(Math.min(1, behind * 1.25)) * winding;
++  const rise = Math.max(0, Math.min(1, (far - start - valley) / 2600));
++  const floor = LEVELS.ground - 12;
++  const swell = Math.min(1, Math.max(0, (far - start) / 420));
++  const hills = swell * (14 + 120 * hillAt(x / 760, z / 760, 25) ** 2 + 26 * hillAt(x / 260, z / 260, 26));
+   if (rise === 0) {
+-    return LEVELS.ground - 12;
++    return floor + hills;
    }
-   const behind = 0.5 - 0.5 * (z / far);
+-  const behind = 0.5 - 0.5 * (z / far);
 -  const tall = 620 + 1500 * behind ** 1.4;
 -  return LEVELS.ground - 12 + ridgeAt(x / 2100 + 5.3, z / 2100 - 2.2) * tall * rise ** 0.85 * 1.3;
 +  // Some stretches stand higher than others, so that the range has peaks and passes, and
 +  // the ridges are bent, so that they don't follow the lines of a grid.
-+  const tall = (210 + 1950 * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
++  // The highest stand north of the Hangar, and to the west of them the valley goes on.
++  const massif = Math.exp(-(((x - 500) / 2300) ** 2));
++  const tall = (210 + (900 + 1500 * massif) * behind ** 1.25) * (0.6 + 0.6 * hillAt(x / 3300 + 1.7, z / 3300 + 8.2, 21));
 +  const bentX = x + (hillAt(x / 1300, z / 1300, 22) - 0.5) * 900;
 +  const bentZ = z + (hillAt(x / 1300 + 4, z / 1300 + 9, 23) - 0.5) * 900;
-+  return LEVELS.ground - 12 + ridgeAt(bentX / 2100 + 5.3, bentZ / 2100 - 2.2) * tall * rise ** 0.85 * 1.3;
++  return floor + hills * (1 - rise) + ridgeAt(bentX / 2100 + 5.3, bentZ / 2100 - 2.2) * tall * rise ** 0.85 * 1.3;
  }
  
  // Puts together the far mesh. `detail` is that of the welder.
-@@ -56,20 +62,21 @@ export function makeFar(THREE, detail) {
+@@ -56,20 +74,21 @@ export function makeFar(THREE, detail) {
    const facings = [];
    const paints = [];
    const corners = [];
@@ -9286,7 +9532,7 @@ index d47e55e..2a27fe7 100644
      }
      if (around[0] * facing[0] + around[1] * facing[1] + around[2] * facing[2] > 0) {
        corners.push(start, start + 1, start + 2, start, start + 2, start + 3);
-@@ -114,85 +121,18 @@ export function makeFar(THREE, detail) {
+@@ -114,85 +133,18 @@ export function makeFar(THREE, detail) {
      }
    }
  
@@ -9379,7 +9625,7 @@ index d47e55e..2a27fe7 100644
        if (row < up && index < around) {
          const one = start + row * (around + 1) + index;
          const two = one + around + 1;
-@@ -200,38 +140,6 @@ export function makeFar(THREE, detail) {
+@@ -200,38 +152,6 @@ export function makeFar(THREE, detail) {
        }
      }
    }
@@ -9419,7 +9665,7 @@ index d47e55e..2a27fe7 100644
    const geometry = new THREE.BufferGeometry();
    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
 diff --git a/main-site/js/explore/rooms/tower-two-forge.js b/main-site/js/explore/rooms/tower-two-forge.js
-index 03e1512..e08e2cb 100644
+index 03e1512..d9b062e 100644
 --- a/main-site/js/explore/rooms/tower-two-forge.js
 +++ b/main-site/js/explore/rooms/tower-two-forge.js
 @@ -1,271 +1,363 @@
@@ -9448,12 +9694,12 @@ index 03e1512..e08e2cb 100644
 +const OPEN = 0.02;
 +const ROUND = Math.PI * 2;
 +const BLACK = look("steel", [0.12, 0.12, 0.14], OPEN);
-+const WHITE = look("stone", [0.78, 0.77, 0.76], OPEN);
-+const GLOSS = look("paving", [0.86, 0.85, 0.85], OPEN);
++const WHITE = look("stone", [0.62, 0.62, 0.62], OPEN);
++const GLOSS = look("paving", [0.585, 0.585, 0.575], OPEN);
 +const GREY = look("concrete", [0.22, 0.22, 0.24], OPEN);
 +const RED = look("steel", [0.6, 0.04, 0.06], OPEN);
 +const PLATE = look("steel", [0.42, 0.44, 0.46], OPEN);
-+const THREAD = look("strands", [0.9, 0.87, 0.9], OPEN);
++const THREAD = look("strands", [0.8, 0.78, 0.8], OPEN);
 +const COLD = look("lamp", [0.86, 0.94, 1], 1);
 +// The white floor: how far it reaches to both sides, how high it lies, where it begins.
 +const HALF = 3.3;
@@ -9515,7 +9761,7 @@ index 03e1512..e08e2cb 100644
 +  }
 +  // Platforms for the machines on both sides, white too, with red rims.
 +  for (const side of [-1, 1]) {
-+    slab(w, x - 2, START, Math.min(z + side * (HALF + 0.33), z + side * 8.2), Math.max(z + side * (HALF + 0.33), z + side * 8.2), FLOOR + 0.24, look("paving", [0.62, 0.61, 0.62], OPEN));
++    slab(w, x - 2, START, Math.min(z + side * (HALF + 0.33), z + side * 8.2), Math.max(z + side * (HALF + 0.33), z + side * 8.2), FLOOR + 0.24, look("paving", [0.42, 0.42, 0.43], OPEN));
 +    w.box([(x - 2 + START) / 2, FLOOR + 0.12, z + side * 8.3], [START - x + 2, 0.25, 0.22], RED, "bottom");
 +    w.box([START, FLOOR + 0.12, z + side * (HALF + 8.5) / 2], [0.2, 0.245, 8.3 - HALF], RED, "bottom");
    }
@@ -13194,7 +13440,7 @@ index 1620e96..33d4bf3 100644
  }
  
 diff --git a/main-site/js/explore/rooms/tower-two-parts.js b/main-site/js/explore/rooms/tower-two-parts.js
-index e3cf688..2764d14 100644
+index e3cf688..193fb72 100644
 --- a/main-site/js/explore/rooms/tower-two-parts.js
 +++ b/main-site/js/explore/rooms/tower-two-parts.js
 @@ -342,26 +342,6 @@ export function cone(w, [x, y, z], open = 0.5) {
@@ -13224,10 +13470,78 @@ index e3cf688..2764d14 100644
  // Pipes side by side along places, with clamps.
  export function pipes(w, places, count, radius, paint, apart = [0, 1, 0]) {
    for (let index = 0; index < count; index += 1) {
-@@ -417,28 +397,3 @@ export function latticeDoor(w, on, [at, foot], half, high, { open = 0.6, isOpen
-     w.quad(on(one[0], spring, 0.04), on(two[0], spring, 0.04), on(...two, 0.04), on(...one, 0.04), carved, [[one[0], 0], [two[0], 0], [two[0], two[1] - spring], [one[0], one[1] - spring]]);
-   }
+@@ -388,57 +368,62 @@ export function ceilingLamp(w, [x, y, z], [wide, long], colour, { strength = 0.8
+   return [x, y - 0.2, z, size, ...colour, 0.45];
  }
+ 
+-// A round-headed door of dark wood with a lattice in its head, on a plane.
+-export function latticeDoor(w, on, [at, foot], half, high, { open = 0.6, isOpen = false } = {}) {
++// A round-headed door of dark wood in an opening of a wall: two leaves with panels below and
++// a fine cut lattice above, and a fan of the same lattice in its head. One sees the
++// daylight through all of its holes. `back` is how far it stands behind the wall's face.
++export function latticeDoor(w, on, [at, foot], half, high, { open = 0.6, isOpen = false, back = 0.12 } = {}) {
+   const spring = foot + high - half;
+   const wood = look("wood", [0.34, 0.15, 0.09], open);
+-  const carved = look("lattice", [0.4, 0.18, 0.1], open);
+-  archBand(w, on, { at, spring }, half, half + 0.42, 0.24, wood, 0.26);
+-  lump(w, on, [at - half - 0.42, at - half, foot, spring], 0, 0.24, wood);
+-  lump(w, on, [at + half, at + half + 0.42, foot, spring], 0, 0.24, wood);
++  const carved = look("bazaarFretwork", [0.36, 0.17, 0.1], open);
++  archBand(w, on, { at, spring }, half, half + 0.3, 0.2, wood, 0.18);
++  lump(w, on, [at - half - 0.3, at - half, foot, spring], 0.02, 0.2, wood);
++  lump(w, on, [at + half, at + half + 0.3, foot, spring], 0.02, 0.2, wood);
++  // The cut rings are as small as a hand: the sheet is drawn finer than metres.
++  const fine = 2.7;
++  const lattice = (left, right, low, top) => {
++    w.quad(on(left, low, -back), on(right, low, -back), on(right, top, -back), on(left, top, -back), carved, [[left * fine, low * fine], [right * fine, low * fine], [right * fine, top * fine], [left * fine, top * fine]]);
++  };
++  // The fan: rays and two rings of wood before the lattice.
++  const steps = [8, 12, 18][w.detail];
++  const edge = (step, radius) => {
++    const turn = Math.PI - (Math.PI * step) / steps;
++    return [at + Math.cos(turn) * radius, spring + Math.sin(turn) * radius];
++  };
++  for (let index = 0; index < steps; index += 1) {
++    const [one, two] = [edge(index, half), edge(index + 1, half)];
++    w.quad(on(one[0], spring, -back), on(two[0], spring, -back), on(...two, -back), on(...one, -back), carved, [[one[0] * fine, 0], [two[0] * fine, 0], [two[0] * fine, (two[1] - spring) * fine], [one[0] * fine, (one[1] - spring) * fine]]);
++  }
++  archBand(w, on, { at, spring }, half - 0.12, half, 0.04 - back, wood, 0.08);
++  archBand(w, on, { at, spring }, half * 0.36, half * 0.44, 0.04 - back, wood, 0.08);
++  for (const share of [0.2, 0.4, 0.6, 0.8]) {
++    const turn = Math.PI * share;
++    w.bar(on(at + Math.cos(turn) * half * 0.42, spring + Math.sin(turn) * half * 0.42, -back), on(at + Math.cos(turn) * (half - 0.06), spring + Math.sin(turn) * (half - 0.06), -back), 0.06, 0.06, wood);
++  }
++  lump(w, on, [at - half, at + half, spring - 0.1, spring + 0.1], -back - 0.05, 0.08 - back, wood);
+   if (isOpen) {
+     // Its two leaves stand open to the inside.
+     for (const side of [-1, 1]) {
+-      const edge = at + side * half;
+-      w.quad(on(edge, foot, 0.1), on(edge + side * 0.4, foot, half), on(edge + side * 0.4, spring, half), on(edge, spring, 0.1), carved);
++      const hinge = at + side * half;
++      const place = (share, v) => {
++        return on(hinge + side * 0.4 * share, v, 0.1 + (half - 0.1) * share);
++      };
++      w.quad(place(0, foot), place(1, foot), place(1, foot + 1), place(0, foot + 1), wood);
++      w.quad(place(0, foot + 1), place(1, foot + 1), place(1, spring - 0.1), place(0, spring - 0.1), carved, [[0, fine], [half * fine, fine], [half * fine, (spring - foot) * fine], [0, (spring - foot) * fine]]);
++      for (const share of [0, 1]) {
++        w.bar(place(share, foot), place(share, spring - 0.1), 0.08, 0.08, wood);
++      }
+     }
+     return;
+   }
+-  patch(w, on, [at - half, at + half, foot, spring], carved, 0.04);
+-  lump(w, on, [at - half, at + half, spring - 0.09, spring + 0.09], 0.04, 0.16, wood);
+-  lump(w, on, [at - 0.07, at + 0.07, foot, spring + half * 0.96], 0.04, 0.16, wood);
+-  lump(w, on, [at - half, at + half, foot, foot + 0.9], 0.04, 0.12, wood);
+-  const steps = [6, 8, 12][w.detail];
+-  for (let index = 0; index < steps; index += 1) {
+-    const [one, two] = [index, index + 1].map((step) => {
+-      const turn = Math.PI - (Math.PI * step) / steps;
+-      return [at + Math.cos(turn) * half, spring + Math.sin(turn) * half];
+-    });
+-    w.quad(on(one[0], spring, 0.04), on(two[0], spring, 0.04), on(...two, 0.04), on(...one, 0.04), carved, [[one[0], 0], [two[0], 0], [two[0], two[1] - spring], [one[0], one[1] - spring]]);
+-  }
+-}
 -
 -// A passage with a round ceiling along a plane: `on` gives its middle line, whose u runs
 -// from 0 to `long` and whose d goes across.
@@ -13251,8 +13565,18 @@ index e3cf688..2764d14 100644
 -  for (let index = 0; index < ribs; index += 1) {
 -    const u = (long * (index + 0.5)) / ribs;
 -    w.skin([row(u - 0.3), row(u - 0.3, 0.16), row(u + 0.3, 0.16), row(u + 0.3)], paint, { sharp: 0.7 });
--  }
--}
++  for (const side of [-1, 1]) {
++    const [left, right] = [Math.min(at, at + side * half), Math.max(at, at + side * half)];
++    const sill = foot + 0.95;
++    lump(w, on, [left, right, foot, sill], -back - 0.03, 0.03 - back, wood);
++    lump(w, on, [left + 0.16, right - 0.16, foot + 0.2, sill - 0.18], 0.03 - back, 0.07 - back, look("wood", [0.42, 0.2, 0.12], open));
++    lattice(left, right, sill, spring - 0.1);
++    for (const u of [left + 0.05, right - 0.05]) {
++      lump(w, on, [u - 0.05, u + 0.05, sill, spring - 0.1], -back - 0.03, 0.05 - back, wood);
++    }
++    lump(w, on, [left, right, sill + 0.66, sill + 0.74], -back - 0.02, 0.04 - back, wood);
+   }
+ }
 diff --git a/main-site/js/explore/rooms/tower-two-passage.js b/main-site/js/explore/rooms/tower-two-passage.js
 deleted file mode 100644
 index 98b4788..0000000
@@ -13470,10 +13794,10 @@ index 98b4788..0000000
 -  return shine;
 -}
 diff --git a/main-site/js/explore/rooms/tower-two-plan.js b/main-site/js/explore/rooms/tower-two-plan.js
-index 4029709..21d59eb 100644
+index 4029709..5e04dcb 100644
 --- a/main-site/js/explore/rooms/tower-two-plan.js
 +++ b/main-site/js/explore/rooms/tower-two-plan.js
-@@ -2,21 +2,23 @@
+@@ -2,25 +2,29 @@
  // floor, +z leads to the City, +x to the Hangar and -x to the Bazaar. What several of
  // the other tower-two files need is here: levels, outlines, lamps, the sun, floors,
  // and which parts can be seen from where. The ground plan follows the map in the game.
@@ -13502,7 +13826,14 @@ index 4029709..21d59eb 100644
  // The sunken bay with Rahool and Tess, whose west side is a curved flight of steps.
  export const BAY = { x: 23.4, z: 8, radius: 9.6, right: 30, back: -1.6, front: 17.6 };
  // The walkway above the bay, and the deck on the wall behind it.
-@@ -29,52 +31,54 @@ export const ZAVALA = { left: 7.6, right: 15.6, back: 36, front: 45 };
+-export const TIER = { left: 30, right: 50, back: -4, front: 34.8, y: 2.4, top: 8.6 };
++// In the north, up to `step`, the upper level has no second storey: over it one sees the
++// Traveler from the road to the Hangar.
++export const TIER = { left: 30, right: 50, back: -4, front: 34.8, y: 2.4, top: 8.6, step: 14 };
+ export const TREE = { x: 18.6, z: 24.6, radius: 4.9 };
+ // The round steps behind the tree: between which angles (0 is east, a quarter turn is
+ // south), where they begin, how deep and high each is, and where the lawn above ends.
+@@ -29,52 +33,54 @@ export const ZAVALA = { left: 7.6, right: 15.6, back: 36, front: 45 };
  
  // The way to the Bazaar, and the inner yard with the green tree.
  export const WAY = { left: -46, right: -37, back: 13.4, front: 19.8 };
@@ -13595,7 +13926,7 @@ index 4029709..21d59eb 100644
  // The wall round the City is a ring; the Tower stands at its north.
  export const WALL = { z: 2700, radius: 2700, half: 46 };
  
-@@ -84,20 +88,6 @@ export function unit(way) {
+@@ -84,20 +90,6 @@ export function unit(way) {
    return [way[0] / size, way[1] / size, way[2] / size];
  }
  
@@ -13616,7 +13947,7 @@ index 4029709..21d59eb 100644
  // How high the round steps behind the tree are at this place.
  export function cornerTop(x, z) {
    const far = Math.hypot(x - TREE.x, z - TREE.z);
-@@ -113,93 +103,75 @@ export function cornerTop(x, z) {
+@@ -113,93 +105,75 @@ export function cornerTop(x, z) {
  const WARM = [1, 0.62, 0.32];
  const PALE = [1, 0.88, 0.7];
  const COLD = [0.55, 0.72, 1];
@@ -13718,9 +14049,9 @@ index 4029709..21d59eb 100644
 +  { part: "bazaar", at: [-91, -1, -27], reach: 7, colour: PALE, strength: 1.2 },
 +  { part: "gate", at: [-124, 0.6, -20], reach: 10, colour: [1, 0.62, 0.4], strength: 1.6 },
 +  { part: "gate", at: [-124.6, -1.6, -28.6], reach: 7, colour: [0.24, 0.9, 0.8], strength: 1.4 },
-+  { part: "side", at: [-111, -1.4, -40], reach: 11, colour: [1, 0.36, 0.22], strength: 1.7 },
-+  { part: "side", at: [-111.5, -1.6, -43.4], reach: 8, colour: [0.3, 0.96, 0.84], strength: 2 },
-+  { part: "side", at: [-108, -2.2, -39.6], reach: 6, colour: [1, 0.6, 0.28], strength: 1.4 },
++  { part: "side", at: [-111, -1.4, -40], reach: 11, colour: [1, 0.44, 0.3], strength: 0.8 },
++  { part: "side", at: [-111.5, -1.6, -43.4], reach: 8, colour: [0.3, 0.96, 0.84], strength: 1.2 },
++  { part: "side", at: [-108, -2.2, -39.6], reach: 6, colour: [1, 0.6, 0.28], strength: 0.9 },
 +  { part: "yard", at: [-138, -3, -27.4], reach: 8, colour: [0.3, 0.92, 0.82], strength: 1.4 },
 +  { part: "monarchy", at: [-140, -1, 0], reach: 13, colour: [1, 0.46, 0.18], strength: 2.8 },
 +  { part: "monarchy", at: [-131.6, -1.6, 0], reach: 10, colour: [1, 0.56, 0.26], strength: 2 },
@@ -13764,7 +14095,7 @@ index 4029709..21d59eb 100644
  
  function isIn(x, z, { left, right, back, front }) {
    return x > left && x < right && z > back && z < front;
-@@ -207,116 +179,151 @@ function isIn(x, z, { left, right, back, front }) {
+@@ -207,116 +181,156 @@ function isIn(x, z, { left, right, back, front }) {
  
  // Which part of the Tower a place is in: a room, or "open" for all that is outside.
  export function partAt(x, y, z) {
@@ -13902,9 +14233,10 @@ index 4029709..21d59eb 100644
 +// says when: "far" for small things and the insides of rooms, which are gone from any side,
 +// "behind" for what the great wall hides from the north. Pieces without it always stay.
 +const WHOLE = { left: -150, right: 160, low: -30, high: 24, back: -67, front: 45 };
-+const FAR_OUT = 120;
++// How far out that is for small things: with fewer details (0 low, 2 high) they go sooner.
++const FAR_OUT = { 2: 84, 1: 48, 0: 30 };
 +const FAR_NORTH = 60;
-+export function isLeftOut(leaves, x, y, z) {
++export function isLeftOut(leaves, x, y, z, detail) {
 +  if (leaves === undefined) {
 +    return false;
 +  }
@@ -13915,7 +14247,7 @@ index 4029709..21d59eb 100644
 +  const across = Math.max(WHOLE.left - x, x - WHOLE.right, 0);
 +  const upright = Math.max(WHOLE.low - y, y - WHOLE.high, 0);
 +  const along = Math.max(north, z - WHOLE.front, 0);
-+  return leaves === "far" && Math.hypot(across, upright, along) > FAR_OUT;
++  return leaves === "far" && Math.hypot(across, upright, along) > FAR_OUT[detail];
 +}
 +
  // The floors: { box, y } with `to` for a slope or a flight of stairs, whose height goes
@@ -13931,7 +14263,8 @@ index 4029709..21d59eb 100644
 -  { box: { ...BRIDGE, left: BRIDGE.left - 6, right: 30 }, y: BRIDGE.top },
 +  { box: { ...BRIDGE, left: BRIDGE.left - 6, right: 36 }, y: BRIDGE.top },
    { box: TIER, y: TIER.y },
-   { box: { ...TIER, left: TIER.left + 6 }, y: TIER.top },
+-  { box: { ...TIER, left: TIER.left + 6 }, y: TIER.top },
++  { box: { ...TIER, left: TIER.left + 6, back: TIER.step }, y: TIER.top },
    { box: { left: ZAVALA.left, right: ZAVALA.right, back: 34.8, front: ZAVALA.back }, y: 0, to: LEVELS.zavala },
    { box: ZAVALA, y: LEVELS.zavala },
    { box: WAY, y: 0 },
@@ -13958,6 +14291,10 @@ index 4029709..21d59eb 100644
 +  { box: { left: LANE.left, right: LANE.steps, back: LANE.back, front: LANE.front }, y: LEVELS.bazaar },
 +  { box: { ...BAZAAR, right: BAZAAR.right + 1 }, y: LEVELS.bazaar },
 +  { box: TERRACE, y: LEVELS.bazaar + 0.12 },
++  // The way and the beds between the street and the lawn, and the bank down to the grass.
++  // They reach a hair into each other, or one could sink through the seams.
++  { box: { ...GARDEN, back: -13.02, front: -6.58 }, y: LEVELS.bazaar },
++  { box: { ...GARDEN, back: -6.6, front: -3.98 }, y: LEVELS.bazaar, to: LEVELS.lawn },
 +  { box: { ...GARDEN, back: -4 }, y: LEVELS.lawn },
 +  { box: { ...GATE, right: GATE.right + 0.1, left: GATE.left - 0.1 }, y: LEVELS.bazaar },
 +  { box: SIDE_YARD, y: LEVELS.bazaar },
@@ -13985,7 +14322,7 @@ index 4029709..21d59eb 100644
  ];
  
  // The floor under a place, or null. `nearY` is how high one is; without it the
-@@ -328,38 +335,34 @@ export function floorAt(x, z, nearY = 1000) {
+@@ -328,38 +342,34 @@ export function floorAt(x, z, nearY = 1000) {
        best = height;
      }
    }
@@ -14036,10 +14373,10 @@ index 4029709..21d59eb 100644
    return best;
  }
 diff --git a/main-site/js/explore/rooms/tower-two-shades.js b/main-site/js/explore/rooms/tower-two-shades.js
-index 0c01875..4568415 100644
+index 0c01875..46e3459 100644
 --- a/main-site/js/explore/rooms/tower-two-shades.js
 +++ b/main-site/js/explore/rooms/tower-two-shades.js
-@@ -5,13 +5,22 @@
+@@ -5,19 +5,28 @@
  // its kind (KINDS) and its place on the sheet in metres; the floors with a pattern
  // take it from their place in the Tower. Nothing here moves, so the shadows of the sun
  // are drawn once, while the place loads.
@@ -14063,6 +14400,13 @@ index 0c01875..4568415 100644
  };
  
  // Between which distances from the middle of the City the flat land and the mountains
+ // melt into the sky.
+ const LAND_FADE = [6600, 8900];
+-const PEAK_FADE = [7400, 10300];
++const PEAK_FADE = [8300, 10300];
+ 
+ // A number as GLSL wants it, always with a point.
+ export function real(value) {
 @@ -42,8 +51,8 @@ const SKY = `
    // The colour of the air far away, warm towards the sun.
    vec3 airLight(vec3 way) {
@@ -14082,7 +14426,28 @@ index 0c01875..4568415 100644
    float depthAt(vec2 place) {
      vec4 packed = texture2D(uShadow, place);
      return dot(packed, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
-@@ -178,7 +188,10 @@ const SOLID_FRAGMENT = `
+@@ -141,6 +151,20 @@ const SOLID_FRAGMENT = `
+     float whole = float(SHADOW_LOOKS - 1);
+     return clamp(sum / (whole * whole), 0.0, 1.0);
+   }
++  // The street of the Bazaar, its garden and its yards lie in the deep shade of the houses
++  // and of what is built over them. Only their upper floors, the leaning wall in the east
++  // and the round place over the City stand in the sun. From 0 to 1.
++  float bazaarShade(vec3 place) {
++    float along = smoothstep(-151.0, -149.0, place.x) * smoothstep(-82.0, -88.0, place.x + max(place.z + 8.0, 0.0) * 0.25);
++    float across = smoothstep(-46.0, -43.0, place.z) * smoothstep(7.4, 4.2, place.z);
++    return along * across * smoothstep(8.0, 1.0, place.y) * smoothstep(-6.5, -5.4, place.y);
++  }
++  // A few strips of sun that fall between the houses, aslant over the street.
++  float sunStrips(vec3 place) {
++    float line = place.x * 0.82 + place.z * 0.57 + (texture2D(uWear, place.xz / 23.0).r - 0.5) * 2.6;
++    float strip = smoothstep(0.7, 0.3, abs(line + 80.4)) + smoothstep(0.9, 0.4, abs(line + 88.5)) * 0.8 + smoothstep(0.5, 0.2, abs(line + 101.0)) * 0.7;
++    return clamp(strip, 0.0, 1.0);
++  }
+   void main() {
+     vec3 toEye = cameraPosition - vPlace;
+     float far = length(toEye);
+@@ -178,7 +202,10 @@ const SOLID_FRAGMENT = `
      vec4 broad = texture2D(uWear, vSheet / 13.0 + vPlace.zy * 0.011);
      vec4 fine = texture2D(uWear, vSheet.yx / 2.9 + 0.31);
      float wear = broad.r;
@@ -14094,7 +14459,16 @@ index 0c01875..4568415 100644
        // Cast stone: broad panels, faint lines of the boards, rain streaks, stains.
        vec2 slab = vSheet / vec2(3.1, 4.6);
        vec2 slabPixel = pixel / vec2(3.1, 4.6);
-@@ -462,13 +475,18 @@ const SOLID_FRAGMENT = `
+@@ -224,7 +251,7 @@ const SOLID_FRAGMENT = `
+       vec4 blades = texture2D(uWear, vPlace.xz / 1.1);
+       vec4 blades2 = texture2D(uWear, vPlace.zx / 0.37);
+       float close = clamp(1.4 - fwidth(vPlace.x) * 9.0 - fwidth(vPlace.z) * 9.0, 0.0, 1.0);
+-      colour = mix(colour, vec3(0.16, 0.13, 0.035), smoothstep(0.45, 0.85, texture2D(uWear, vPlace.xz / 17.0).r) * 0.6);
++      colour = mix(colour, vec3(0.095, 0.085, 0.03), smoothstep(0.45, 0.85, texture2D(uWear, vPlace.xz / 17.0).r) * 0.6);
+       colour *= 0.72 + 0.6 * blades.b;
+       colour *= mix(1.0, 0.45 + 1.1 * blades2.a, close);
+       facing = normalize(facing + vec3(blades2.r - 0.5, 0.0, blades2.b - 0.5) * 0.9 * close);
+@@ -462,13 +489,18 @@ const SOLID_FRAGMENT = `
        mirror = 0.09;
        polish = 40.0;
      } else if (vKind < 24.5) {
@@ -14118,7 +14492,7 @@ index 0c01875..4568415 100644
        colour *= 0.8 + 0.3 * wear;
        shine = 0.8;
        mirror = 0.24;
-@@ -495,7 +513,10 @@ const SOLID_FRAGMENT = `
+@@ -495,7 +527,10 @@ const SOLID_FRAGMENT = `
        vec3 pattern = vec3(0.4, 0.37, 0.32);
        pattern = mix(pattern, vec3(0.03, 0.03, 0.045), step(3.5, step1) * step(step1, 5.5));
        pattern = mix(pattern, vec3(0.2, 0.06, 0.035), step(step1, 1.5));
@@ -14130,7 +14504,7 @@ index 0c01875..4568415 100644
        vec2 tilePixel = pixel / 0.12;
        float close = clamp(1.7 - max(tilePixel.x, tilePixel.y) * 1.4, 0.0, 1.0);
        colour = mix(vec3(0.17, 0.155, 0.14), pattern, close);
-@@ -674,6 +695,9 @@ const SOLID_FRAGMENT = `
+@@ -674,6 +709,9 @@ const SOLID_FRAGMENT = `
      // Years of weather over all of it but leaves, panes and lamps: broad stains, runs of
      // rain down the walls, dirt where little light gets, and wet patches on the floors.
      float isOld = 1.0 - step(3.5, vKind) * step(vKind, 4.5) - step(7.5, vKind) * step(vKind, 8.5) - step(18.5, vKind) * step(vKind, 19.5) - step(32.5, vKind) * step(vKind, 33.5) - step(37.5, vKind) * step(vKind, 38.5);
@@ -14140,7 +14514,7 @@ index 0c01875..4568415 100644
      vec2 across = vec2(vPlace.x + vPlace.z, vPlace.y);
      if (abs(facing.y) > 0.6) {
        across = vPlace.xz;
-@@ -694,13 +718,15 @@ const SOLID_FRAGMENT = `
+@@ -694,13 +732,17 @@ const SOLID_FRAGMENT = `
      mirror = mix(mirror, 0.42, wet);
      facing = normalize(mix(facing, vec3(0.0, 1.0, 0.0), wet * 0.8));
  
@@ -14153,15 +14527,17 @@ index 0c01875..4568415 100644
 -    float day = seen * mix(open, 1.0, 0.4);
 -    light = light * day * (1.0 + 0.4 * smoothstep(0.5, 0.95, seen)) + vec3(0.013, 0.013, 0.019) * (0.62 + 0.38 * facing.y);
 +    float day = seen * (1.45 - 0.45 * seen) * mix(open, 1.0, 0.4);
++    float shaded = bazaarShade(vPlace) * (1.0 - through);
++    day *= 1.0 - 0.5 * shaded;
 +    light = light * day * (1.0 + 0.4 * smoothstep(0.5, 0.95, seen)) + vec3(0.1, 0.095, 0.1) * (0.72 + 0.28 * facing.y);
 +    light += bounced * seen * vec3(0.36, 0.33, 0.335) * (1.0 - 0.4 * facing.y);
      vec3 gleam = vec3(0.0);
 -    const vec3 SUNLIGHT = vec3(2.5, 2.2, 1.78);
-+    const vec3 SUNLIGHT = vec3(2.7, 2.34, 1.84);
++    vec3 SUNLIGHT = vec3(2.7, 2.34, 1.84) * mix(vec3(1.0), vec3(0.115, 0.1, 0.09) + vec3(0.42, 0.34, 0.25) * sunStrips(vPlace), shaded);
      float key = dot(facing, SUN);
      float soft = max(key, 0.0) + through * max(-key, 0.0) * 0.6;
      if (soft > 0.0) {
-@@ -777,7 +803,7 @@ const SHADOW_FRAGMENT = `
+@@ -777,7 +819,7 @@ const SHADOW_FRAGMENT = `
      if (abs(vKind - 8.0) < 0.5 && fract(sin(dot(floor(vSheet / 0.24), vec2(12.99, 78.23))) * 43758.5) > 0.62) {
        discard;
      }
@@ -14170,7 +14546,7 @@ index 0c01875..4568415 100644
        discard;
      }
      vec4 packed = fract(clamp(vFar, 0.0, 0.99999) * vec4(1.0, 255.0, 65025.0, 16581375.0));
-@@ -802,13 +828,13 @@ const SKY_FRAGMENT = `
+@@ -802,13 +844,13 @@ const SKY_FRAGMENT = `
      vec3 way = normalize(vWay);
      vec3 light = skyLight(way, 0.0);
      float aside = sqrt(max(1.0 - dot(way, ${vector(unit(SUN_WAY))}), 0.0) * 2.0);
@@ -14186,7 +14562,7 @@ index 0c01875..4568415 100644
  const FAR_VERTEX = `
    attribute vec4 facing;
    attribute vec4 paint;
-@@ -842,64 +868,87 @@ const FAR_FRAGMENT = `
+@@ -842,64 +884,95 @@ const FAR_FRAGMENT = `
      vec3 result;
      float haze;
      if (vKind > 2.5) {
@@ -14283,8 +14659,16 @@ index 0c01875..4568415 100644
 +      rock = mix(rock, mix(vec3(0.02, 0.036, 0.026), vec3(0.06, 0.075, 0.045), small.b), woods);
 +      float close = clamp(1.5 - far / 2200.0, 0.0, 1.0);
 +      rock *= 1.0 + (texture2D(uWear, vPlace.xz / 46.0).b - 0.5) * 1.1 * close;
++      // The floor of the valley: bare brown and grey green land, with fields of old snow in
++      // the hollows and a pale river plain, broader the farther one looks.
++      float plain = smoothstep(-40.0, -210.0, vPlace.y) * smoothstep(0.55, 0.85, facing.y + 0.1);
++      vec4 fields = texture2D(uWear, vPlace.xz / vec2(2300.0, 1500.0) + 0.17);
++      vec3 ground = mix(vec3(0.075, 0.07, 0.055), vec3(0.13, 0.13, 0.1), grain.g) * (0.75 + 0.5 * small.r);
++      float old = smoothstep(0.5, 0.58, fields.r * 0.62 + grain.b * 0.26 + small.g * 0.14);
++      rock = mix(rock, ground, plain);
++      snow = max(snow * (1.0 - plain), old * (0.3 + 0.55 * plain) * smoothstep(120.0, -60.0, vPlace.y));
 +      result = mix(rock, vec3(0.42, 0.46, 0.54), snow) * light;
-+      haze = 1.0 - exp(-far / 11000.0 - max(330.0 - vPlace.y, 0.0) / 560.0 * smoothstep(800.0, 4200.0, far));
++      haze = 1.0 - exp(-far / 9000.0 - max(330.0 - vPlace.y, 0.0) / 620.0 * smoothstep(500.0, 4200.0, far));
      } else {
        // Streets, roofs, woods and the river. Alpha is how brightly it shines itself.
        vec2 place = (vPlace.xz - vec2(0.0, ${real(WALL.z)})) / 9000.0 + 0.5;
@@ -14310,7 +14694,7 @@ index 0c01875..4568415 100644
      result = mix(result, airLight(-way), clamp(haze, 0.0, 0.97));
      // Where the land ends it turns into the sky behind it, so that nobody sees an edge.
      float rim = length(vPlace.xz - vec2(0.0, ${real(WALL.z)}));
-@@ -909,6 +958,40 @@ const FAR_FRAGMENT = `
+@@ -909,6 +982,40 @@ const FAR_FRAGMENT = `
    }
  `;
  
@@ -14351,7 +14735,7 @@ index 0c01875..4568415 100644
  // The soft shine round each lamp, as an upright card a little before it.
  const FLARE_VERTEX = `
    attribute vec4 flare;
-@@ -981,6 +1064,7 @@ export function createShades(THREE, shared, quality) {
+@@ -981,6 +1088,7 @@ export function createShades(THREE, shared, quality) {
      shadow: make(SHADOW_VERTEX, SHADOW_FRAGMENT, { uShadowInto }, { side: THREE.DoubleSide }),
      sky: make(SKY_VERTEX, SKY_FRAGMENT, { uSky }, { side: THREE.BackSide, depthWrite: false }),
      far: make(FAR_VERTEX, FAR_FRAGMENT, { uSky, uWear, uCity, uSeconds }, { side: THREE.FrontSide }),
@@ -14572,10 +14956,10 @@ index 3c9a9fa..62545e0 100644
 +  return shine;
 +});
 diff --git a/main-site/js/explore/rooms/tower-two-street.js b/main-site/js/explore/rooms/tower-two-street.js
-index b9978e5..c81beb1 100644
+index b9978e5..aee1807 100644
 --- a/main-site/js/explore/rooms/tower-two-street.js
 +++ b/main-site/js/explore/rooms/tower-two-street.js
-@@ -1,327 +1,260 @@
+@@ -1,327 +1,263 @@
 -// Explore: the ways round the Bazaar in the Tower of Destiny 2: the inner yard with the
 -// green tree and its tiled galleries, the lane from there to the square, and the room
 -// of New Monarchy with its cloth ceiling.
@@ -14691,6 +15075,9 @@ index b9978e5..c81beb1 100644
 +  holed(w, north, [0, wide, GROUND + 1, 0], [[...mouth, GROUND, 0]], red);
 +  holed(w, north, [0, wide, GROUND, GROUND + 1], [[...mouth, GROUND, GROUND + 1]], base, { deep: 0.02 });
 +  holed(w, north, [0, wide, 0, top], [[...mouth, 0, mouthTop]], plaster);
++  // Its back, seen over the roof of the tunnel, is a plain wall of its own. Without it the
++  // frames of the doors and windows would show through as thin scraps.
++  holed(w, plane([left, 0, back - 0.12], [1, 0]), [0, wide, GROUND, top], [[...mouth, GROUND, mouthTop]], plaster);
 +  tunnelMouth(w, north, mouth, mouthTop);
 +  signOn(w, north, [mouth[0] - 2.9, mouth[0] - 1.1, GROUND + 0.5, GROUND + 3.2], 0.05, "bazaar", [0.5, 0.09, 0.07], 0.8);
 +  whiteDoor(w, north, [4, GROUND], 1.3, 2.4, 0.8);
@@ -15523,11 +15910,151 @@ index 7282e68..c314d03 100644
 +  crate(w, on(5, 0.06, 1.95), [0.7, 0.5, 0.9], look("steel", [0.4, 0.08, 0.06], 0.3), 0);
 +  rack(w, on(14.6, 0.06, 2.1), [-1, 0], [2, 2], 421, 0.2);
  }
+diff --git a/main-site/js/explore/rooms/tower-two-wall-works.js b/main-site/js/explore/rooms/tower-two-wall-works.js
+new file mode 100644
+index 0000000..5fe77d8
+--- /dev/null
++++ b/main-site/js/explore/rooms/tower-two-wall-works.js
+@@ -0,0 +1,134 @@
++// Explore: the building sites on the great wall beside the Tower of Destiny 2. The wall was
++// broken there, and what holds it up now is a dark, ragged crust: plates of every size, no
++// two as high, with scaffolds, white stairs, pipes, tanks and masts between them. One sees
++// the western one from the big balcony, to the right of the Traveler.
++import { LEVELS, WALL } from "./tower-two-plan.js";
++import { add, chanceAt } from "./tower-two-welder.js";
++import { PAINTS, look, lump } from "./tower-two-parts.js";
++
++const TOP = LEVELS.wall;
++const CRUST = [[0.24, 0.26, 0.31], [0.34, 0.36, 0.41], [0.18, 0.2, 0.25], [0.44, 0.45, 0.48], [0.28, 0.3, 0.33], [0.54, 0.54, 0.55]];
++
++// The two sites: from where to where, how many plates each detail gets, and a seed.
++const SITES = [
++  { from: -506, to: -226, plates: [15, 26, 40], seed: 1 },
++  { from: 222, to: 470, plates: [8, 14, 22], seed: 2 },
++];
++
++// The edge of the wall at a place along it, as in tower-two-wall.js.
++function edgeAt(x) {
++  const radius = WALL.radius - 34;
++  return WALL.z - Math.sqrt(Math.max(radius * radius - x * x, 1));
++}
++
++// A scaffold: posts and boards before the plates, with a slanted strut in some of its cells.
++function scaffold(w, on, [left, right, low, high], far, seed) {
++  const paint = [PAINTS.steel(), PAINTS.orange(), PAINTS.shade()][seed % 3];
++  const posts = [2, 3, 4][w.detail];
++  const floors = [3, 5, 7][w.detail];
++  const at = (post, floor) => {
++    return on(left + ((right - left) * post) / posts, low + ((high - low) * floor) / floors, far);
++  };
++  for (let post = 0; post <= posts; post += 1) {
++    w.bar(at(post, 0), add(at(post, floors), [0, 2 + 3 * chanceAt(post, seed, 611), 0]), 0.5, 0.5, paint);
++  }
++  for (let floor = 1; floor <= floors; floor += 1) {
++    w.bar(at(0, floor), at(posts, floor), 0.4, 1.7, paint);
++    const cell = Math.floor(chanceAt(floor, seed, 612) * posts);
++    if (w.detail > 0) {
++      w.bar(at(cell, floor - 1), at(cell + 1, floor), 0.3, 0.3, paint);
++    }
++  }
++}
++
++// Stairs that go up a white tower in a zigzag.
++function whiteStairs(w, on, u, low, high, far) {
++  const white = look("container", [0.8, 0.81, 0.82]);
++  const flights = [5, 8, 10][w.detail];
++  const each = (high - low) / flights;
++  for (let flight = 0; flight < flights; flight += 1) {
++    const way = 1 - 2 * (flight % 2);
++    w.bar(on(u - 3.4 * way, low + each * flight, far), on(u + 3.4 * way, low + each * (flight + 1), far), 0.9, 2, white, { hasEnds: true });
++    w.bar(on(u - 4.4, low + each * flight, far), on(u + 4.4, low + each * flight, far), 0.36, 2.4, white, { hasEnds: true });
++  }
++  for (const side of [-4.4, 4.4]) {
++    w.bar(on(u + side, low - 6, far), on(u + side, high + 1.4, far), 0.5, 0.5, white);
++  }
++}
++
++// What stands on top of a plate: a tank, a hut, a mast or a crane.
++function onTop(w, [x, y, z], kind, seed) {
++  if (kind === 0) {
++    w.turned([x, y, z], [0, 1, 0], [[0, 2.4], [4.4, 2.4], [5, 1.4], [5.2, 0.1]], [7, 10, 16][w.detail], look("steel", [0.4, 0.42, 0.46]));
++  } else if (kind === 1) {
++    w.box([x, y + 1.7, z], [6, 3.4, 4.6], look("container", [0.36, 0.38, 0.42]), "bottom");
++    w.box([x + 1, y + 2.1, z + 2.4], [2.4, 0.9, 0.1], look("lamp", [1, 0.78, 0.48], 0.7));
++  } else {
++    const high = 7 + 9 * chanceAt(seed, 3, 613);
++    w.bar([x, y, z], [x, y + high, z], 0.34, 0.34, PAINTS.dark());
++    w.bar([x - 1.6, y + high * 0.8, z], [x + 1.6, y + high * 0.8, z], 0.24, 0.24, PAINTS.dark());
++    if (kind === 3) {
++      w.bar([x - 3, y + high, z], [x + 9, y + high + 1.6, z + 3], 0.5, 0.6, PAINTS.orange(), { hasEnds: true });
++      w.bar([x + 8, y + high + 1.4, z + 2.8], [x + 8, y + high - 6, z + 2.8], 0.14, 0.14, PAINTS.dark());
++    }
++  }
++}
++
++// One site: two layers of plates on the edge of the wall, and everything on them.
++function buildSite(w, { from, to, plates, seed }) {
++  const shine = [];
++  const count = plates[w.detail];
++  const each = (to - from) / count;
++  // Out of the wall is towards the City. At both ends the crust lies close to the wall.
++  const on = (u, v, d) => {
++    return [u, v, edgeAt(u) + d + (26 * (TOP - v)) / 330];
++  };
++  for (let index = 0; index < count; index += 1) {
++    const share = (index + 0.5) / count;
++    const swell = Math.min(1, Math.min(share, 1 - share) * 5);
++    const roll = (key) => {
++      return chanceAt(index, seed, 620 + key);
++    };
++    const left = from + each * index + 0.3 * roll(1);
++    const right = left + each * (0.94 + 0.3 * roll(2));
++    const far = (9 + 15 * roll(3)) * swell + 1.5;
++    const top = TOP - 6 + 17 * roll(4);
++    const foot = -66 - 60 * roll(5);
++    const paint = look("concrete", CRUST[Math.floor(roll(6) * CRUST.length)]);
++    lump(w, on, [left, right, foot, top], -12, far, paint);
++    // A second plate before it, narrower, that ends higher or lower.
++    const inset = each * 0.2 * roll(7);
++    const upper = top - 5 - 22 * roll(8);
++    lump(w, on, [left + inset, left + inset + each * (0.36 + 0.4 * roll(9)), upper - 16 - 34 * roll(10), upper], far - 0.4, far + 1.4 + 3 * roll(11), look("container", CRUST[Math.floor(roll(12) * CRUST.length)]));
++    if (w.detail > 0) {
++      // Dark gaps and ledges, and small warm lamps under them.
++      const ledge = top - 9 - 10 * roll(13);
++      lump(w, on, [left, right, ledge, ledge + 0.7], far - 0.2, far + 2.2, PAINTS.dark());
++      if (roll(14) > 0.4) {
++        w.box(on((left + right) / 2, ledge - 0.6, far + 1.6), [1.2, 0.5, 0.5], look("lamp", [1, 0.74, 0.42], 0.9));
++      }
++    }
++    if (index % 2 === 0) {
++      const u = left + each * 0.2;
++      w.pipe([on(u, foot - 6, far + 1), on(u, top - 12 * roll(15), far + 1), on(u + each * 0.3, top - 12 * roll(15) + 1.6, far - 1)], 0.6, PAINTS.steel(), [4, 6, 8][w.detail]);
++    }
++    if (roll(16) > 0.35) {
++      onTop(w, add(on((left + right) / 2, top, far), [0, 0, -4]), Math.floor(roll(17) * 4), index + seed);
++    }
++    if (index % 4 === 1) {
++      scaffold(w, on, [left - 1, left + Math.max(each * 1.4, 14), top - 40, top - 3], far + 4.6, index + seed);
++    }
++    if (index % 9 === 5) {
++      whiteStairs(w, on, left + each / 2, top - 34, top + 3, far + 6);
++    }
++  }
++  shine.push([...on((from + to) / 2, TOP + 12, 14), 7, 1, 0.24, 0.14, -0.8]);
++  return shine;
++}
++
++// Both sites on the wall.
++export function buildWorksOnWall(w) {
++  return SITES.flatMap((site) => {
++    return buildSite(w, site);
++  });
++}
 diff --git a/main-site/js/explore/rooms/tower-two-wall.js b/main-site/js/explore/rooms/tower-two-wall.js
-index 763376d..8e4f1d8 100644
+index 763376d..6bed9b0 100644
 --- a/main-site/js/explore/rooms/tower-two-wall.js
 +++ b/main-site/js/explore/rooms/tower-two-wall.js
-@@ -1,11 +1,16 @@
+@@ -1,19 +1,34 @@
  // Explore: what holds the Tower of Destiny 2 up: the near part of the great wall round
 -// the Last City with its ribs and guns, and the outer walls and roofs of the Annex,
 -// the forge, the passages and the Hangar.
@@ -15536,7 +16063,7 @@ index 763376d..8e4f1d8 100644
 +// side, the climb to the Hangar and the Hangar itself. The Annex has tower-two-annex-shell.js.
 +import { ANNEX, OPENING } from "./tower-two-annex-plan.js";
 +import { HALL_GAP, NORTH_BLOCK } from "./tower-two-annex-shell.js";
-+import { COVER, HANGAR_AT, OPEN_WAY, RISES, YARD_LOFT } from "./tower-two-climb-plan.js";
++import { COVER, HANGAR_AT, OPEN_WAY, RISES, SOUTH_BLOCK, YARD_LOFT } from "./tower-two-climb-plan.js";
 +import { BALCONY_GATE } from "./tower-two-climb-loft.js";
 +import { BAZAAR, FOYER, GATE, HANGAR, HANGAR_APRONS, HANGAR_DOOR, HANGAR_LOW, LANE, LEVELS, MONARCHY, WALL } from "./tower-two-plan.js";
  import { NEAR_WALL } from "./tower-two-far.js";
@@ -15549,10 +16076,15 @@ index 763376d..8e4f1d8 100644
  
  const TOP = LEVELS.wall;
  const GROUND = LEVELS.ground;
-@@ -14,6 +19,12 @@ const PALE = look("concrete", [0.6, 0.59, 0.58]);
+ const STONE = look("concrete", [0.5, 0.5, 0.51]);
+ const PALE = look("concrete", [0.6, 0.59, 0.58]);
  const DARK = look("concrete", [0.34, 0.35, 0.38]);
++const SCALES = [PALE, STONE, DARK, look("concrete", [0.26, 0.28, 0.33]), look("container", [0.4, 0.41, 0.45])];
  // Here the wall steps back, so that the Annex can look out over the City.
  const NOTCH = { left: -142, right: -90, z: 30.6, low: -64 };
++// Its sides run outwards aslant, so that nobody in there sees them in the opening: so far
++// they reach to both sides at the edge of the wall.
++const FLARE = { left: 16, right: 24 };
 +// And here its top lies deeper, for the Hangar, and it steps back under the apron. `left`
 +// is a little beside the edge of the shaft, so that their walls don't meet in one plane.
 +const PIT = LEVELS.hangar - 2.4;
@@ -15562,7 +16094,7 @@ index 763376d..8e4f1d8 100644
  
  // Where the upper edge of the wall is on the side of the City, and on the other side.
  function frontAt(x) {
-@@ -39,34 +50,50 @@ export function buildNearWall(w) {
+@@ -39,89 +54,152 @@ export function buildNearWall(w) {
    for (let x = -reach; x < NOTCH.left - 20; x += (reach + NOTCH.left) / 11) {
      edges.push(x);
    }
@@ -15598,8 +16130,11 @@ index 763376d..8e4f1d8 100644
 +      // It is open where the big hall of the Annex looks out.
 +      holed(w, plane([from, 0, back], [1, 0]), [0, to - from, NOTCH.low, TOP], [[HALL_GAP.left + 1.5 - from, HALL_GAP.right - 1.5 - from, OPENING.low - 0.1, TOP]], STONE);
        w.quad([from, NOTCH.low, back], [to, NOTCH.low, back], front(to, NOTCH.low), front(from, NOTCH.low), DARK);
-       for (const x of [from, to]) {
-         w.quad([x, NOTCH.low, back], front(x, NOTCH.low), front(x, TOP), [x, TOP, back], STONE);
+-      for (const x of [from, to]) {
+-        w.quad([x, NOTCH.low, back], front(x, NOTCH.low), front(x, TOP), [x, TOP, back], STONE);
++      for (const [x, out] of [[from, from - FLARE.left], [to, to + FLARE.right]]) {
++        w.quad([x, NOTCH.low, back], front(out, NOTCH.low), front(out, TOP), [x, TOP, back], STONE, [[0, NOTCH.low], [24, NOTCH.low], [24, TOP], [0, TOP]]);
++        w.quad([x, NOTCH.low, back], front(out, NOTCH.low), front(x, NOTCH.low), front(x, NOTCH.low), DARK);
        }
 -      w.quad([from, TOP, back], [to, TOP, back], [to, TOP, backAt(to)], [from, TOP, backAt(from)], DARK);
 +      for (const [one, two, near] of [[from, HALL_GAP.left, back], [HALL_GAP.left, HALL_GAP.right, HALL_GAP.back], [HALL_GAP.right, to, back]]) {
@@ -15613,22 +16148,92 @@ index 763376d..8e4f1d8 100644
 +      w.quad([from, PIT, z], [to, PIT, z], [to, PIT, backAt(to)], [from, PIT, backAt(from)], DARK, [[from, 0], [to, 0], [to, 80], [from, 80]]);
        start = NOTCH.low;
      } else {
-       w.quad([from, top, frontAt(from)], [to, top, frontAt(to)], [to, top, backAt(to)], [from, top, backAt(from)], DARK, [[from, 0], [to, 0], [to, 80], [from, 80]]);
+-      w.quad([from, top, frontAt(from)], [to, top, frontAt(to)], [to, top, backAt(to)], [from, top, backAt(from)], DARK, [[from, 0], [to, 0], [to, 80], [from, 80]]);
 -      if (top !== TOP) {
++      // Beside the notch the edge begins further on, where its slanted side ends.
++      let [near, corner] = [from, [from, top, frontAt(from)]];
++      let [last, end] = [to, [to, top, frontAt(to)]];
++      if (from === NOTCH.right) {
++        [near, corner] = [from + FLARE.right, [from, top, NOTCH.z]];
++      }
++      if (to === NOTCH.left) {
++        [last, end] = [to - FLARE.left, [to, top, NOTCH.z]];
++      }
++      w.quad([near, top, frontAt(near)], [last, top, frontAt(last)], end, corner, DARK, [[near, 0], [last, 0], [to, 6], [from, 6]]);
++      w.quad(corner, end, [to, top, backAt(to)], [from, top, backAt(from)], DARK, [[from, 6], [to, 6], [to, 80], [from, 80]]);
 +      if (isRaised) {
          for (const x of [from, to]) {
            w.quad([x, TOP - 1, frontAt(x)], [x, TOP - 1, backAt(x)], [x, top, backAt(x)], [x, top, frontAt(x)], STONE);
          }
-@@ -102,7 +129,7 @@ export function buildNearWall(w) {
+       }
+     }
+     // Its face in bands: each a little further out, with dark strips between.
+-    const levels = [start, -58, -112, -178, -252, GROUND].filter((level, place) => {
++    const levels = [start, NOTCH.low, -112, -178, -252, GROUND].filter((level, place) => {
+       return place === 0 || level < start - 4;
+     });
+     for (let band = 0; band < levels.length - 1; band += 1) {
+       const [high, low] = [levels[band], levels[band + 1]];
+-      w.quad(front(from, low), front(to, low), front(to, high), front(from, high), [STONE, PALE][(index + band) % 2], [[from, low], [to, low], [to, high], [from, high]]);
++      // Beside the notch the upper band is shorter.
++      let [first, last] = [from, to];
++      if (band === 0 && from === NOTCH.right) {
++        first += FLARE.right;
++      }
++      if (band === 0 && to === NOTCH.left) {
++        last -= FLARE.left;
++      }
++      w.quad(front(first, low), front(last, low), front(last, high), front(first, high), [STONE, PALE][(index + band) % 2], [[first, low], [last, low], [last, high], [first, high]]);
+       const on = (u, v, d = 0) => {
+         return add(front(u, v), [0, 0, 1], d);
+       };
+-      const wide = to - from;
+-      // Slabs stand out from it, like scales, and a gallery with lamps runs below them.
+-      const slabs = [1, 2, 3][w.detail];
++      const wide = last - first;
++      // Slabs stand out from it, like scales, each as broad and as high as it likes, and a
++      // gallery with lamps runs below them.
++      const slabs = [1, 3, 4][w.detail] + Math.floor(1.6 * chanceAt(index, band, 239));
+       for (let part = 0; part < slabs; part += 1) {
+-        const left = from + 3 + ((wide - 6) * part) / slabs;
+-        const right = left + ((wide - 6) / slabs) * (0.6 + 0.36 * chanceAt(index, part, band + 240));
+-        const head = high - 5 - 8 * chanceAt(index, part, band + 250);
+-        const foot = low + 7 + 10 * chanceAt(index, part, band + 260);
+-        lump(w, on, [left, right, foot, head], 0, 2 + 3 * chanceAt(index, part, band + 270), [PALE, STONE, DARK][(index + part + band) % 3]);
++        const left = first + 3 + ((wide - 6) * (part + 0.3 * chanceAt(index, part, band + 230))) / slabs;
++        const right = left + ((wide - 6) / slabs) * (0.34 + 0.6 * chanceAt(index, part, band + 240));
++        const head = high - 3 - (high - low) * 0.34 * chanceAt(index, part, band + 250);
++        const foot = low + 6 + (high - low) * 0.34 * chanceAt(index, part, band + 260);
++        lump(w, on, [left, Math.min(right, last - 2), foot, head], 0, 1.4 + 6 * chanceAt(index, part, band + 270) ** 2, SCALES[Math.floor(chanceAt(index, part, band + 280) * SCALES.length)]);
+       }
+-      lump(w, on, [from, to, low + 1, low + 4], 0, 3.4, DARK);
++      lump(w, on, [first, last, low + 1, low + 4], 0, 3.4, DARK);
+       if (w.detail > 0) {
+         for (let lamp = 0; lamp < 3; lamp += 1) {
+-          const u = from + (wide * (lamp + 0.5)) / 3;
++          const u = first + (wide * (lamp + 0.5)) / 3;
+           lump(w, on, [u - 1.6, u + 1.6, low + 2, low + 2.7], 3.4, 3.46, look("lamp", [1, 0.84, 0.6], 0.6));
+         }
+       }
      }
      // The rib between two pieces, as thick as a house, with a head over the edge.
      for (const x of [from]) {
 -      if (x > NOTCH.left - 1 && x < 140) {
+-        w.bar(front(x, start - 6), front(x, GROUND), 6, 12, PALE, { up: [0, 0, 1] });
 +      if (x > NOTCH.left - 1 && x < PIT_RIGHT) {
-         w.bar(front(x, start - 6), front(x, GROUND), 6, 12, PALE, { up: [0, 0, 1] });
++        // At the notch a rib begins below its floor.
++        let head = start - 6;
++        if (x === NOTCH.right) {
++          head = NOTCH.low - 6;
++        }
++        w.bar(front(x, head), front(x, GROUND), 6, 12, PALE, { up: [0, 0, 1] });
          continue;
        }
-@@ -112,16 +139,37 @@ export function buildNearWall(w) {
+-      w.bar(add(front(x, top + 6), [0, 0, 1], 1), front(x, GROUND), 9, 18, PALE, { up: [0, 0, 1], hasEnds: true });
++      const thick = 6 + 6 * chanceAt(index, 7, 290);
++      w.bar(add(front(x, top + 1 + 9 * chanceAt(index, 8, 290)), [0, 0, 1], 1), front(x, GROUND), thick, 11 + 8 * chanceAt(index, 9, 290), [PALE, STONE, DARK][index % 3], { up: [0, 0, 1], hasEnds: true });
+     }
+     // The side of the mountains, straight and dark, with buttresses.
      const behind = (x, y) => {
        return [x, y, backAt(x) - (20 * (TOP - y)) / (TOP - GROUND)];
      };
@@ -15670,7 +16275,7 @@ index 763376d..8e4f1d8 100644
        // Houses, tanks and masts on the wall further on.
        const middle = (from + to) / 2;
        const z = (frontAt(middle) + backAt(middle)) / 2;
-@@ -134,9 +182,20 @@ export function buildNearWall(w) {
+@@ -134,9 +212,20 @@ export function buildNearWall(w) {
        }
      }
    }
@@ -15691,7 +16296,7 @@ index 763376d..8e4f1d8 100644
  // One gun of the wall: a round house with two long barrels that point away from the City.
  function gun(w, [x, y, z], turn) {
    const round = [12, 18, 28][w.detail];
-@@ -150,90 +209,17 @@ function gun(w, [x, y, z], turn) {
+@@ -150,90 +239,17 @@ function gun(w, [x, y, z], turn) {
    });
  }
  
@@ -15790,7 +16395,7 @@ index 763376d..8e4f1d8 100644
      const on = plane([from[0], 0, from[1]], [to[0] - from[0], to[1] - from[1]]);
      patch(w, on, [0, Math.hypot(to[0] - from[0], to[1] - from[1]), TOP, high + 0.02], PAINTS.concrete(), -0.03);
    }
-@@ -247,89 +233,171 @@ export function buildWestShells(w) {
+@@ -247,89 +263,171 @@ export function buildWestShells(w) {
    return shine;
  }
  
@@ -15822,8 +16427,7 @@ index 763376d..8e4f1d8 100644
 +    w.quad(...piece.map(([u, v]) => {
 +      return on(u, v, 0);
 +    }), paint, piece);
-   }
--  for (const [x, z, sizeX, high, sizeZ, paint] of [[38, -28, 5, 2.4, 4, PAINTS.white()], [46, -20, 7, 3.2, 6, PAINTS.concrete()], [58, -30, 6, 2.2, 5, PAINTS.orange()], [66, -14, 6, 3.6, 8, PAINTS.shade()], [52, -10, 4, 1.8, 4, PAINTS.white()]]) {
++  }
 +}
 +
 +// The outer walls and roofs over the climb from the Hangar to the Courtyard: a lower block
@@ -15879,7 +16483,8 @@ index 763376d..8e4f1d8 100644
 +  lump(w, face, [1.4, long - 1.4, RISES.loft - 1.5, RISES.loft - 0.5], 0, 0.8, PAINTS.dark());
 +  for (const u of [4, 10.6, 17.2]) {
 +    w.bar(face(u, RISES.loft - 1.4, 0.7), face(u, -30, -1), 0.8, 1.2, PAINTS.dark());
-+  }
+   }
+-  for (const [x, z, sizeX, high, sizeZ, paint] of [[38, -28, 5, 2.4, 4, PAINTS.white()], [46, -20, 7, 3.2, 6, PAINTS.concrete()], [58, -30, 6, 2.2, 5, PAINTS.orange()], [66, -14, 6, 3.6, 8, PAINTS.shade()], [52, -10, 4, 1.8, 4, PAINTS.white()]]) {
 +  shine.push([(nose.left + nose.right) / 2, 1.2, nose.back - 0.9, 3, 1, 0.8, 0.54, 0.4]);
 +  w.box([(nose.left + nose.right) / 2, 1.44, nose.back - 0.4], [5, 0.14, 0.4], look("lamp", [1, 0.84, 0.6], 0.7), "top");
 +  // The west side, with the opening to the road.
@@ -15908,7 +16513,7 @@ index 763376d..8e4f1d8 100644
 +
 +// The higher block over the shaft, between the level behind Rahool and the Hangar.
 +function southBlock(w, shine, { seam, roof, last }) {
-+  const [left, front, top] = [47, 33.6, 7.6];
++  const { left, front, top } = SOUTH_BLOCK;
 +  const cast = PAINTS.concrete();
 +  const face = plane([left, 0, front], [1, 0]);
 +  const step = PIT_LEFT - left;
@@ -16021,7 +16626,7 @@ index 763376d..8e4f1d8 100644
    }
    // The roof with ribs, vents, a dome, and masts.
    w.quad([left, top, back], [right, top, back], [right, top, front], [left, top, front], PAINTS.shade(), [[0, 0], [62, 0], [62, 83], [0, 83]]);
-@@ -346,24 +414,31 @@ export function buildEastShells(w) {
+@@ -346,24 +444,31 @@ export function buildEastShells(w) {
      w.truss([x, top, z], [x, top + high, z], { wide: 1.4, high: 1.4, bay: [4.8, 2.4, 2.4][w.detail], thick: 0.18, strut: 0.09, look: PAINTS.redSteel() });
      shine.push([x, top + high + 0.6, z, 5, 1, 0.24, 0.14, -0.8]);
    }
@@ -16599,10 +17204,10 @@ index c220bd8..2900c9d 100644
    return shine;
  }
 diff --git a/main-site/js/explore/rooms/tower-two.js b/main-site/js/explore/rooms/tower-two.js
-index e386e20..7645da7 100644
+index e386e20..c10f2a8 100644
 --- a/main-site/js/explore/rooms/tower-two.js
 +++ b/main-site/js/explore/rooms/tower-two.js
-@@ -12,49 +12,92 @@
+@@ -12,50 +12,94 @@
  //   tower-two-corner.js   the corner with the old tree, and the red tent
  //   tower-two-old.js      the ruin of the old Tower on the wall (-old-plan.js its measures,
  //                         -old-way.js the way through it to the old Tower itself)
@@ -16720,9 +17325,11 @@ index e386e20..7645da7 100644
 +import { buildDarkShip, buildGrayPigeon, buildLongShip, buildWhiteShip } from "./tower-two-ships.js";
 +import { buildCrewEast } from "./tower-two-crew.js";
  import { buildEastShells, buildNearWall, buildWestShells } from "./tower-two-wall.js";
++import { buildWorksOnWall } from "./tower-two-wall-works.js";
  import { makeFar } from "./tower-two-far.js";
  import { createLightGrid } from "./tower-two-light.js";
-@@ -70,7 +113,7 @@ const SKY_STEPS = { high: 28, medium: 24, low: 14 };
+ import { paintPictures } from "./tower-two-paint.js";
+@@ -70,7 +114,7 @@ const SKY_STEPS = { high: 28, medium: 24, low: 14 };
  const LAMP_LIMITS = { high: 12, medium: 10, low: 5 };
  // What the picture of the shadows holds: its middle, and half its width, height and
  // depth in metres, seen from the sun.
@@ -16731,7 +17338,7 @@ index e386e20..7645da7 100644
  const NEAR = 0.14;
  const FAR = 16000;
  
-@@ -150,65 +193,84 @@ function ageOf(parts, group) {
+@@ -150,65 +194,85 @@ function ageOf(parts, group) {
  }
  
  // Every piece of the Tower: which group it is seen with (isSeen in the plan), what
@@ -16789,7 +17396,7 @@ index e386e20..7645da7 100644
 +  { group: "bazaar", build: buildLowHouses, lamps: [] },
 +  { group: "bazaar", build: buildSeats, lamps: ["side"], leaves: "far" },
 +  { group: "foyer", build: buildFoyer, lamps: ["foyer"], leaves: "far" },
-+  { group: "foyer", build: buildLane, lamps: ["lane"] },
++  { group: "foyer", build: buildLane, lamps: ["lane"], leaves: "far" },
 +  { group: "bazaar", build: buildHall, lamps: ["lane"], leaves: "far" },
 +  { group: "yard", build: buildGateRoom, lamps: ["gate"], leaves: "far" },
 +  { group: "yard", build: buildGateWest, lamps: ["yard"], leaves: "behind" },
@@ -16805,7 +17412,7 @@ index e386e20..7645da7 100644
 +  { group: "blue", build: buildBluePassage, lamps: ["blue"], hasShadow: false },
 +  { group: "teal", build: buildTealPassage, lamps: ["teal"], hasShadow: false },
 +  { group: "annex", build: buildAnnexHall, lamps: ["annex"] },
-+  { group: "annex", build: buildAnnexSides, lamps: ["annex"] },
++  { group: "annex", build: buildAnnexSides, lamps: ["annex"], leaves: "far" },
    { group: "drifter", build: buildKitchen, lamps: ["drifter"], hasShadow: false },
 -  { group: "arcade", build: buildArcade, lamps: ["arcade"], hasShadow: false },
    { group: "works", build: buildWorks, lamps: ["works"], hasShadow: false },
@@ -16833,26 +17440,28 @@ index e386e20..7645da7 100644
 -  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"] },
 -  { group: "ships", build: buildClawShip, lamps: ["hangar"], hasShadow: false },
 -  { group: "hangar", build: buildCrewWest, lamps: ["hangar"], hasShadow: false },
-+  { group: "hangar", build: buildHangarWest, lamps: ["hangar"], hasShadow: false },
-+  { group: "hangar", build: buildHangarCrew, lamps: ["hangar"], hasShadow: false },
-+  { group: "hangar", build: buildHangarEast, lamps: ["hangar"], hasShadow: false },
-   { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false },
+-  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false },
 -  { group: "court", build: buildCourtClutter, lamps: [] },
 -  { group: "hangar", build: buildHangarClutter, lamps: ["hangar"], hasShadow: false },
 -  { group: "annex", build: buildAnnexClutter, lamps: ["annex"], hasShadow: false },
 -  { group: "link", build: buildLinkClutter, lamps: ["link"], hasShadow: false },
++  { group: "hangar", build: buildHangarWest, lamps: ["hangar"], hasShadow: false, leaves: "far" },
++  { group: "hangar", build: buildHangarCrew, lamps: ["hangar"], hasShadow: false, leaves: "far" },
++  { group: "hangar", build: buildHangarEast, lamps: ["hangar"], hasShadow: false },
++  { group: "hangar", build: buildCrewEast, lamps: ["hangar"], hasShadow: false, leaves: "far" },
 +  { group: "ships", build: buildDarkShip, lamps: ["hangar"], hasShadow: false },
 +  { group: "ships", build: buildGrayPigeon, lamps: ["hangar"], hasShadow: false },
 +  { group: "ships", build: buildLongShip, lamps: ["hangar"], hasShadow: false },
 +  { group: "ships", build: buildWhiteShip, lamps: ["hangar"] },
 +  { group: "court", build: buildCourtClutter, lamps: [], leaves: "far" },
    { group: "wall", build: buildNearWall, lamps: [], hasShadow: false },
++  { group: "wall", build: buildWorksOnWall, lamps: [], hasShadow: false },
    { group: "wall", build: buildWestShells, lamps: [] },
 +  { group: "wall", build: buildAnnexShell, lamps: [] },
    { group: "wall", build: buildEastShells, lamps: [] },
  ];
  
-@@ -258,13 +320,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -258,13 +322,13 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
    const groups = [];
    const shadowScene = new THREE.Scene();
    const lightGrid = createLightGrid();
@@ -16869,7 +17478,7 @@ index e386e20..7645da7 100644
      const welder = createWelder(detail);
      const rows = build(welder);
      if (Array.isArray(rows)) {
-@@ -274,7 +336,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -274,7 +338,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
        flares[group].push(...rows);
      }
      const geometry = welder.finish(THREE);
@@ -16878,7 +17487,7 @@ index e386e20..7645da7 100644
      lightGrid.add(geometry);
      if (hasShadow) {
        shadowScene.add(new THREE.Mesh(geometry, shades.shadow));
-@@ -309,6 +371,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -309,6 +373,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
    // the mountains: those are so far away that both can have the same depth.
    groups.push({ group: "sky", mesh: addLight(new THREE.SphereGeometry(1, 24, 16), shades.sky, 4) });
    groups.push({ group: "sky", mesh: addLight(makeFar(THREE, detail), shades.far, 5) });
@@ -16886,14 +17495,14 @@ index e386e20..7645da7 100644
    for (const [group, rows] of Object.entries(flares)) {
      groups.push({ group, mesh: addLight(makeFlares(THREE, rows), shades.flares, 11) });
    }
-@@ -331,8 +394,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -331,8 +396,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
      const { x, y, z } = camera.position;
      const part = partAt(x, y, z);
      for (let index = 0; index < groups.length; index += 1) {
 -      const { group, mesh } = groups[index];
 -      mesh.visible = isSeen(group, part, x, y, z);
 +      const { group, mesh, leaves } = groups[index];
-+      mesh.visible = isSeen(group, part, x, y, z) && !isLeftOut(leaves, x, y, z);
++      mesh.visible = isSeen(group, part, x, y, z) && !isLeftOut(leaves, x, y, z, detail);
      }
      renderer.info.reset();
      finish.render(scene, camera);

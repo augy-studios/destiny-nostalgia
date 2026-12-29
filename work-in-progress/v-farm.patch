@@ -56,7 +56,7 @@ index 2c1f4a2..b7643bf 100644
      isOpen: true,
    },
 diff --git a/main-site/js/explore/ponds/the-farm-around-barn.js b/main-site/js/explore/ponds/the-farm-around-barn.js
-index 605123e..71b2b87 100644
+index 605123e..8248f8b 100644
 --- a/main-site/js/explore/ponds/the-farm-around-barn.js
 +++ b/main-site/js/explore/ponds/the-farm-around-barn.js
 @@ -1,37 +1,35 @@
@@ -155,7 +155,7 @@ index 605123e..71b2b87 100644
        if (!isGone) {
          const low = row / rows - 0.03;
          const high = (row + 1) / rows;
-@@ -94,299 +97,512 @@ function addRoofSide(farm, random, { alongFrom, alongTo, eaveY, eaveZ, ridgeY, r
+@@ -94,299 +97,513 @@ function addRoofSide(farm, random, { alongFrom, alongTo, eaveY, eaveZ, ridgeY, r
    }
  }
  
@@ -544,7 +544,7 @@ index 605123e..71b2b87 100644
 +// with a red mark, a thin dark waist, hips, and arms and legs down to the feet.
 +function addRobotBodies(made, level, first) {
 +  const { x: barnX, z: barnZ } = BARN;
-+  const white = lookOf(STEEL, 1.2, [1.2, 1.2, 1.16]);
++  const white = lookOf(STEEL, 1.2, [1.02, 1.03, 1.02]);
 +  const red = lookOf(STEEL, 1, [0.66, 0.13, 0.12]);
 +  const railZ = 12.2;
 +  made.beam([4.4, first - 0.42, railZ], [12, first - 0.42, railZ], 0.09, GREY);
@@ -557,8 +557,9 @@ index 605123e..71b2b87 100644
 +    made.moveTo(barnX + x, made.standing + top, barnZ + railZ, -0.75 + (index % 3) * 0.1);
 +    made.beam([0, 0.2, 0], [0, -0.1, 0], 0.082, BLACK);
 +    // Neck and head, bowed a little.
-+    made.box(0.15, 0.2, 0.17, 0, -0.16, 0.05, white);
-+    made.box(0.11, 0.07, 0.03, 0, -0.1, 0.142, BLACK);
++    made.round(0.045, 0.085, 0.1, 6 + level * 2, 0, -0.03, 0.04, white);
++    made.round(0.085, 0.06, 0.13, 6 + level * 2, 0, -0.16, 0.04, white);
++    made.box(0.11, 0.05, 0.06, 0, -0.085, 0.1, BLACK);
 +    made.beam([0, -0.14, 0], [0, -0.3, 0], 0.085, BLACK);
 +    // The chest: a plate on each side of a dark gap, narrower at the waist.
 +    for (const side of [-1, 1]) {
@@ -567,14 +568,14 @@ index 605123e..71b2b87 100644
 +        plate.reverse();
 +      }
 +      made.slab(plate, 0.2, white);
-+      made.box(0.07, 0.1, 0.012, side * 0.11, -0.42, 0.112, red);
++      made.box(0.09, 0.12, 0.03, side * 0.11, -0.43, 0.105, red);
 +      // Shoulder, upper arm, forearm and hand.
 +      made.box(0.13, 0.14, 0.16, side * 0.26, -0.37, 0, white);
 +      made.beam([side * 0.27, -0.36, 0], [side * 0.29, -0.62, 0.01], 0.081, GREY, 0.07);
 +      made.beam([side * 0.29, -0.62, 0.01], [side * 0.27, -0.88, 0.07], 0.09, white, 0.1);
 +      made.box(0.06, 0.13, 0.09, side * 0.27, -1.01, 0.08, BLACK);
 +      // Hip, thigh, knee, shin and foot.
-+      made.beam([side * 0.09, -0.78, 0], [side * 0.11, -1.12, 0.03], 0.12, white, 0.14);
++      made.beam([side * 0.09, -0.78, 0], [side * 0.12, -1.12, 0.03], 0.085, white, 0.12);
 +      made.box(0.09, 0.09, 0.11, side * 0.11, -1.19, 0.03, BLACK);
 +      made.beam([side * 0.11, -1.18, 0.03], [side * 0.1, -1.53, -0.03], 0.09, white, 0.11);
 +      made.beam([side * 0.1, -1.5, -0.03], [side * 0.1, -1.62, -0.01], 0.082, GREY, 0.06);
@@ -582,7 +583,7 @@ index 605123e..71b2b87 100644
      }
 +    made.box(0.16, 0.22, 0.12, 0, -0.52, -0.02, GREY);
 +    made.box(0.09, 0.2, 0.09, 0, -0.7, 0, BLACK);
-+    made.box(0.26, 0.13, 0.17, 0, -0.84, 0, white);
++    made.box(0.2, 0.1, 0.15, 0, -0.81, 0, white);
    });
 -  // Stairs from the deck up to the barn's roof.
 -  for (let tread = 0; tread < 6 + level * 3; tread += 1) {
@@ -1904,7 +1905,7 @@ index 0000000..af5028c
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-grass.js b/main-site/js/explore/ponds/the-farm-around-grass.js
 new file mode 100644
-index 0000000..943e3c4
+index 0000000..283efd0
 --- /dev/null
 +++ b/main-site/js/explore/ponds/the-farm-around-grass.js
 @@ -0,0 +1,267 @@
@@ -1989,9 +1990,9 @@ index 0000000..943e3c4
 +  const clover = cloverShare(pointX, pointZ);
 +  const patch = fractalNoise(pointX * 0.22 + 11, pointZ * 0.22 + 4, SEED, 2);
 +  const byWater = smoothStep(DITCH_HALF + 2.8, DITCH_HALF + 1, distanceToPath(DITCH, pointX, pointZ));
-+  const long = smoothStep(0.46, 0.66, patch);
++  const long = smoothStep(0.55, 0.72, patch);
 +  // Short turf nearly everywhere, long pale grass in clumps, clover in patches.
-+  let tall = (0.12 + 0.12 * random() + (0.16 + 0.42 * random()) * long) * (1 + 1.1 * byWater);
++  let tall = (0.1 + 0.11 * random() + (0.1 + 0.36 * random()) * long) * (1 + 1.1 * byWater);
 +  let kind = 0;
 +  if (random() < clover * 1.2 - 0.12) {
 +    kind = 2;
@@ -2000,7 +2001,7 @@ index 0000000..943e3c4
 +    kind = 1;
 +    tall = Math.min(tall, 0.2 + 0.12 * random());
 +  }
-+  return { tall: tall * (1 - 0.4 * bare), kind, light: 0.62 + 0.26 * random() - 0.12 * clover, dry: 0.4 + 0.6 * long };
++  return { tall: tall * (1 - 0.4 * bare), kind, light: 0.7 + 0.26 * random(), dry: 0.4 + 0.6 * long };
 +}
 +
 +// Works out the tufts of one square.
@@ -2030,7 +2031,7 @@ index 0000000..943e3c4
 +// The meadow that goes along with the camera. Returns { mesh, follow(camera), thinOut() }:
 +// call follow() for each picture.
 +export function makeMeadow(THREE, { quality, heightAt, isBuiltOn, material, reach }) {
-+  let density = countFor(quality, 15, 9.5, 7.5);
++  let density = countFor(quality, 15, 9, 6.5);
 +  const most = countFor(quality, 9000, 4200, 1500);
 +  const geometry = tuftGeometry(THREE, countFor(quality, 3, 3, 2));
 +  const kindPlaces = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3);
@@ -2161,7 +2162,7 @@ index 0000000..943e3c4
 +    const inside = insideCliff(x, z);
 +    const height = heightAt(x, z);
 +    const patch = fractalNoise(x * 0.22 + 11, z * 0.22 + 4, SEED, 2);
-+    if (height > 0.12 && patch > 0.36 && (inside < -0.7 || inside > 10) && !isBuiltOn(x, z) && bareShare(x, z) < 0.3) {
++    if (height > 0.12 && patch > 0.4 && (inside < -0.7 || inside > 10) && !isBuiltOn(x, z) && bareShare(x, z) < 0.3) {
 +      const byWater = smoothStep(DITCH_HALF + 2.6, DITCH_HALF + 1, distanceToPath(DITCH, x, z));
 +      const tall = (0.18 + 0.12 * random() + (0.14 + 0.3 * random()) * smoothStep(0.46, 0.66, patch)) * (1 + 1.3 * byWater);
 +      const tone = 0.58 + random() * 0.24;
@@ -3063,7 +3064,7 @@ index 0095a8f..85fe5c5 100644
  
  // Fat black cables that sag from one place to the next.
 diff --git a/main-site/js/explore/ponds/the-farm-around-land.js b/main-site/js/explore/ponds/the-farm-around-land.js
-index f422ca6..4c7ede4 100644
+index f422ca6..9249540 100644
 --- a/main-site/js/explore/ponds/the-farm-around-land.js
 +++ b/main-site/js/explore/ponds/the-farm-around-land.js
 @@ -2,7 +2,8 @@
@@ -3192,7 +3193,7 @@ index f422ca6..4c7ede4 100644
  
 +// How much clover grows at a place, 0 to 1: patches a few metres wide.
 +export function cloverShare(pointX, pointZ) {
-+  return smoothStep(0.5, 0.64, fractalNoise(pointX * 0.19 + 40, pointZ * 0.19, SEED + 90, 2));
++  return smoothStep(0.44, 0.6, fractalNoise(pointX * 0.19 + 40, pointZ * 0.19, SEED + 90, 2));
 +}
 +
 +// How far (metres) a place is from the barn and the house, 0 inside them.
@@ -3591,7 +3592,7 @@ index f422ca6..4c7ede4 100644
      }
    }
 diff --git a/main-site/js/explore/ponds/the-farm-around-look.js b/main-site/js/explore/ponds/the-farm-around-look.js
-index 1b54018..10d12a4 100644
+index 1b54018..7b5e0bd 100644
 --- a/main-site/js/explore/ponds/the-farm-around-look.js
 +++ b/main-site/js/explore/ponds/the-farm-around-look.js
 @@ -12,19 +12,31 @@ import { smoothStep } from "../../fishing/scene-terrain.js";
@@ -3936,7 +3937,7 @@ index 1b54018..10d12a4 100644
 +    pen.lineTo(across, down);
 +    pen.stroke();
 +    const large = size * (0.034 + random() * 0.016);
-+    pen.fillStyle = inkOf(mixed([70, 92, 40], [150, 172, 78], depth * 0.7 + random() * 0.3), 1);
++    pen.fillStyle = inkOf(mixed([84, 96, 46], [164, 172, 88], depth * 0.7 + random() * 0.3), 1);
 +    for (const [partX, partY] of [[-1, 0.25], [1, 0.25], [0, -0.55]]) {
 +      pen.beginPath();
 +      pen.ellipse(across + partX * large, down + partY * large, large, large * 0.72, partX * 0.4, 0, 6.283);
@@ -5092,10 +5093,10 @@ index 0000000..c13a5c8
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-regions.js b/main-site/js/explore/ponds/the-farm-around-regions.js
 new file mode 100644
-index 0000000..d8b78d0
+index 0000000..d0e9b62
 --- /dev/null
 +++ b/main-site/js/explore/ponds/the-farm-around-regions.js
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,159 @@
 +// Explore: how everything that was built at the Farm is shared out over several
 +// meshes, so that a phone or a slow computer only draws what can be seen. Each part of
 +// the farm is a region of its own, which is left out while it is behind you, and the
@@ -5212,11 +5213,27 @@ index 0000000..d8b78d0
 +  };
 +}
 +
++// Whether a box is wholly on the wrong side of one of the four sides of the picture.
++// `shares` are the 16 numbers of the camera's matrix, projection and place together.
++function isOutOfPicture(shares, box) {
++  for (const [row, side] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
++    // The corner of the box that lies furthest into the picture, seen from this side.
++    let inside = shares[15] + side * shares[12 + row];
++    for (const [column, axis] of [[0, "x"], [1, "y"], [2, "z"]]) {
++      const slope = shares[column * 4 + 3] + side * shares[column * 4 + row];
++      inside += Math.max(slope * box.min[axis], slope * box.max[axis]);
++    }
++    if (inside < 0) {
++      return true;
++    }
++  }
++  return false;
++}
++
 +// The pond's own water has very many corners and never leaves itself out. It rests while
 +// the camera is so far from the shore that the wide lake hides it, and while it is out of
 +// the picture. Returns a function to call with the camera for each picture.
 +export function restWater(THREE, reach) {
-+  const view = new THREE.Frustum();
 +  const both = new THREE.Matrix4();
 +  const box = new THREE.Box3();
 +  let water = null;
@@ -5228,8 +5245,7 @@ index 0000000..d8b78d0
 +        return;
 +      }
 +      // Rings, foam and splashes lie on the surface, a little above and below it.
-+      const surface = water.getObjectByName("water-surface");
-+      box.setFromObject(surface);
++      box.setFromObject(water.getObjectByName("water-surface"));
 +      box.min.y -= 1.5;
 +      box.max.y += 2;
 +    }
@@ -5237,8 +5253,7 @@ index 0000000..d8b78d0
 +    const inland = Math.max(0, camera.position.z + 4);
 +    const isNear = Math.hypot(aside, inland, camera.position.y) < reach;
 +    both.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-+    view.setFromProjectionMatrix(both);
-+    water.visible = isNear && view.intersectsBox(box);
++    water.visible = isNear && !isOutOfPicture(both.elements, box);
 +  };
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-rock.js b/main-site/js/explore/ponds/the-farm-around-rock.js
@@ -6088,7 +6103,7 @@ index 0000000..ec302ed
 +  made.box(1, 0.5, 0.6, 0, 0, 0, lookOf(RUST, 1.6, [0.5, 0.56, 0.4]));
 +}
 diff --git a/main-site/js/explore/ponds/the-farm-around-trees.js b/main-site/js/explore/ponds/the-farm-around-trees.js
-index 165f767..1a7d410 100644
+index 165f767..2f9c3d6 100644
 --- a/main-site/js/explore/ponds/the-farm-around-trees.js
 +++ b/main-site/js/explore/ponds/the-farm-around-trees.js
 @@ -1,6 +1,6 @@
@@ -6124,11 +6139,11 @@ index 165f767..1a7d410 100644
  
 +// Boxes that things were built in: [from x, to x, from z, to z]. The house with its
 +// terrace, annex and porch, the barn, its tanks, the rack, the shack with its wheel,
-+// the steps, the jetty, the lawn's deck, plates, cage and machine, the bridge with
++// the steps, the jetty with the steps behind it, the lawn's deck, plates, cage and machine, the bridge with
 +// its camp, the goals and the plates on the field.
 +const BUILT = [
 +  [-36.2, -19.6, 13, 44.2], [-36.4, -20, 12, 24.6], [-86.4, -58.4, 27.4, 52.6], [-84.6, -73, 52, 55.6], [-46.2, -35.8, 60, 71.6], [-49.6, -45, 69.6, 79],
-+  [-50.6, -45.4, 41, 47], [-54, -50.2, 45, 50], [-11.4, 7, -14, 1.8], [-24.6, -12.4, -8.6, 2.8], [-34.6, -22.4, 1.2, 10.6], [-47, -40.6, -1.4, 6], [-39, -33, -10, -2],
++  [-50.6, -45.4, 41, 47], [-54, -50.2, 45, 50], [-11.4, 7, -14, 1.8], [-2.5, 1.3, 1.2, 4.6], [-24.6, -12.4, -8.6, 2.8], [-34.6, -22.4, 1.2, 10.6], [-47, -40.6, -1.4, 6], [-39, -33, -10, -2],
 +  [-70.6, -61.4, 75, 91.4], [-95, -91.4, 114.6, 122.6], [-42.6, -39, 108.6, 116.6], [-61, -52, 107.4, 116], [-29.4, -22.6, 50, 56], [-35.4, -30, 44.6, 48.4],
 +];
 +
@@ -6335,7 +6350,7 @@ index 63a9a1d..99b224a 100644
      const outX = Math.sin(angle) * 2.9;
 diff --git a/main-site/js/explore/ponds/the-farm-around-turf.js b/main-site/js/explore/ponds/the-farm-around-turf.js
 new file mode 100644
-index 0000000..2bf4e2c
+index 0000000..7d128f4
 --- /dev/null
 +++ b/main-site/js/explore/ponds/the-farm-around-turf.js
 @@ -0,0 +1,130 @@
@@ -6420,7 +6435,7 @@ index 0000000..2bf4e2c
 +    const y = random() * size;
 +    const turn = random() * 6.283;
 +    const large = size * (0.0085 + random() * 0.0075);
-+    const ink = inkBetween([56, 76, 32], [146, 170, 74], depth * 0.8 + random() * 0.2, 0.86 + random() * 0.24);
++    const ink = inkBetween([66, 78, 36], [156, 168, 82], depth * 0.8 + random() * 0.2, 0.86 + random() * 0.24);
 +    const mark = inkBetween([80, 100, 48], [176, 194, 112], depth, 1);
 +    drawTiled(pen, size, x, y, large * 2.2, function drawPlant(stemX, stemY) {
 +      for (let part = 0; part < 3; part += 1) {
@@ -7002,7 +7017,7 @@ index f9ff873..4d48c96 100644
    }
  }
 diff --git a/main-site/js/explore/ponds/the-farm-around.js b/main-site/js/explore/ponds/the-farm-around.js
-index 9d858bb..dfff92d 100644
+index 9d858bb..b84afe6 100644
 --- a/main-site/js/explore/ponds/the-farm-around.js
 +++ b/main-site/js/explore/ponds/the-farm-around.js
 @@ -1,18 +1,26 @@
@@ -7123,7 +7138,7 @@ index 9d858bb..dfff92d 100644
      group.add(mesh);
      await breathe();
      await tops.read(mesh, breathe);
-@@ -282,44 +303,76 @@ export async function buildAround(THREE, options) {
+@@ -282,44 +303,77 @@ export async function buildAround(THREE, options) {
      return Math.max(land.heightAt(x, z), tops.topAt(x, z, 100));
    }
  
@@ -7164,6 +7179,7 @@ index 9d858bb..dfff92d 100644
 +  // Thin bundles from the house's frame to the barn's post and to the shack's roof.
 +  addCables(made, [-34.2, 15.6, 37.4], [BARN.x + 13.2, 14, BARN.z - 8.7], { count: 3, sag: 2.2, pieces: 9 + level * 5, thickness: 0.085, spread: 0.13 });
 +  addCables(made, [-34.2, 15.2, 37.4], [-42.4, 11, 68], { count: 2 + level, sag: 1.9, pieces: 8 + level * 4, thickness: 0.09, spread: 0.2 });
++  regions.setRegion("yard");
    await addYardThings(THREE, { farm, made, random, quality, heightAt: land.heightAt, topAt, breathe });
 +  regions.setRegion("far");
    addDeadPoles(farm, random, quality, land.heightAt);
@@ -7205,7 +7221,7 @@ index 9d858bb..dfff92d 100644
 +  // The meadow is always among what is drawn, so it is what looks at the camera. What it
 +  // changes counts for the next picture.
 +  const judgeWater = restWater(THREE, farWater(quality));
-+  const judgeSmallThings = restSmallThings(built, countFor(quality, 72, 46, 34));
++  const judgeSmallThings = restSmallThings(built, countFor(quality, 72, 40, 28));
 +  meadow.mesh.onBeforeRender = function look(renderer, scene, camera) {
 +    judgeWater(camera, scene);
 +    judgeSmallThings(camera);
@@ -7214,7 +7230,7 @@ index 9d858bb..dfff92d 100644
    group.add(makeUnderside(THREE, air));
    group.add(makeSkyBall(THREE, air));
    onProgress(1);
-@@ -354,6 +407,7 @@ export async function buildAround(THREE, options) {
+@@ -354,6 +408,7 @@ export async function buildAround(THREE, options) {
        if (nextQuality !== "low") {
          return;
        }
@@ -7222,7 +7238,7 @@ index 9d858bb..dfff92d 100644
        group.traverse(function thinOut(object) {
          if (object.name === "around-grass" || object.name === "around-far-trees") {
            object.count = Math.ceil(object.count * 0.35);
-@@ -367,6 +421,7 @@ export async function buildAround(THREE, options) {
+@@ -367,6 +422,7 @@ export async function buildAround(THREE, options) {
        bringBack();
        lake.material.uniforms.topsMap.value.dispose();
        surfaces.dispose();

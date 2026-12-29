@@ -45,7 +45,7 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..79d56c1
+index 0000000..21e347a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 @@ -0,0 +1,581 @@
@@ -67,7 +67,7 @@ index 0000000..79d56c1
 +    return { stride: 9, rows: 5, beds: 3, sides: 7, ledges: 12, round: 8, tunnel: 9, cap: 4 };
 +  }
 +  if (quality === "medium") {
-+    return { stride: 5.6, rows: 8, beds: 4, sides: 9, ledges: 24, round: 12, tunnel: 14, cap: 5 };
++    return { stride: 6, rows: 8, beds: 4, sides: 9, ledges: 18, round: 12, tunnel: 14, cap: 5 };
 +  }
 +  return { stride: 3.6, rows: 12, beds: 5, sides: 13, ledges: 36, round: 18, tunnel: 22, cap: 7 };
 +}
@@ -937,7 +937,7 @@ index b99b7ae..86031c2 100644
    await breathe();
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-land.js b/main-site/js/explore/ponds/mothyards-around-land.js
-index 5678e52..0585f9e 100644
+index 5678e52..aa9dd0c 100644
 --- a/main-site/js/explore/ponds/mothyards-around-land.js
 +++ b/main-site/js/explore/ponds/mothyards-around-land.js
 @@ -7,6 +7,7 @@
@@ -1014,7 +1014,7 @@ index 5678e52..0585f9e 100644
    }
    if (quality === "medium") {
 -    return [5.9, 1.3, 1.5];
-+    return [6.3, 1.3, 1.5];
++    return [6.8, 1.36, 1.6];
    }
 -  return [3.4, 1.19, 1];
 +  return [4.4, 1.26, 1.2];
@@ -1090,11 +1090,12 @@ index 5678e52..0585f9e 100644
  // Lines the shore's cliffs with stacks, and strews single ones over the land.
  // `isFree(x, z, reach)` says whether nothing else stands at a place.
  export async function addRocks(yard, random, quality, ground, floors, isFree, breathe) {
-   let spacing = 15;
+-  let spacing = 15;
 -  let sides = 12;
 -  let loose = 46;
-+  let sides = 10;
-+  let loose = 35;
++  let spacing = 16.5;
++  let sides = 9;
++  let loose = 30;
    if (quality === "high") {
 -    spacing = 10;
 -    sides = 15;
@@ -2234,7 +2235,7 @@ index 26a9873..974baa3 100644
      if (detail.ribs === 0 && lone[0] > -60) {
        continue;
 diff --git a/main-site/js/explore/ponds/mothyards-around-plants.js b/main-site/js/explore/ponds/mothyards-around-plants.js
-index 5195e9c..162dbde 100644
+index 5195e9c..06fb61e 100644
 --- a/main-site/js/explore/ponds/mothyards-around-plants.js
 +++ b/main-site/js/explore/ponds/mothyards-around-plants.js
 @@ -6,6 +6,7 @@ import { countFor, shadeColour } from "../../fishing/scene-parts.js";
@@ -2273,7 +2274,7 @@ index 5195e9c..162dbde 100644
  function makeBirch(THREE, random, quality) {
    const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.4, 0), new THREE.Vector3(0.18, 3.4, 0.1), new THREE.Vector3(-0.1, 6.8, -0.14), new THREE.Vector3(0.12, 9.6, 0.06)]);
 -  const parts = [taperedTube(THREE, curve, countFor(quality, 6, 4, 3), countFor(quality, 6, 4, 3), 0.17, 0.035)];
-+  const parts = [taperedTube(THREE, curve, countFor(quality, 9, 8, 4), countFor(quality, 5, 4, 3), 0.17, 0.035)];
++  const parts = [taperedTube(THREE, curve, countFor(quality, 9, 6, 4), countFor(quality, 5, 4, 3), 0.17, 0.035)];
    const cards = [];
 -  const count = countFor(quality, 46, 30, 13);
 +  const count = countFor(quality, 44, 23, 11);
@@ -2312,7 +2313,7 @@ index 5195e9c..162dbde 100644
  function makeBush(THREE, random, quality) {
    const cards = [];
 -  const count = countFor(quality, 20, 13, 6);
-+  const count = countFor(quality, 17, 11, 6);
++  const count = countFor(quality, 17, 10, 6);
    for (let index = 0; index < count; index += 1) {
      const angle = index * 2.4 + random();
      const reach = Math.sqrt((index + 0.5) / count) * 0.52;
@@ -2527,7 +2528,7 @@ index 5195e9c..162dbde 100644
 +  for (const place of CROWN_BIRCHES) {
 +    plant(place[0], crownTopAt(place[0], place[1]), place[1], place[2]);
 +  }
-+  const parted = countFor(quality, 4, 3, 1);
++  const parted = countFor(quality, 4, 4, 1);
 +  for (const mesh of placeInSectors(THREE, group, birch.crown, leaves, trees, parted, [60, 130])) {
 +    mesh.name = "around-birch-leaves";
 +  }
@@ -2540,7 +2541,7 @@ index 5195e9c..162dbde 100644
    // Bushes: thick by the shore where one starts, in drifts elsewhere.
    const bushes = [];
 -  const wanted = countFor(quality, 400, 230, 36);
-+  const wanted = countFor(quality, 540, 300, 110);
++  const wanted = countFor(quality, 540, 260, 110);
    for (let attempt = 0; attempt < wanted * 8 && bushes.length < wanted; attempt += 1) {
      let pointX = -170 + random() * 400;
      let pointZ = -130 + random() * 330;
@@ -2584,7 +2585,7 @@ index 5195e9c..162dbde 100644
    const dryGrass = makeSoftCards(THREE, makeGrassPicture(THREE, quality), sway, 0.09, "grass");
    const tufts = [];
 -  const blades = countFor(quality, 3400, 1700, 240);
-+  const blades = countFor(quality, 5600, 3500, 1300);
++  const blades = countFor(quality, 5600, 2800, 1300);
    for (let attempt = 0; attempt < blades * 7 && tufts.length < blades; attempt += 1) {
      const out = 8 + random() * random() * 130;
      const angle = random() * FULL_TURN;
@@ -3925,7 +3926,7 @@ index a7ddb70..d85eb31 100644
  }
 diff --git a/main-site/js/explore/ponds/mothyards-around-station.js b/main-site/js/explore/ponds/mothyards-around-station.js
 new file mode 100644
-index 0000000..2f42ff9
+index 0000000..f3e9cd7
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-station.js
 @@ -0,0 +1,585 @@
@@ -3963,7 +3964,7 @@ index 0000000..2f42ff9
 +    return { sides: 9, rows: 2, bay: 16, isPoor: true };
 +  }
 +  if (quality === "medium") {
-+    return { sides: 14, rows: 4, bay: 8, isPoor: false };
++    return { sides: 12, rows: 4, bay: 8, isPoor: false };
 +  }
 +  return { sides: 22, rows: 6, bay: 8, isPoor: false };
 +}
@@ -4630,7 +4631,7 @@ index 2cc5e72..7bf66b3 100644
      if (index % 8 === 7) {
        await breathe();
 diff --git a/main-site/js/explore/ponds/mothyards-around-yard.js b/main-site/js/explore/ponds/mothyards-around-yard.js
-index ffcc2c1..d63b35d 100644
+index ffcc2c1..135fac1 100644
 --- a/main-site/js/explore/ponds/mothyards-around-yard.js
 +++ b/main-site/js/explore/ponds/mothyards-around-yard.js
 @@ -12,8 +12,10 @@ export const TINT_MOST = 1.5;
@@ -4656,7 +4657,16 @@ index ffcc2c1..d63b35d 100644
      let range = "near";
      if (Math.hypot(pointX, pointZ - 30) > NEAR_REACH) {
        range = "far";
-@@ -196,7 +201,8 @@ export function makeYard(THREE) {
+@@ -191,12 +196,17 @@ export function makeYard(THREE) {
+         const across = index * thick;
+         yard.face([corners[index][0], corners[next][0], corners[next][1], corners[index][1]], look, [[across, 0], [across + thick, 0], [across + thick, long], [across, long]]);
+       }
++      if (thick < 0.17) {
++        // The ends of rails and struts are too small to see.
++        return;
++      }
+       yard.face([corners[0][0], corners[1][0], corners[2][0], corners[3][0]], look);
+       yard.face([corners[0][1], corners[1][1], corners[2][1], corners[3][1]], look);
      },
      // A skin over rings of places, all with the same count. `options`: { isOpen
      // (the rings don't close), skips(ring, step) (true leaves a hole), looks(ring,
@@ -4666,7 +4676,7 @@ index ffcc2c1..d63b35d 100644
      // where the picture's 0 lies, as a share of the way round), placeAt(place)
      // (gives the two numbers of the picture itself) }.
      loft(rings, look, options = {}) {
-@@ -216,6 +222,10 @@ export function makeYard(THREE) {
+@@ -216,6 +226,10 @@ export function makeYard(THREE) {
          for (let step = 1; step <= cells; step += 1) {
            lengths.push(lengths[step - 1] + distance(rings[ring][step % steps], rings[ring][step - 1]));
          }
@@ -4677,7 +4687,7 @@ index ffcc2c1..d63b35d 100644
          const row = [];
          for (let step = 0; step <= cells; step += 1) {
            const here = rings[ring][step % steps];
-@@ -234,7 +244,7 @@ export function makeYard(THREE) {
+@@ -234,7 +248,7 @@ export function makeYard(THREE) {
              first.set(0, 1, 0);
            }
            first.normalize();
@@ -4686,7 +4696,7 @@ index ffcc2c1..d63b35d 100644
            if (options.placeAt !== undefined) {
              [entry.across, entry.along] = options.placeAt(here);
            }
-@@ -244,7 +254,7 @@ export function makeYard(THREE) {
+@@ -244,7 +258,7 @@ export function makeYard(THREE) {
        }
        function numberOf(entry) {
          if (entry.number < 0) {

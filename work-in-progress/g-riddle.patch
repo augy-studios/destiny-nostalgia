@@ -1554,7 +1554,7 @@ index dbdb9d2..9ae64bf 100644
      wheels.dispose();
      figures.dispose();
 diff --git a/main-site/js/play/solve-the-riddle.js b/main-site/js/play/solve-the-riddle.js
-index be5c3ce..06753f1 100644
+index be5c3ce..21cc225 100644
 --- a/main-site/js/play/solve-the-riddle.js
 +++ b/main-site/js/play/solve-the-riddle.js
 @@ -24,7 +24,7 @@ import { AREA_NAMES, autoAction, NODES, ROOMS, stepsBetween, SYMBOL_NAMES, viewF
@@ -1612,7 +1612,7 @@ index be5c3ce..06753f1 100644
    let journey = null;
    let shownPart = "start";
    let playEndedAt = -Infinity;
-@@ -558,6 +562,11 @@ export function play(element, run, { over, done }) {
+@@ -558,6 +562,16 @@ export function play(element, run, { over, done }) {
      return isPlaying() && nowTime() < view.openAt;
    }
  
@@ -1621,10 +1621,15 @@ index be5c3ce..06753f1 100644
 +    return isSettling() && view.isNewTruth;
 +  }
 +
++  // Whether the beam before this one ran out of time, so that no light found its wheel.
++  function isLastBeamLost() {
++    return view.round > 0 && view.results[view.round - 1].outcome === "lost";
++  }
++
    function foeHere(target) {
      const foe = view.foes.find((candidate) => {
        return candidate.target === target;
-@@ -610,9 +619,15 @@ export function play(element, run, { over, done }) {
+@@ -610,9 +624,15 @@ export function play(element, run, { over, done }) {
      const turns = view.nodes.map((node) => {
        return node.turn;
      });
@@ -1641,17 +1646,22 @@ index be5c3ce..06753f1 100644
    }
  
    // The next thing to do on that way for a hint: the step { node, turn }, or null.
-@@ -665,6 +680,9 @@ export function play(element, run, { over, done }) {
+@@ -665,7 +685,13 @@ export function play(element, run, { over, done }) {
        return "Turn a lens to start first.";
      }
      if (view.openAt - nowTime() > EARLY_PRESS_MILLISECONDS) {
-+      if (!view.isNewTruth) {
-+        return "Hold on, the light's still on its way.";
+-      return "Hold on, the wheels are still turning.";
++      if (view.isNewTruth) {
++        return "Hold on, the wheels are still turning.";
 +      }
-       return "Hold on, the wheels are still turning.";
++      if (isLastBeamLost()) {
++        return "Hold on, the next symbol's coming up.";
++      }
++      return "Hold on, the light's still on its way.";
      }
      if (action.k === "walk") {
-@@ -696,6 +714,9 @@ export function play(element, run, { over, done }) {
+       if (action.a === view.area && me().walk === null) {
+@@ -696,6 +722,9 @@ export function play(element, run, { over, done }) {
      if (node.area !== view.area) {
        return `You can't reach that from here. It's ${inArea(node.area)}.`;
      }
@@ -1661,7 +1671,7 @@ index be5c3ce..06753f1 100644
      if (action.k === "place" && node.hasLens) {
        return "There's a lens in that one already.";
      }
-@@ -774,7 +795,11 @@ export function play(element, run, { over, done }) {
+@@ -774,7 +803,11 @@ export function play(element, run, { over, done }) {
      if (action.k === "turn") {
        turnBefore = view.nodes[action.n].turn;
      }
@@ -1674,7 +1684,7 @@ index be5c3ce..06753f1 100644
    }
  
    // Whether the newest view shows what a move was for.
-@@ -794,10 +819,7 @@ export function play(element, run, { over, done }) {
+@@ -794,10 +827,7 @@ export function play(element, run, { over, done }) {
      if (action.k === "turn") {
        return view.nodes[action.n].turn !== turnBefore;
      }
@@ -1686,7 +1696,7 @@ index be5c3ce..06753f1 100644
    }
  
    // Takes the moves off the list that a new view answers. The host's readyAt moves on with
-@@ -979,6 +1001,9 @@ export function play(element, run, { over, done }) {
+@@ -979,6 +1009,9 @@ export function play(element, run, { over, done }) {
      if (room.symbol !== null) {
        text = `This wheel shows ${SYMBOL_NAMES[room.symbol]}.`;
      }
@@ -1696,7 +1706,7 @@ index be5c3ce..06753f1 100644
      if (view.revealed !== null && room.symbol === view.revealed) {
        text += " That's the one you want!";
      }
-@@ -1043,11 +1068,28 @@ export function play(element, run, { over, done }) {
+@@ -1043,11 +1076,28 @@ export function play(element, run, { over, done }) {
      if (end.kind === "wall") {
        return "The light ends at a wall.";
      }
@@ -1726,7 +1736,7 @@ index be5c3ce..06753f1 100644
      if (view.beam === null) {
        return "The light's off.";
      }
-@@ -1063,6 +1105,12 @@ export function play(element, run, { over, done }) {
+@@ -1063,6 +1113,12 @@ export function play(element, run, { over, done }) {
      if (end.kind === "wall") {
        return `${text}, and ends at a wall.`;
      }
@@ -1739,7 +1749,7 @@ index be5c3ce..06753f1 100644
      return `${text}, and runs back into ${nodeNameInside(end.node)}.`;
    }
  
-@@ -1099,8 +1147,12 @@ export function play(element, run, { over, done }) {
+@@ -1099,8 +1155,12 @@ export function play(element, run, { over, done }) {
        say("Out of time! The great wheel fills that symbol in by itself, and this beam scores nothing.");
      } else if (event.kind === "wrong") {
        player.play("wrong");
@@ -1754,7 +1764,7 @@ index be5c3ce..06753f1 100644
      } else if (event.kind === "broke") {
        player.play("broke");
        say(`${who} broken a lens. Three turns in the light is one too many.`);
-@@ -1133,25 +1185,29 @@ export function play(element, run, { over, done }) {
+@@ -1133,25 +1193,29 @@ export function play(element, run, { over, done }) {
        return;
      }
      const { symbols, slot } = view.filled;
@@ -1790,7 +1800,7 @@ index be5c3ce..06753f1 100644
      }
    }
  
-@@ -1358,9 +1414,12 @@ export function play(element, run, { over, done }) {
+@@ -1358,9 +1422,15 @@ export function play(element, run, { over, done }) {
      if (view.phase === "done") {
        return "That's the lot!";
      }
@@ -1798,13 +1808,16 @@ index be5c3ce..06753f1 100644
 +    if (areWheelsTurning()) {
        return "The wheels are turning.";
      }
++    if (isSettling() && isLastBeamLost()) {
++      return "Here comes the next symbol.";
++    }
 +    if (isSettling()) {
 +      return "That light stays on. Here comes the next one.";
 +    }
      if (me().walk !== null) {
        return `On your way ${toArea(me().walk.to)}.`;
      }
-@@ -1423,6 +1482,9 @@ export function play(element, run, { over, done }) {
+@@ -1423,6 +1493,9 @@ export function play(element, run, { over, done }) {
        turn: "Turn the lenses until each points to the next.",
        light: "Switch on a light in the centre.",
      };
@@ -1814,7 +1827,7 @@ index be5c3ce..06753f1 100644
      if (view.hint === null || !Object.hasOwn(lines, view.hint)) {
        return "";
      }
-@@ -1475,8 +1537,9 @@ export function play(element, run, { over, done }) {
+@@ -1475,8 +1548,9 @@ export function play(element, run, { over, done }) {
        journey = null;
      }
      setHtml(mapElement, mapHtml(view, { picked: pickedNode, journey }));
@@ -1825,7 +1838,7 @@ index be5c3ce..06753f1 100644
      const step = advisedStep();
      for (const button of areaButtons) {
        drawArea(button, step);
-@@ -1529,6 +1592,9 @@ export function play(element, run, { over, done }) {
+@@ -1529,6 +1603,9 @@ export function play(element, run, { over, done }) {
      const room = roomOf(area);
      if (room !== null && room.symbol !== null) {
        label += `. Its wheel shows ${SYMBOL_NAMES[room.symbol]}`;
@@ -1835,7 +1848,7 @@ index be5c3ce..06753f1 100644
      } else if (room !== null) {
        label += ". You haven't seen its wheel yet";
      }
-@@ -1568,7 +1634,7 @@ export function play(element, run, { over, done }) {
+@@ -1568,7 +1645,7 @@ export function play(element, run, { over, done }) {
    // What each side room's wheel shows, as far as you've seen.
    function drawStrip() {
      for (const item of findAll(".rd-seen")) {
@@ -1844,7 +1857,7 @@ index be5c3ce..06753f1 100644
        let name = "Not seen yet";
        if (symbol !== null) {
          name = SYMBOL_NAMES[symbol];
-@@ -1577,6 +1643,8 @@ export function play(element, run, { over, done }) {
+@@ -1577,6 +1654,8 @@ export function play(element, run, { over, done }) {
        setText(item.querySelector(".rd-seen-name"), name);
        setAttribute(item, "data-symbol", String(symbol));
        item.classList.toggle("is-wanted", symbol !== null && symbol === view.revealed);
@@ -1853,7 +1866,7 @@ index be5c3ce..06753f1 100644
      }
    }
  
-@@ -1644,7 +1712,10 @@ export function play(element, run, { over, done }) {
+@@ -1644,7 +1723,10 @@ export function play(element, run, { over, done }) {
      } else if (node.hasLens) {
        state = "Has a lens";
      }
@@ -1865,7 +1878,7 @@ index be5c3ce..06753f1 100644
        // It breaks at the last of these turns.
        const safeTurns = node.liveTurnsLeft - 1;
        state = `In the light. ${capitalised(countText(safeTurns, "turn"))} left before it breaks`;
-@@ -1663,7 +1734,11 @@ export function play(element, run, { over, done }) {
+@@ -1663,7 +1745,11 @@ export function play(element, run, { over, done }) {
      setAttribute(card, "aria-label", `${name}, ${AREA_NAMES[node.area]}. ${state}. ${aim}. Ways: ${ways}.`);
      const isFree = !isWatching() && me().walk === null;
      const turnButton = card.querySelector('[data-act="turn"]');
@@ -1878,7 +1891,7 @@ index be5c3ce..06753f1 100644
      const secondButton = card.querySelector(".rd-second");
      let act = "place";
      let word = "Place lens";
-@@ -1681,6 +1756,10 @@ export function play(element, run, { over, done }) {
+@@ -1681,6 +1767,10 @@ export function play(element, run, { over, done }) {
          label = `Switch off ${nodeNameInside(node.index)}'s light. The lenses it goes through will be gone`;
        }
      }
@@ -1889,7 +1902,7 @@ index be5c3ce..06753f1 100644
      secondButton.dataset.act = act;
      setText(secondButton.querySelector(".rd-second-word"), word);
      setButton(secondButton, label, isFree && (node.canPlace || node.canSwitch));
-@@ -1693,6 +1772,7 @@ export function play(element, run, { over, done }) {
+@@ -1693,6 +1783,7 @@ export function play(element, run, { over, done }) {
      turnButton.classList.toggle("is-hinted", isTurnAdvised && hasHints && !isWatching());
      secondButton.classList.toggle("is-hinted", isSecondAdvised && hasHints && !isWatching());
      card.classList.toggle("is-in-beam", node.isInBeam);
