@@ -18,6 +18,7 @@ A non-commercial fan project. Not affiliated with or endorsed by Bungie.
 | `fonts/` | Inter (variable, Latin and Latin Extended), self-hosted under the SIL Open Font Licence in `fonts/OFL.txt`. |
 | `js/theme.js` | Brand swatch, light or dark, and time based mode (light 09:00 to 18:00). A copy of its pre-paint part sits inline in `index.html`. |
 | `js/tray.js`, `js/update-bar.js`, `js/settings.js` | Edge tray, update bar and settings, after the specs in `docs/`. |
+| `js/infobase-perks.js` | Exotic perks and catalysts on weapon and armour pages: reads `details.perks` and `details.catalysts` (shape in `scripts/README.md`; a saved copy without them shows nothing extra), draws the blocks, and gives the names both searches find them by. |
 | `js/search-suggest.js` | The top bar search box's drop-down suggestions (see Search suggestions below). |
 | `js/smooth-caret.js` | Makes the text cursor slide along as somebody types, in every text box. It draws its own cursor as the focused box's background picture. Boxes must not be `type="email"` or `type="number"` (use `type="text"` with an `inputmode`), because those never say where their cursor is. Devices that ask for reduced motion keep the browser's own cursor. |
 | `js/infobase.js` | The info base view. Keeps the last copy in IndexedDB so it reads offline. Its Bungie data tab reads the synced manifest a page at a time from the server, so that tab needs a connection. |
@@ -188,7 +189,7 @@ original address (the design is in `../docs/hide-images-spec.md`).
   the `<img>` and revokes it when the element is redrawn or removed. No
   `<img>` is given an http(s) picture address.
 - The saved info base copies (weapons and armour in IndexedDB) carry a
-  version ending in `t1-<key stamp>`, so copies made before tokens, or under
+  version ending in `t2-<key stamp>`, so copies made before tokens, or under
   another key, are loaded again.
 - **The site's own picture files** (`/DCT-192-v2.png`, `/images/ghost.png`, the
   gallery art in `/images/games/`) are shown as `blob:` pictures too. Write
@@ -1196,7 +1197,9 @@ groups: **Pages & games** (the site's views, the info base's tabs, every
 game), **Info base** (the curated tables), **Weapons & armour** and
 **Bungie data**. Click or tap a row, or move with the arrow keys and press
 Enter, to go straight to that page; the last row, "Search everything for
-...", does what Enter alone does (the Bungie data tab, every kind).
+...", does what Enter alone does (the Bungie data tab, every kind; above its
+results are the weapons and armour that have an exotic perk or catalyst of
+that name).
 
 - **Where it comes from:** everything but Bungie data is read from the
   device: the game registry and the info base's saved copy in IndexedDB
@@ -1211,7 +1214,10 @@ Enter, to go straight to that page; the last row, "Search everything for
   not repeated.
 - **Order:** at least 2 characters. Whole name, then start of the name, then
   start of a word, then anywhere in it (accents, case and curly apostrophes
-  ignored); then shorter names first. Each group shows at most 3 or 4, and 10
+  ignored); then shorter names first. Weapons and armour are also found by
+  their exotic perks and catalysts, and the row says so ("perk: Memento
+  Mori"): a perk's whole name comes right after whole names, anything less
+  after every match in a name. Each group shows at most 3 or 4, and 10
   in all: past that, the group with the weakest last row gives way first.
 - **Pictures:** Bungie's icon where there is one; when it cannot load, the
   site's own icon for that kind of row shows instead.

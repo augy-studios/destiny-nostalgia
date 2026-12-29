@@ -2,9 +2,15 @@
 // Pulls selected definitions out of Bungie's manifest into the
 // destinycorridors_manifest table, then links curated info base rows to
 // them by exact name. It also builds the weapons and armour tables by
-// merging the Destiny 1 and Destiny 2 versions of each item.
+// merging the Destiny 1 and Destiny 2 versions of each item, with the exotic
+// perks and exotic catalysts of every exotic (scripts/exotic-perks.mjs).
 //
 //   node scripts/sync-bungie.mjs [--game both|d2|d1] [--dry-run]
+//        [--exotics-file <path>]
+//
+// --exotics-file also writes the exotic perks and catalysts to a JSON file,
+// { weapons: { <slug>: { perks, catalysts } }, armor: { ... } }: the data that
+// migrations/019_destinycorridors_exotic_perks.sql was made from.
 //
 // Environment (never commit real values):
 //   BUNGIE_API_KEY        from https://www.bungie.net/en/Application
@@ -29,6 +35,14 @@ import {
   referencedKeysOf,
   remapManifestReferences,
 } from "./manifest-dedupe.mjs";
+import {
+  PERK_DEFINITIONS,
+  countOrdinaryPlugNames,
+  destiny1ExoticStepNames,
+  destiny1PerksOf,
+  destiny2ExoticDetails,
+  finishedCatalystsOf,
+} from "./exotic-perks.mjs";
 
 const BUNGIE_BASE_URL = "https://www.bungie.net";
 const BATCH_SIZE = 500;
@@ -52,6 +66,16 @@ if (!["d1", "d2", "both"].includes(gameFlag)) {
 let games = [gameFlag];
 if (gameFlag === "both") {
   games = ["d2", "d1"];
+}
+
+// Where to also write the exotic perks and catalysts, or "" for nowhere.
+let exoticsFile = "";
+if (commandLineArguments.includes("--exotics-file")) {
+  exoticsFile = commandLineArguments[commandLineArguments.indexOf("--exotics-file") + 1];
+  if (!exoticsFile) {
+    console.error("--exotics-file needs a path.");
+    process.exit(1);
+  }
 }
 
 // The text added to progress lines when nothing is being written.
@@ -219,6 +243,7 @@ const DESTINY_2_DEFINITIONS = [
   "DestinyDamageTypeDefinition",
   "DestinyRaceDefinition",
   "DestinyFactionDefinition",
+  ...PERK_DEFINITIONS, // only used for exotic perks and catalysts, so before the items; not stored
   "DestinyInventoryItemDefinition", // before vendors: they list items by hash
   "DestinyVendorDefinition",
   "DestinyLoreDefinition",
@@ -790,6 +815,12 @@ async function syncDestiny2(summary) {
     const response = await fetchPolite(`${BUNGIE_BASE_URL}${contentPath}`, {}, definition);
     const allDefinitions = await response.json();
 
+    // Only used for the exotic perks and catalysts, so they are not stored.
+    if (PERK_DEFINITIONS.includes(definition)) {
+      gearSource.destiny2PerkDefinitions[definition] = allDefinitions;
+      continue;
+    }
+
     // Kept for the weapons and armour tables, built once both games are read.
     if (definition === "DestinyDamageTypeDefinition") {
       for (const [hash, definitionData] of Object.entries(allDefinitions)) {
@@ -1284,6 +1315,10 @@ const gearSource = {
   destiny2LoreEntries: new Map(), // loreHash -> { name, text }
   destiny2CollectibleSources: new Map(), // collectibleHash -> "Vault of Glass raid"
   destiny1RewardSources: new Map(), // sourceHash -> "Vault of Glass"
+  destiny2PerkDefinitions: {}, // definition name -> its definitions by hash (PERK_DEFINITIONS)
+  destiny2PerkTables: null, // what destiny2ExoticDetails needs, cut to the exotics once the items are read
+  destiny1Grids: new Map(), // talentGridHash -> grid
+  destiny1ExoticSteps: new Set(), // the names of Destiny 1's exotic perks
 };
 
 // Where a Destiny 2 item comes from, cleaned from its collectible's
@@ -1400,8 +1435,14 @@ function collectGearDestiny2(allDefinitions) {
     if (itemDisplayProperties.hasIcon !== false) {
       icon = imagePath(itemDisplayProperties.icon);
     }
+    // Kept whole for its sockets, which hold the exotic perks and catalysts.
+    let exoticDefinition = null;
+    if (tier === "Exotic") {
+      exoticDefinition = definitionData;
+    }
 
     gearSource.destiny2Items.push({
+      exoticDefinition,
       kind,
       hash: Number(hashKey),
       index: itemIndex,
@@ -1418,6 +1459,42 @@ function collectGearDestiny2(allDefinitions) {
       image: imagePath(definitionData.screenshot),
     });
   }
+  preparePerkTables(allDefinitions);
+}
+
+// One of the definitions kept for the exotic perks, or an empty object when
+// this manifest did not have it.
+function perkDefinitionsOf(definition) {
+  const definitions = gearSource.destiny2PerkDefinitions[definition];
+  if (definitions === undefined) {
+    return {};
+  }
+  return definitions;
+}
+
+// Gets ready what destiny2ExoticDetails needs. Only exotic gear and the plugs
+// (perks, catalysts) are kept from the items: all of them together take a
+// lot of memory.
+function preparePerkTables(allDefinitions) {
+  const plugSets = perkDefinitionsOf("DestinyPlugSetDefinition");
+  const items = {};
+  for (const [hash, definitionData] of Object.entries(allDefinitions)) {
+    const isGear = definitionData.itemType === 2 || definitionData.itemType === 3;
+    const isExotic = isGear && Boolean(definitionData.inventory) && definitionData.inventory.tierTypeName === "Exotic";
+    if (definitionData.plug || isExotic) {
+      items[hash] = definitionData;
+    }
+  }
+  gearSource.destiny2PerkTables = {
+    items,
+    plugSets,
+    objectives: perkDefinitionsOf("DestinyObjectiveDefinition"),
+    stats: perkDefinitionsOf("DestinyStatDefinition"),
+    statGroups: perkDefinitionsOf("DestinyStatGroupDefinition"),
+    sandboxPerks: perkDefinitionsOf("DestinySandboxPerkDefinition"),
+    ordinaryNames: countOrdinaryPlugNames(allDefinitions, plugSets),
+    finishedCatalysts: finishedCatalystsOf(items),
+  };
 }
 
 // Collects the Destiny 1 damage type names, Grimoire texts, and exotic and
@@ -1447,7 +1524,14 @@ function collectGearDestiny1(readTable, tables) {
     }
   }
   gearSource.destiny1Items = [];
-  for (const definitionData of readTable(ITEM_DEFINITION_NAME)) {
+  const itemDefinitions = readTable(ITEM_DEFINITION_NAME);
+  if (tables.has("DestinyTalentGridDefinition")) {
+    for (const grid of readTable("DestinyTalentGridDefinition")) {
+      gearSource.destiny1Grids.set(grid.gridHash, grid);
+    }
+    gearSource.destiny1ExoticSteps = destiny1ExoticStepNames(itemDefinitions, gearSource.destiny1Grids);
+  }
+  for (const definitionData of itemDefinitions) {
     if (definitionData.redacted || definitionData.equippable === false) {
       continue;
     }
@@ -1494,6 +1578,7 @@ function collectGearDestiny1(readTable, tables) {
       tier: definitionData.tierTypeName,
       type: trimmedText(definitionData.itemTypeName),
       flavour: trimmedText(definitionData.itemDescription),
+      talentGridHash: definitionData.talentGridHash,
       damageTypes,
       sourceHashes,
       classType: definitionData.classType,
@@ -1583,6 +1668,47 @@ function elementsOfDestiny1(item) {
       return gearSource.destiny1DamageNames.get(damageType);
     })
     .filter(Boolean);
+}
+
+// The exotic versions in a group of items, the one the info base shows first.
+// An empty list when the game does not have the item.
+function exoticVersionsOf(group) {
+  if (group === null || group === undefined) {
+    return [];
+  }
+  return group.items.filter((item) => {
+    return item.tier === "Exotic";
+  });
+}
+
+// An exotic's perks and catalysts for its row's details, as described at the
+// top of scripts/exotic-perks.mjs: { perks, catalysts }, each only when there
+// is something in it.
+function exoticDetailsOf(destiny1Group, destiny2Group) {
+  const exoticDetails = {};
+  const perksByGame = {};
+  let catalysts = [];
+  const destiny2Versions = exoticVersionsOf(destiny2Group).map((item) => {
+    return item.exoticDefinition;
+  });
+  if (destiny2Versions.length) {
+    const destiny2Details = destiny2ExoticDetails(destiny2Versions, gearSource.destiny2PerkTables);
+    catalysts = destiny2Details.catalysts;
+    if (destiny2Details.perks.length) {
+      perksByGame.d2 = destiny2Details.perks;
+    }
+  }
+  const destiny1Perks = destiny1PerksOf(exoticVersionsOf(destiny1Group), gearSource.destiny1Grids, gearSource.destiny1ExoticSteps);
+  if (destiny1Perks.length) {
+    perksByGame.d1 = destiny1Perks;
+  }
+  if (Object.keys(perksByGame).length) {
+    exoticDetails.perks = perksByGame;
+  }
+  if (catalysts.length) {
+    exoticDetails.catalysts = catalysts;
+  }
+  return exoticDetails;
 }
 
 // Merges the Destiny 1 and Destiny 2 items of one kind ("weapon" or
@@ -1703,6 +1829,10 @@ function buildGear(kind, syncedAt) {
     let preferredItem = destiny2Item;
     if (preferredItem === null || preferredItem === undefined) {
       preferredItem = destiny1Item;
+    }
+
+    if (preferredItem.tier === "Exotic") {
+      Object.assign(details, exoticDetailsOf(destiny1Group, destiny2Group));
     }
 
     const row = {
@@ -1838,6 +1968,7 @@ async function syncGear(summary) {
   }
   console.log("Weapons and armour: merging Destiny 1 and Destiny 2");
   const syncedAt = new Date().toISOString();
+  const exoticsByTable = {};
   for (const [kind, table] of [["weapon", "destinycorridors_weapons"], ["armor", "destinycorridors_armor"]]) {
     const rows = buildGear(kind, syncedAt);
     const rowsWithLore = rows.filter((row) => {
@@ -1852,6 +1983,24 @@ async function syncGear(summary) {
     const rowsWithSource = rows.filter((row) => {
       return row.details.source;
     }).length;
+    const exoticRows = rows.filter((row) => {
+      return row.tier === "Exotic";
+    });
+    const exoticsWithPerks = exoticRows.filter((row) => {
+      return row.details.perks;
+    }).length;
+    const exoticsWithCatalysts = exoticRows.filter((row) => {
+      return row.details.catalysts;
+    }).length;
+    exoticsByTable[table.replace("destinycorridors_", "")] = Object.fromEntries(
+      exoticRows
+        .filter((row) => {
+          return row.details.perks || row.details.catalysts;
+        })
+        .map((row) => {
+          return [row.slug, { perks: row.details.perks, catalysts: row.details.catalysts }];
+        }),
+    );
     const sizeInBytes = Buffer.byteLength(JSON.stringify(rows));
     summary.counts[table] = rows.length;
 
@@ -1861,6 +2010,7 @@ async function syncGear(summary) {
     }
     const sizeInMegabytes = (sizeInBytes / 1048576).toFixed(1);
     console.log(`  ${table}: ${rows.length} rows, ${rowsWithLore} with lore, ${rowsInBothGames} in both games${foundryNote}, ${rowsWithSource} with a source, ${sizeInMegabytes} MB${dryRunNote}`);
+    console.log(`    ${exoticRows.length} exotics: ${exoticsWithPerks} with an exotic perk, ${exoticsWithCatalysts} with a catalyst`);
 
     if (isDryRun) {
       const exoticRowsInBothGames = rows.filter((row) => {
@@ -1895,6 +2045,11 @@ async function syncGear(summary) {
     } else {
       await upsertGear(table, rows);
     }
+  }
+  if (exoticsFile) {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(exoticsFile, JSON.stringify(exoticsByTable, null, 1));
+    console.log(`  Exotic perks and catalysts written to ${exoticsFile}`);
   }
 }
 

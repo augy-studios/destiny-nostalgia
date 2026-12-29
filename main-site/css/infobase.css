@@ -366,6 +366,50 @@
   border-radius: var(--radius);
 }
 
+/* Exotic perks and catalysts: a block each, with the tier's colour down the
+   side and on the names. */
+.ib-exotic { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ib-exotic h3, .ib-exotic h4, .ib-exotic p, .ib-exotic ul { margin: 0; }
+.ib-detail .ib-exotic .section-label { margin-top: 8px; }
+.ib-perk, .ib-catalyst {
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--tier) 7%, var(--surface-strong));
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tier);
+  border-radius: var(--radius);
+}
+.ib-catalyst { display: flex; flex-direction: column; gap: 10px; }
+.ib-catalyst .ib-perk { padding: 0; background: none; border: 0; }
+.ib-perk-body { display: flex; align-items: flex-start; gap: 10px; }
+.ib-perk-icon { flex: none; width: 40px; height: 40px; padding: 3px; object-fit: contain; border-radius: var(--radius); background: #2b2f3a; }
+.ib-perk-words { flex: 1; min-width: 0; }
+.ib-perk-name, .ib-catalyst-name { font-size: 1rem; font-weight: 700; line-height: 1.3; color: var(--tier-exotic-text); overflow-wrap: anywhere; }
+.ib-catalyst .ib-perk-name { font-size: 0.95rem; }
+.ib-perk-text { display: block; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; }
+.ib-perk-text kbd {
+  padding: 0 5px;
+  border: 1px solid var(--surface-border);
+  border-radius: 3px;
+  background: var(--surface-strong);
+  font-family: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.ib-perk-label { font-size: 0.8rem; font-weight: 700; color: var(--muted-strong); }
+.ib-perk-note { font-size: 0.85rem; }
+.ib-perk-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ib-perk-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ib-stats, .ib-goals { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ib-stats li { padding: 3px 9px; border: 1px solid color-mix(in srgb, var(--tier) 55%, var(--surface-border)); border-radius: 999px; font-size: 0.82rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ib-goals { flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.ib-how { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+
+/* What a card or a Bungie data search was found by: "Perk: Memento Mori". */
+.ib-found-by { font-size: 0.84rem; font-weight: 600; color: var(--tier-exotic-text); overflow-wrap: anywhere; }
+.ib-perk-hits { display: flex; flex-wrap: wrap; gap: 6px; }
+.ib-perk-hits[hidden] { display: none; }
+.ib-perk-hits .chip { white-space: normal; text-align: left; }
+
 /* A line in the detail panel, with a copy button at its end. */
 .ib-line { display: flex; align-items: flex-start; gap: 6px; }
 .ib-line > span:first-child { flex: 1; min-width: 0; }
@@ -389,6 +433,7 @@
   .ib-dl dt { padding-bottom: 2px; }
   .ib-dl dd { border-top: 0; }
   .ib-tile { width: 48px; height: 48px; }
+  .ib-perk-columns { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

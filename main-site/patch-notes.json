@@ -1,6 +1,10 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 195, "name": "v195", "changes": [
+      [{"text":"Exotic perks and catalysts","isBold":true},{"text":" are in the info base. Open any exotic to see what its perk does, in Destiny 1 and Destiny 2 if it was in both, and what its catalyst gives you and how to finish it."}],
+      [{"text":"You can "},{"text":"search by perk","isBold":true},{"text":" too, so \"Memento Mori\" takes you to Ace of Spades."}]
+    ] },
     { "number": 194, "name": "v194", "changes": [
       [{"text":"Solve the Riddle:","isBold":true},{"text":" a light that finds its wheel now stays on and locked, and the symbols in the side rooms stay put until you've filled in the whole truth."}],
       [{"text":"Macrocosm:","isBold":true},{"text":" take down a Lieutenant and you'll see Light and Dark for both triangles on his side, near and far."}],
