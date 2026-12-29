@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/finish-looks.js b/main-site/js/explore/finish-looks.js
-index 9e102e7..a51de42 100644
+index 9e102e7..ea361b5 100644
 --- a/main-site/js/explore/finish-looks.js
 +++ b/main-site/js/explore/finish-looks.js
 @@ -207,7 +207,7 @@ export const FINISH_LOOKS = {
@@ -7,7 +7,7 @@ index 9e102e7..a51de42 100644
    // Lamps, water and a galaxy that shine softly into deep violet darkness.
    "galaxy-pools": {
 -    glowStrength: 1.1, glowFrom: 0.62, shadowTint: [0.001, 0, 0.003], saturation: 1.08, contrast: 1.03, vignette: 0.34, burn: 0.5, sharpness: 0.3,
-+    glowStrength: 0.75, glowFrom: 0.8, shadowTint: [0.001, 0, 0.003], saturation: 1.16, contrast: 1.1, vignette: 0.34, burn: 0.5, sharpness: 0.3,
++    glowStrength: 0.6, glowFrom: 0.85, shadowTint: [0.001, 0, 0.003], saturation: 1.14, contrast: 1.1, vignette: 0.34, burn: 0.5, sharpness: 0.3,
    },
    // Hard light and black shade in space, teal lamps, and a flare beside Jupiter.
    "morning-star": {
@@ -49,7 +49,7 @@ index b20c04e..2746b2e 100644
      isOpen: true,
      isSecret: true,
 diff --git a/main-site/js/explore/rooms/galaxy-pools-paint.js b/main-site/js/explore/rooms/galaxy-pools-paint.js
-index f73a5cd..4f83913 100644
+index f73a5cd..7d460e7 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-paint.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-paint.js
 @@ -59,8 +59,8 @@ const NOISE = `
@@ -72,19 +72,20 @@ index f73a5cd..4f83913 100644
      disc /= 1.0 - 0.17 * clamp(disc.y, -2.5, 2.5);
      float far = length(disc);
      float turn = 1.35 * log(far + 0.16);
-@@ -98,8 +98,8 @@ const GALAXY_FRAGMENT = `
+@@ -98,56 +98,58 @@ const GALAXY_FRAGMENT = `
      float fray = cloud(wound * 3.4, 10.0, 6) - 0.5;
      float arms = 0.5 + 0.5 * cos(around * 2.0 + fray * 3.4 + 0.6);
      arms = mix(arms, 0.5 + 0.5 * cos(around * 4.0 - fray * 5.0 + 2.2), 0.38);
 -    arms = mix(1.0, 0.66 + 0.5 * arms, smoothstep(0.12, 0.5, far));
 -    float mottled = 0.5 + 1.08 * pow(mix(cloud(wound * 6.0 + fray * 1.6, 20.0, 7), cloud(disc * 6.5 + fray * 2.4, 25.0, 7), 0.5), 1.5) * 1.35;
-+    arms = mix(1.0, 0.76 + 0.32 * arms, smoothstep(0.12, 0.5, far));
++    arms = mix(1.0, 0.84 + 0.2 * arms, smoothstep(0.12, 0.5, far));
 +    float mottled = 0.72 + 0.66 * pow(mix(cloud(wound * 6.0 + fray * 1.6, 20.0, 5), cloud(disc * 6.5 + fray * 2.4, 25.0, 5), 0.5), 1.5) * 1.35;
  
      // Dust lies along the arms in fine curled threads, thickest on the near side.
      vec2 curl = wound + vec2(fray, cloud(wound * 4.3, 31.0, 4) - 0.5) * 0.62;
-@@ -107,47 +107,49 @@ const GALAXY_FRAGMENT = `
-     dust = smoothstep(0.36, 0.86, dust) * (0.45 + 0.9 * cloud(wound * 2.2, 52.0, 4));
+     float dust = threads(curl * 3.6, 40.0, 7);
+-    dust = smoothstep(0.36, 0.86, dust) * (0.45 + 0.9 * cloud(wound * 2.2, 52.0, 4));
++    dust = smoothstep(0.30, 1.0, dust) * (0.45 + 0.9 * cloud(wound * 2.2, 52.0, 4));
      float fineDust = smoothstep(0.42, 0.9, threads(curl * 11.0 + 4.0, 60.0, 5));
      float dustShare = smoothstep(0.07, 0.34, far) * smoothstep(1.35, 0.7, far);
 -    dust = dust * (0.72 + 0.4 * smoothstep(0.1, -0.7, disc.y)) + fineDust * 0.3;
@@ -92,7 +93,7 @@ index f73a5cd..4f83913 100644
 +    dust *= 0.85;
  
 -    float body = exp(-far * 2.5) * 0.86 + 0.23 * exp(-pow(far / 0.92, 3.4));
-+    float body = exp(-far * 2.7) * 0.66 + 0.20 * exp(-pow(far / 0.92, 3.4));
++    float body = exp(-far * 2.7) * 0.66 + 0.20 * exp(-pow(far / 0.88, 2.2));
      float fromRim = (far - 0.93) / 0.3;
      float rim = exp(-fromRim * fromRim);
      float haze = exp(-far * 1.75);
@@ -130,7 +131,7 @@ index f73a5cd..4f83913 100644
  
      // The blue air round it all.
 -    light += vec3(0.012, 0.066, 0.20) * haze * 0.85 + vec3(0.005, 0.036, 0.115) * exp(-pow(far / 1.2, 2.0)) * 1.25;
-+    light += vec3(0.012, 0.066, 0.20) * haze * 0.7 + vec3(0.004, 0.028, 0.085) * exp(-pow(far / 1.2, 2.0));
++    light += vec3(0.012, 0.066, 0.20) * haze * 0.95 + vec3(0.004, 0.028, 0.085) * exp(-pow(far / 1.2, 2.0));
      // Nothing is left of it at the edge of the picture.
      vec2 border = smoothstep(vec2(1.0), vec2(0.62), abs(vUv * 2.0 - 1.0));
      gl_FragColor = vec4(light * border.x * border.y, 1.0);
@@ -157,8 +158,8 @@ index f73a5cd..4f83913 100644
 +    // Black high up, dull and hazy near the horizon and all the way below it.
 +    float low = smoothstep(0.74, 0.10, way.y) * mix(0.75, 1.0, smoothstep(-0.9, -0.1, way.y));
 +    vec3 light = vec3(0.0006, 0.0006, 0.0008);
-+    light += vec3(0.0042, 0.0028, 0.0024) * low * (0.45 + 0.6 * thick);
-+    light += vec3(0.0008, 0.0170, 0.0110) * low * (near(way, vec3(-0.85, 0.28, 0.42), 2.6) + 0.55 * near(way, vec3(0.35, 0.35, 0.95), 5.0)) * (0.2 + 1.0 * thick);
++    light += vec3(0.0054, 0.0036, 0.0031) * low * (0.45 + 0.6 * thick);
++    light += vec3(0.0010, 0.0210, 0.0135) * low * (near(way, vec3(-0.85, 0.28, 0.42), 2.6) + 0.55 * near(way, vec3(0.35, 0.35, 0.95), 5.0)) * (0.2 + 1.0 * thick);
 +    light += vec3(0.0088, 0.0026, 0.0026) * low * (near(way, vec3(0.85, 0.12, -0.62), 5.0) + 0.8 * near(way, vec3(0.1, -0.22, -1.0), 7.0)) * (0.35 + 0.8 * thick);
 +    // A fan of olive light over the right end of the galaxy.
 +    vec3 source = normalize(vec3(0.62, 0.22, -0.78));
@@ -244,7 +245,7 @@ index f73a5cd..4f83913 100644
    }
  `;
 diff --git a/main-site/js/explore/rooms/galaxy-pools-plan.js b/main-site/js/explore/rooms/galaxy-pools-plan.js
-index df5468e..0797b61 100644
+index df5468e..ff8cf4f 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-plan.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-plan.js
 @@ -1,14 +1,18 @@
@@ -306,7 +307,7 @@ index df5468e..0797b61 100644
 +// half]. The walls lean outward, more and more toward the end of the arms.
 +export const CHANNEL_TOP = [[13.4, STAIR_HALF], [28, 3.05], [36.4, 3.2], [45, 4.6], [55.5, 6.3], [ARM_END, 6.7]];
 +// Each wall has a crease: this share of its height is above it, and leans most.
-+export const CREASE = { up: 0.67, lean: 0.4 };
++export const CREASE = { up: 0.62, lean: 0.38 };
 +
 +// The lamps of one side of a channel, as [out, aside], on the upper edge of the
 +// wall, and those beside the upper stairs as [out, height].
@@ -341,7 +342,7 @@ index df5468e..0797b61 100644
 +// The dark fields between the arms: their height at the notch, and how they fall.
 +export const FIELD = { from: 22, top: 0.6, slope: 0.2 };
 +// The body of stone under it all closes to a blunt point down here.
-+export const KEEL_TIP = -131;
++export const KEEL_TIP = -156;
 +
  // The beam of light high over the pool, and how one gets home: through the
  // beam, or through the middle of the pool.
@@ -491,10 +492,10 @@ index df5468e..0797b61 100644
  }
 diff --git a/main-site/js/explore/rooms/galaxy-pools-rock.js b/main-site/js/explore/rooms/galaxy-pools-rock.js
 new file mode 100644
-index 0000000..44701f3
+index 0000000..42bf59b
 --- /dev/null
 +++ b/main-site/js/explore/rooms/galaxy-pools-rock.js
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,210 @@
 +// Explore: the great dark rock that carries the star of the Galaxy Pools, one
 +// quarter of it: the fields of fallen slabs between the arms, the cut blocks at
 +// the mouths of the channels, the ring of huge slabs, and the smooth body under
@@ -552,7 +553,7 @@ index 0000000..44701f3
 +    const corners = [[from, left + 0.4], [to - cut, left], [to + slant * 0.4, left + cut], [to - slant * 0.5, right - 0.6], [to - 1.6 - slant * 0.4, right], [from + 0.3, right - 0.5]];
 +    const top = FIELD.top - (from - FIELD.from) * FIELD.slope + lift - 0.45;
 +    const slope = -FIELD.slope + 0.07 + (chanceAt(index, 3, 31) - 0.5) * 0.04;
-+    mason.block(outlineOn(middle, corners), top - 7, top, {
++    mason.block(outlineOn(middle, corners), Math.max(top - 7, RIM.bottom + 1.4), top, {
 +      wear: 0.16, bevel: 0.24, rough: FALLEN, topRough: FALLEN, footShade: 0.12, topShade: 0.75 + 0.25 * chanceAt(index, 4, 31), hew: 0.2, piece, lean: leanOn(middle, slope, leanAside),
 +    });
 +  });
@@ -640,26 +641,27 @@ index 0000000..44701f3
 +    function face(first, second, third, way) {
 +      mason.triangle(first, second, third, way, COLD);
 +    }
-+    const crown = corner(0, 60.2, -14.2, 0.5);
-+    const crownEdge = corner(0.62 * side, 61.8, -14.2, 0.5);
-+    const crownMiddle = corner(side, 65.6, -14.2, 0.52);
-+    const valley = corner(0, 55.6, -42, 0.55);
-+    const shoulder = corner(0.2 * side, 54.6, -57, 0.6);
-+    const recess = corner(0, 50.4, -56, 0.3);
-+    const kitePoint = corner(0, 37.2, -81, 0.34);
-+    const knee = corner(side, 60, -55, 0.62);
++    const crown = corner(0, 60.2, -14.2, 0.4);
++    const crownEdge = corner(0.62 * side, 61.8, -14.2, 0.4);
++    const crownMiddle = corner(side, 65.6, -14.2, 0.62);
++    const valley = corner(0, 55.6, -42, 0.36);
++    const shoulder = corner(0.2 * side, 54.6, -57, 0.42);
++    const recess = corner(0, 50.4, -56, 0.2);
++    const kitePoint = corner(0, 38.6, -84, 0.24);
++    const knee = corner(side, 60, -55, 0.78);
 +    const tip = corner(side, 2.8, KEEL_TIP + 1.4, 1);
 +    const tipMiddle = corner(0, 2.8, KEEL_TIP + 1.4, 1);
 +    const bright = 0.95;
 +    const shoulderUnder = [...shoulder.slice(0, 3), bright];
 +    const kneeUnder = [...knee.slice(0, 3), bright];
 +    const kiteUnder = [...kitePoint.slice(0, 3), bright];
-+    face(crown, crownEdge, [...valley.slice(0, 3), 0.44], outward);
-+    face(crownEdge, crownMiddle, knee, outward);
-+    face(crownEdge, knee, valley, outward);
++    face(crown, crownEdge, [...valley.slice(0, 3), 0.52], outward);
++    const crownBright = [...crownEdge.slice(0, 3), 0.62];
++    face(crownBright, crownMiddle, knee, outward);
++    face(crownBright, knee, valley, outward);
 +    face(valley, knee, shoulder, outward);
 +    face(valley, shoulder, recess, outward);
-+    face([...shoulder.slice(0, 3), 0.34], recess, kitePoint, outward);
++    face([...shoulder.slice(0, 3), 0.28], recess, kitePoint, outward);
 +    face(shoulderUnder, kneeUnder, tip, under);
 +    face(shoulderUnder, tip, kiteUnder, under);
 +    face(kiteUnder, tip, tipMiddle, under);
@@ -705,19 +707,21 @@ index 0000000..44701f3
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..e59d0f4 100644
+index 4c76cef..9435668 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
-@@ -5,7 +5,7 @@
+@@ -5,7 +5,9 @@
  // eight times over, so a pixel is first folded into one half of one channel: then
  // three lamps on an arm stand for all forty-eight, and two beside the stairs for
  // all sixteen.
 -import { ARM_LAMPS, BEAM, BLADE, CHANNEL_HALF, DAIS_HEIGHT, LAMP_HEIGHT, POOL_MIDDLE, POOL_STEPS, STAIR_LAMPS, WATER_HEIGHT } from "./galaxy-pools-plan.js";
-+import { ARM_LAMPS, BEAM, BLADE, DAIS_HEIGHT, DECK_HEIGHT, LAMP_HEIGHT, POOL_MIDDLE, POOL_REACH, POOL_STEPS, STAIR_LAMPS, STAIR_LAMP_ASIDE, WATER_HEIGHT } from "./galaxy-pools-plan.js";
++import {
++  ARM_LAMPS, BEAM, BLADE, DAIS_CORNER, DAIS_EDGE, DAIS_HEIGHT, DECK_HEIGHT, LAMP_HEIGHT, POOL_MIDDLE, POOL_REACH, POOL_STEPS, PROW, STAIR_LAMPS, STAIR_LAMP_ASIDE, WATER_HEIGHT,
++} from "./galaxy-pools-plan.js";
  
  // A number as GLSL wants it, always with a point.
  function real(value) {
-@@ -15,7 +15,7 @@ function real(value) {
+@@ -15,7 +17,7 @@ function real(value) {
  // How far the galaxy's picture reaches from its middle, as tan(half the angle),
  // and how the galaxy lies in the sky at the start: straight ahead of the stairs,
  // its long side rising to the right.
@@ -726,7 +730,7 @@ index 4c76cef..e59d0f4 100644
  
  // Numbers that look random but are the same on every graphics card.
  export const CHANCE = `
-@@ -72,9 +72,10 @@ const GLOW = `
+@@ -72,9 +74,10 @@ const GLOW = `
      float along = dot(toEye, way);
      float wide = sqrt(max(dot(toEye, toEye) - along * along, 0.0) + 14.0);
      float gathered = (atan((far + along) / wide) - atan(along / wide)) / wide;
@@ -736,20 +740,20 @@ index 4c76cef..e59d0f4 100644
 +    // From near the pool one looks out of the haze, into a sky that stays black.
 +    // There only the lamps have it round them.
 +    float outside = 0.10 + 0.90 * smoothstep(24.0, 62.0, length(toEye));
-+    return vec3(0.46, 0.10, 0.22) * gathered * exp(-wide / 8.0) * 2.1 * outside;
++    return vec3(0.46, 0.09, 0.235) * gathered * exp(-wide / 11.0) * 1.55 * outside;
    }
  `;
  
-@@ -93,6 +94,8 @@ const STONE_VERTEX = `
+@@ -93,6 +96,8 @@ const STONE_VERTEX = `
  `;
  
  const STONE_FRAGMENT = `
 +  // The weak light on the cold rock.
-+  const vec3 COLD_LIGHT = vec3(0.036, 0.033, 0.064);
++  const vec3 COLD_LIGHT = vec3(0.046, 0.042, 0.072);
    uniform sampler2D uStone;
    uniform vec2 uTurn;
    varying vec3 vPlace;
-@@ -105,7 +108,7 @@ const STONE_FRAGMENT = `
+@@ -105,7 +110,7 @@ const STONE_FRAGMENT = `
      vec3 toLamp = lamp - place;
      float distance2 = dot(toLamp, toLamp);
      float slant = max(dot(facing, toLamp) / sqrt(distance2 + 0.001) + 0.12, 0.0);
@@ -758,7 +762,7 @@ index 4c76cef..e59d0f4 100644
    }
  
    void main() {
-@@ -124,16 +127,17 @@ const STONE_FRAGMENT = `
+@@ -124,19 +129,22 @@ const STONE_FRAGMENT = `
        }
      }
      float rough = vLook.y;
@@ -780,7 +784,12 @@ index 4c76cef..e59d0f4 100644
  
      // Into one half of one channel (see the top of this file).
      vec2 fold = abs(vPlace.xz);
-@@ -150,42 +154,85 @@ const STONE_FRAGMENT = `
++    // The same place before it is folded over the diagonal, for the shadows.
++    vec2 raw = vec2(max(fold.x, fold.y), min(fold.x, fold.y));
+     vec2 foldFacing = facing.xz * (step(vec2(0.0), vPlace.xz) * 2.0 - 1.0);
+     if (fold.y > fold.x) {
+       fold = fold.yx;
+@@ -150,42 +158,105 @@ const STONE_FRAGMENT = `
      }
      vec3 place = vec3(fold.x, vPlace.y, fold.y);
      vec3 folded = vec3(foldFacing.x, facing.y, foldFacing.y);
@@ -801,7 +810,8 @@ index 4c76cef..e59d0f4 100644
 +      line = min(line, abs(place.z) * 1.1 + 0.012 - 0.05 * fine.w);
 +    }
 +    open *= 1.0 - 0.85 * (0.03 / lineWidth) * smoothstep(lineWidth * 1.5, lineWidth * 0.4, line);
-+
+ 
+-    // The pool lights what looks at it, and a glow round it the rest.
 +    // One outer face of each blade is pecked rough at a third of its height, as if
 +    // flakes had been struck off it.
 +    float turnSide = sign(vPlace.x * vPlace.z * (abs(vPlace.x) - abs(vPlace.z)));
@@ -814,8 +824,7 @@ index 4c76cef..e59d0f4 100644
 +      facing = normalize(facing + (across * (struck.x - 0.5 + 0.5 * (chip.x - 0.5)) + along * (struck.y - 0.35 + 0.5 * (chip.y - 0.5))) * 6.0 * pecked);
 +      open *= 1.0 - pecked * smoothstep(0.52, 0.36, struck.w * 0.7 + chip.w * 0.3);
 +    }
- 
--    // The pool lights what looks at it, and a glow round it the rest.
++
 +    // The pool lights what looks at it. The light that hangs round it reaches the
 +    // rest, but hardly what looks away: that lies in hard black shade.
      vec3 toPool = vec3(0.0, 9.6, 0.0) - vPlace;
@@ -829,20 +838,35 @@ index 4c76cef..e59d0f4 100644
 +    float toward = dot(facing, toPool / away);
 +    float slant = max(toward * 0.85 + 0.15, 0.0);
 +    // The blades stand in the light from all sides.
-+    float isBlade = smoothstep(7.5, 7.9, vPlace.y);
++    float isBlade = (1.0 - isStraight) * step(6.95, place.x) * step(place.x, 8.75) * step(place.z, 1.5) * smoothstep(${real(DAIS_HEIGHT + 0.02)}, ${real(DAIS_HEIGHT + 0.12)}, vPlace.y);
 +    float reach = 1.0 / (1.0 + pow(max(away / 11.5, 0.0), 3.2));
-+    float isHigh = smoothstep(1.2, 3.55, vPlace.y);
++    float isHigh = smoothstep(2.9, 3.5, vPlace.y);
 +    float looksIn = max(mix(0.10, 1.0, smoothstep(-0.12, 0.2, toward)), isBlade);
-+    vec3 light = vec3(0.88, 0.40, 1.22) * slant * reach * 1.9 * mix(0.06, 1.0, isHigh) * looksIn;
-+    light += vec3(0.30, 0.07, 0.62) * isBlade * (0.55 + 0.45 * dot(facing, vec3(0.48, 0.6, -0.64)));
++    vec3 light = vec3(0.90, 0.37, 1.22) * slant * reach * 1.5 * mix(0.05, 1.0, isHigh) * looksIn;
++    light += mix(vec3(0.07, 0.022, 0.24), vec3(0.32, 0.10, 0.56), smoothstep(-0.75, 0.0, toward + 0.25 * dot(facing, vec3(0.6, 0.0, -0.8)))) * isBlade;
 +    float glowReach = exp(-max(away - 9.0, 0.0) / 7.5);
-+    light += vec3(0.33, 0.12, 0.92) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
++    light += vec3(0.27, 0.09, 0.95) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
 +    // Each blade throws a long shadow outward, over the dais and the prow.
 +    float behind = (1.0 - isStraight) * smoothstep(8.3, 8.8, place.x) * smoothstep(17.0, 10.0, place.x) * smoothstep(${real(DAIS_HEIGHT + 0.3)}, ${real(DAIS_HEIGHT + 0.1)}, vPlace.y);
 +    light *= 1.0 - 0.8 * behind * smoothstep(0.35, -0.35, abs(place.z) - 0.17 * place.x);
      // Close to the water its blue shines on the rim.
 -    light += vec3(0.2, 0.3, 0.9) * exp(-abs(max(abs(vPlace.x), abs(vPlace.z)) - 5.2) * 1.4) * smoothstep(8.0, 7.0, vPlace.y) * step(6.0, vPlace.y) * 0.35;
-+    light += vec3(0.2, 0.3, 0.9) * exp(-abs(max(abs(vPlace.x), abs(vPlace.z)) - ${real(POOL_REACH)}) * 1.4) * smoothstep(8.0, 7.0, vPlace.y) * step(6.0, vPlace.y) * 0.35;
++    light += vec3(0.2, 0.3, 0.9) * exp(-abs(raw.x - ${real(POOL_REACH)}) * 1.4) * smoothstep(8.0, 7.0, vPlace.y) * step(6.0, vPlace.y) * 0.2;
++    // What stands up round the pool throws hard black shadows outward: the dais
++    // beside its stairs, and the prow under it. The light comes from about as high
++    // as the middle of the blades.
++    float reachDais = max(raw.x, (raw.x + raw.y * ${real(DAIS_CORNER.share)}) * ${real(DAIS_EDGE / DAIS_CORNER.most)});
++    float shadeDais = ${real(DAIS_HEIGHT)} - ${real((14 - DAIS_HEIGHT) / DAIS_EDGE)} * (reachDais - ${real(DAIS_EDGE)}) - vPlace.y;
++    float reachProw = (raw.x + raw.y * ${real(PROW.share)}) * ${real(PROW.side / PROW.most)};
++    float shadeProw = ${real(PROW.height)} - ${real((14 - PROW.height) / PROW.side)} * (reachProw - ${real(PROW.side)}) - vPlace.y;
++    float slot = raw.y / max(raw.x, 0.1);
++    float inShade = smoothstep(0.0, 0.16, shadeDais) * step(${real(DAIS_EDGE)}, reachDais) * smoothstep(0.315, 0.335, slot);
++    inShade = max(inShade, smoothstep(0.0, 0.16, shadeProw) * step(${real(PROW.side)}, reachProw) * smoothstep(0.34, 0.36, slot));
++    light *= 1.0 - 0.9 * inShade;
++    // Outward everything turns to indigo and then to black.
++    light *= mix(vec3(1.0), vec3(0.62, 0.62, 1.0), smoothstep(10.0, 26.0, away)) / (1.0 + pow(max(away / 27.0, 0.0), 5.0));
++    // The faces of the prow are never quite lost.
++    light += vec3(0.085, 0.030, 0.17) * (1.0 - isStraight) * step(8.7, place.x) * smoothstep(15.0, 13.0, place.x) * step(3.45, vPlace.y) * smoothstep(1.2, 0.0, facing.y) * step(vPlace.y, ${real(DAIS_HEIGHT - 0.05)});
  
      // The lamps.
      float lamps = 0.0;
@@ -856,7 +880,7 @@ index 4c76cef..e59d0f4 100644
 +${ARM_LAMPS.map(([out, aside]) => {
 +    return `    lamps += lampLight(place, folded, vec3(${real(out)}, ${real(LAMP_HEIGHT)}, ${real(aside - 0.45)}), 1.1);`;
 +  }).join("\n")}
-+    vec3 lampSum = mix(vec3(0.17, 0.08, 0.95), vec3(0.80, 0.50, 1.0), clamp(lamps * 1.5, 0.0, 1.0)) * lamps * 2.0;
++    vec3 lampSum = mix(vec3(0.17, 0.08, 0.95), vec3(0.62, 0.42, 1.0), clamp(lamps * 1.5, 0.0, 1.0)) * lamps * 2.0;
 +    float stairLamps = 0.0;
 +${STAIR_LAMPS.map(([out, height]) => {
 +    return `    stairLamps += lampLight(place, folded, vec3(${real(out)}, ${real(height + 0.2)}, ${real(STAIR_LAMP_ASIDE)}), 0.3);`;
@@ -874,10 +898,15 @@ index 4c76cef..e59d0f4 100644
 -    light += vec3(0.02, 0.005, 0.012) * max(0.2 - facing.y, 0.0) * isBlack;
 +    // The rock round and under the star has a weak even light of its own that
 +    // comes from nowhere in particular, a little stronger on what looks down.
++    // Fronts are pale, tops dull, and what looks into a channel or back is dark.
++    float outward = dot(facing.xz, normalize(vPlace.xz + 0.001));
++    float coldFace = 0.10 + 0.95 * smoothstep(0.25, 0.92, outward) + 0.28 * max(facing.y, 0.0);
++    // All of the body under the rim is lit alike.
++    coldFace = mix(coldFace, 1.0, smoothstep(-13.9, -14.1, vPlace.y));
 +    float streaks = 0.82 + 0.36 * texture2D(uStone, vec2(skin.x / 9.0, skin.y / 61.0)).w;
 +    streaks *= 1.0 - 0.10 * smoothstep(0.46, 0.5, abs(fract(skin.y / 11.0 + 0.04 * broad.w) - 0.5));
 +    light = mix(light, light * 0.3 + vec3(0.034, 0.032, 0.040) * (0.5 + 0.5 * facing.y), isBlack);
-+    light = mix(light, light * 0.12 + COLD_LIGHT * (0.62 + 0.38 * facing.y * facing.y + 0.25 * dot(facing, vec3(0.6, 0.0, 0.8))) * streaks, isCold);
++    light = mix(light, light * 0.12 + COLD_LIGHT * coldFace * streaks, isCold);
  
      vec3 colour = mix(vec3(0.80, 0.75, 0.80) * (0.72 + 0.5 * broad.w * fine.w + 0.12 * fine.w), vec3(0.20, 0.18, 0.20), isBlack);
      colour *= light * open;
@@ -886,7 +915,7 @@ index 4c76cef..e59d0f4 100644
  
      vec3 way = vPlace - cameraPosition;
      float far = length(way);
-@@ -194,8 +241,8 @@ const STONE_FRAGMENT = `
+@@ -194,8 +265,8 @@ const STONE_FRAGMENT = `
    }
  `;
  
@@ -897,7 +926,7 @@ index 4c76cef..e59d0f4 100644
  const WATER_VERTEX = `
    varying vec3 vPlace;
    void main() {
-@@ -204,14 +251,13 @@ const WATER_VERTEX = `
+@@ -204,14 +275,13 @@ const WATER_VERTEX = `
    }
  `;
  
@@ -913,7 +942,7 @@ index 4c76cef..e59d0f4 100644
    ${GLOW}
  
    // The slope of long, silky waves that hardly rise.
-@@ -269,21 +315,23 @@ const WATER_FRAGMENT = `
+@@ -269,21 +339,23 @@ const WATER_FRAGMENT = `
      vec3 bounced = reflect(way, facing);
      bounced.y = abs(bounced.y);
      float grazing = 1.0 - max(dot(-way, facing), 0.0);
@@ -943,7 +972,7 @@ index 4c76cef..e59d0f4 100644
      vec4 blade = bladeLight(vPlace, bounced);
      mirrored = mix(mirrored, blade.rgb, blade.a);
      vec3 colour = mix(milk, mirrored, mirror);
-@@ -341,7 +389,8 @@ const STAR_FRAGMENT = `
+@@ -341,7 +413,8 @@ const STAR_FRAGMENT = `
    }
  `;
  
@@ -953,9 +982,12 @@ index 4c76cef..e59d0f4 100644
  const FLARE_VERTEX = `
    attribute vec4 flare;
    varying vec2 vCorner;
-@@ -351,11 +400,18 @@ const FLARE_VERTEX = `
+@@ -350,18 +423,33 @@ const FLARE_VERTEX = `
+   void main() {
      vec3 middle = flare.xyz;
      vKind = flare.w;
++    float near = 0.25;
++    float tall = 1.9;
      float far = distance(cameraPosition, middle);
 -    float size = max(0.62, far * 0.0105);
 +    float size = max(0.72, far * 0.0125);
@@ -964,9 +996,15 @@ index 4c76cef..e59d0f4 100644
 +      size = max(2.0, far * 0.012);
 +    }
 +    if (vKind < -0.5) {
-+      size *= 3.4;
++      // Large and faint, and out before one flies into it.
++      size = 7.0;
++      near = min(4.0, far * 0.3);
++      tall = 1.0;
      }
      vShare = clamp(60.0 / max(far, 1.0), 0.25, 1.0);
++    if (vKind < -0.5) {
++      vShare *= smoothstep(5.0, 20.0, far);
++    }
 +    if (vKind > 0.5) {
 +      // Nobody down at the pool sees it: there the sky is clear.
 +      vShare *= 0.2 * smoothstep(18.0, 32.0, cameraPosition.y);
@@ -974,7 +1012,20 @@ index 4c76cef..e59d0f4 100644
      vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
      vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
      vec3 toEye = normalize(cameraPosition - middle);
-@@ -374,18 +430,15 @@ const FLARE_FRAGMENT = `
+     vec2 corner = position.xy;
+     vCorner = corner;
+-    vec4 place = viewMatrix * vec4(middle + toEye * 0.25 + (right * corner.x + up * corner.y * 1.9) * size, 1.0);
++    vec4 place = viewMatrix * vec4(middle + toEye * near + (right * corner.x + up * corner.y * tall) * size, 1.0);
+     gl_Position = projectionMatrix * place;
+   }
+ `;
+@@ -371,21 +459,21 @@ const FLARE_FRAGMENT = `
+   varying float vShare;
+   void main() {
+     vec2 place = vec2(vCorner.x, vCorner.y * 1.9);
++    if (vKind < -0.5) {
++      place.y = vCorner.y;
++    }
      float far = length(place);
      float edge = max(0.0, 1.0 - length(vCorner));
      vec3 light = vec3(0.0);
@@ -984,7 +1035,7 @@ index 4c76cef..e59d0f4 100644
 -      light += vec3(1.0, 0.36, 0.42) * exp(-abs(place.x) * 34.0) * exp(-abs(place.y) * 2.3) * 0.85;
 +    if (vKind < -0.5) {
 +      // The soft red air round a lamp, which has no hard middle.
-+      light += vec3(0.30, 0.045, 0.085) * exp(-far * far * 5.0) * edge;
++      light += vec3(0.085, 0.014, 0.034) * exp(-far * far * 4.0) * edge;
 +    } else if (vKind < 0.5) {
 +      light += vec3(9.0, 7.0, 7.4) * exp(-far * far * 260.0);
 +      light += vec3(1.0, 0.22, 0.26) * exp(-far * 5.6) * 0.8;
@@ -1000,7 +1051,7 @@ index 4c76cef..e59d0f4 100644
      }
      gl_FragColor = vec4(light * edge * vShare, 1.0);
    }
-@@ -413,6 +466,7 @@ const BEAM_FRAGMENT = `
+@@ -413,6 +501,7 @@ const BEAM_FRAGMENT = `
      float aside = abs(vCorner.x);
      float light = exp(-aside * aside * 260.0) * 2.6 + exp(-aside * 7.0) * 0.16 * (1.0 - aside);
      light *= smoothstep(0.0, 0.02, vHeight) * pow(max(1.0 - vHeight, 0.0), 1.6);
@@ -1399,7 +1450,7 @@ index 2fe31ab..6e68ec6 100644
 +  };
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-stone.js b/main-site/js/explore/rooms/galaxy-pools-stone.js
-index 2960539..eadc0d3 100644
+index 2960539..74cbd4f 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-stone.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-stone.js
 @@ -1,19 +1,17 @@
@@ -1687,7 +1738,7 @@ index 2960539..eadc0d3 100644
 +    mason.sheet(place(aside, inner, 9, 0.62), place(6.9, inner, 6.9, 0.05), place(tip, height, tip, 0.3), place(aside, height, side, 1), columns, 2, { wear: 0.02, toward: [0, 1, 0], rough: 0 });
 +    mason.sheet(place(aside, height, side, 0.9), place(tip, height, tip, 0.5), place(tip - 0.03, height - thick, tip - 0.03, 0.4), place(aside, height - thick, side - 0.05, 0.6), columns, 1, { toward: out, rough: 1 });
 +    mason.sheet(place(aside, height - thick, side - 0.05, 0.2), place(tip - 0.03, height - thick, tip - 0.03, 0.2), place(tip - 0.2, height - thick + 0.02, tip - 0.2, 0.1), place(aside, height - thick + 0.02, side - 0.25, 0.1), 1, 1, { toward: [0, -1, 0], rough: 1 });
-+    mason.sheet(place(aside, height - thick, side - 0.25, 0.42), place(tip - 0.2, height - thick, tip - 0.2, 0.42), place(footTip, DECK_HEIGHT - 0.08, footTip, 0.3), place(aside, TERRACE_HEIGHT - 0.1, footSide, 0.3), columns, 3, { wear: 0.03, toward: [out[0], 0.3, out[2]], rough: 1 });
++    mason.sheet(place(aside, height - thick, side - 0.25, 0.9), place(tip - 0.2, height - thick, tip - 0.2, 0.9), place(footTip, DECK_HEIGHT - 0.08, footTip, 0.6), place(aside, TERRACE_HEIGHT - 0.1, footSide, 0.6), columns, 3, { wear: 0.03, toward: [out[0], 0.3, out[2]], rough: 1 });
    }
 -  // What they lie on, down to the deck and into the head of the diagonal channel.
 -  mason.block([[11.5, -2.7], [14.35, -2.3], [14.35, 2.3], [11.5, 2.7]].map(([out, aside]) => {
@@ -1812,7 +1863,7 @@ index 2960539..eadc0d3 100644
    return mason.finish(THREE);
  }
 diff --git a/main-site/js/explore/rooms/galaxy-pools.js b/main-site/js/explore/rooms/galaxy-pools.js
-index 49ece66..8ce4db8 100644
+index 49ece66..5bb629c 100644
 --- a/main-site/js/explore/rooms/galaxy-pools.js
 +++ b/main-site/js/explore/rooms/galaxy-pools.js
 @@ -8,16 +8,17 @@
@@ -1836,7 +1887,7 @@ index 49ece66..8ce4db8 100644
  import { makeQuarter } from "./galaxy-pools-stone.js";
  import { createRipples } from "./galaxy-pools-water.js";
  
-@@ -40,17 +41,18 @@ function makeFlares(THREE) {
+@@ -40,17 +41,21 @@ function makeFlares(THREE) {
    const flares = [];
    for (let channel = 0; channel < 8; channel += 1) {
      const angle = (channel * Math.PI) / 4;
@@ -1854,11 +1905,14 @@ index 49ece66..8ce4db8 100644
      for (const [out, height, aside] of lamps) {
        for (const side of [-aside, aside]) {
          flares.push(out * Math.sin(angle) + side * Math.cos(angle), height, out * Math.cos(angle) - side * Math.sin(angle), 0);
-+        flares.push(out * Math.sin(angle) + side * Math.cos(angle), height, out * Math.cos(angle) - side * Math.sin(angle), -1);
++        // One cloud of red air for each row of lamps is enough.
++        if (out === ARM_LAMPS[1][0] || out === STAIR_LAMPS[1][0]) {
++          flares.push(out * Math.sin(angle) + side * Math.cos(angle), height, out * Math.cos(angle) - side * Math.sin(angle), -1);
++        }
        }
      }
    }
-@@ -127,6 +129,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -127,6 +132,9 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
    stars.frustumCulled = false;
    stars.renderOrder = -2;
    scene.add(stars);
@@ -1868,7 +1922,7 @@ index 49ece66..8ce4db8 100644
    addLight(new THREE.PlaneGeometry(2, 2), shades.beam, -1);
    addLight(makeFlares(THREE), shades.flares, 1);
  
-@@ -150,6 +155,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -150,6 +158,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
      shared.uSeconds.value = seconds;
      shared.uTurn.value.set(Math.cos(turn), Math.sin(turn));
      shared.uPixels.value = canvas.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
@@ -1876,7 +1930,7 @@ index 49ece66..8ce4db8 100644
      renderer.info.reset();
      finish.render(scene, camera);
    }
-@@ -173,6 +179,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -173,6 +182,7 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
            item.geometry.dispose();
          }
        });
@@ -1884,7 +1938,7 @@ index 49ece66..8ce4db8 100644
        shades.dispose();
        pictures.dispose();
        ripples.dispose();
-@@ -192,6 +199,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
+@@ -192,6 +202,8 @@ export async function createRoom(host, { quality, isMotionReduced, explorer }) {
        setTurn(value) {
          turn = value;
        },

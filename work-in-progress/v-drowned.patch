@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..7200ca0 100644
+index 6c1a2f5..b66ed9c 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -367,7 +367,7 @@ export const EXPLORE_MAPS = [
@@ -18,7 +18,7 @@ index 6c1a2f5..7200ca0 100644
 -      spot("cave", "The mouth of the cave", [13, 2.4, 70], 0.1, 0),
 -      spot("path", "The path to the blue door", [57, 4.4, -103], -1, 0.1),
 +      spot("cave", "The mouth of the cave", [14, 2.4, 79], 0.1, 0.06),
-+      spot("path", "The slanted door", [66, 5.4, -112.4], -1.26, 0.14),
++      spot("path", "The slanted door", [77, 5.7, -116.9], -1.52, 0.1),
        spot("ledges", "The far end, looking back", [46, 4, -139], 3.1, 0.04),
 -      spot("lair", "The hidden cave", [109, 7, -118], -1.5, 0.12),
 +      spot("tunnel", "Blue crystal in the dark", [91, 5.7, -118], -1.6, 0.1),

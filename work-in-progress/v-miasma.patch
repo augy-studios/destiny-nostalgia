@@ -12,7 +12,7 @@ index b788256..1c3b08f 100644
    // Night: glowing milk and wires, everything else dark and blue-green.
    "sanctified-mind": {
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index 6c1a2f5..12c32f8 100644
+index 6c1a2f5..8f4dc12 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -125,9 +125,12 @@ export const EXPLORE_MAPS = [
@@ -22,7 +22,7 @@ index 6c1a2f5..12c32f8 100644
 -      spot("lilies", "The lily pool", [12, 2.4, 9], -1.45, 0.05),
 -      spot("old-tree", "The giant old tree", [-3, 2.4, 4], 2.2, 0.2),
 -      spot("ruin", "The broken wall", [5, 3, 27], 3.05, 0.2),
-+      spot("log", "The broken log", [1.2, 2.6, 30.2], 0.08, -0.1),
++      spot("log", "The broken log", [1.7, 2.6, 32], 0.42, -0.08),
 +      spot("lilies", "The lily pool", [2, 3.4, 40], 0.3, -0.12),
 +      spot("old-tree", "The giant old tree", [-6, 2.6, 47.6], 1.0, 0.16),
 +      spot("roots", "Over the roots", [2, 4, 64], 0, -0.1),
@@ -883,7 +883,7 @@ index 0000000..dcee55d
 +  return layMist(material, "pools");
 +}
 diff --git a/main-site/js/explore/ponds/throne-world-around-rock.js b/main-site/js/explore/ponds/throne-world-around-rock.js
-index 00058d5..7287c5d 100644
+index 00058d5..3ed0a96 100644
 --- a/main-site/js/explore/ponds/throne-world-around-rock.js
 +++ b/main-site/js/explore/ponds/throne-world-around-rock.js
 @@ -46,11 +46,12 @@ function bedAt(along, height, thickness, seed) {
@@ -896,7 +896,7 @@ index 00058d5..7287c5d 100644
 -  [-30, 12, 12, 6.2, 4.6, 3.6, 3.5, 0.5, 27],
 -  [-25, 3, 13, 8.6, 5.6, 3.5, 4, 0.4, 30],
 +  [-33, 47, 0.8, 0.3, 0, 1, 0.6, 0, 6],
-+  // Behind the raft it leans back, under the tall slabs of BUTTRESSES.
++  // Behind the raft it is one smooth face that leans back: see leanShare.
 +  [-27.5, 38, 7, -1.5, 0.2, 3, 1, 0.3, 13],
 +  [-22.8, 27, 12, -3, 0.4, 4, 1.2, 0.3, 20],
 +  [-20.4, 15, 13.5, -3, 0.5, 4, 1.4, 0.3, 26],
@@ -904,7 +904,134 @@ index 00058d5..7287c5d 100644
    [-23.6, -6, 12.8, 9.2, 5.8, 3.4, 4, 0.4, 31],
    [-24, -14, 11.6, 6, 5, 3.8, 3, 0.5, 30],
    [-23, -20.5, 10.6, 3.4, 3.6, 4.4, 2.2, 0.7, 29],
-@@ -369,20 +370,24 @@ export function makeMesa(THREE, mesa) {
+@@ -108,6 +109,53 @@ function cliffSection(values) {
+     [-width, -1.8, 0.6, 0.6, 0.6],
+   ];
+ }
++// How much of the smooth, leaning face behind the raft there is at a z, 0 to 1.
++function leanShare(pointZ) {
++  return smoothStep(-3.4, 2.6, pointZ) * smoothStep(46, 37, pointZ);
++}
++
++// How far up that face each of the first places of the section lies, 0 at its
++// foot in the water to 1 at its top.
++const FACE_SHARES = [0, 0.05, 0.11, 0.2, 0.35, 0.49, 0.6, 0.73, 0.87, 1];
++
++// The same places as in cliffSection, for the leaning face: it sweeps up from
++// a wide foot in the mud and goes over into the same top and back. A moss
++// number below 0 is rock without beds.
++function faceSection(values) {
++  const top = values[2];
++  const foot = 2.6 + 0.42 * top;
++  const places = FACE_SHARES.map(function onFace(share) {
++    const height = -1.7 + share * (top + 1.7);
++    // Dark and wet at the waterline.
++    const light = 0.46 + 0.62 * smoothStep(-0.2, 2.2, height) + 0.1 * share;
++    return [foot * Math.pow(1 - share, 1.45) - 2.6 * share, height, light, -0.3, 0];
++  });
++  return places.concat(cliffSection(values).slice(FACE_SHARES.length));
++}
++
++// The folds of the leaning face at a place along it and a height: great slabs
++// that lie over each other like shingles, all slanting down toward the lake,
++// with narrower ones on them. Returns { push, light }: metres out, and the
++// light in their creases.
++function foldsAt(along, height, seed) {
++  const wander = (fractalNoise(along * 0.11 + 5, height * 0.13 + 5, seed + 21, 3) - 0.5) * 3.2;
++  const slide = along + height * 0.62 + wander;
++  let push = 0;
++  let light = 1;
++  for (const [wide, deep, shade, shift] of [[7.4, 1.9, 0.42, 1.7], [2.7, 0.55, 0.24, 0.4]]) {
++    const place = slide / wide + shift;
++    const within = place - Math.floor(place);
++    // Rises slowly across the slab, then rounds off into the crease.
++    const rise = Math.pow(within, 0.8) * (1 - smoothStep(0.8, 1, within));
++    // No two slabs stand out as far.
++    const size = 0.45 + 0.9 * fractalNoise(Math.floor(place) * 3.7 + 2, height * 0.16 + 4, seed + 23, 2);
++    push += (rise - 0.4) * deep * size;
++    light *= 1 - shade * size * smoothStep(0.84, 0.97, within) + 0.1 * smoothStep(0.5, 0.78, within) * (1 - smoothStep(0.8, 0.9, within));
++    light *= 1 - shade * size * 0.8 * (1 - smoothStep(0, 0.12, within));
++  }
++  return { push, light };
++}
++
+ // How many of the rows go to each stretch between two of those places.
+ const SECTION_WEIGHTS = [1, 1.4, 1.6, 2.6, 2.4, 1.6, 2, 2.4, 2.2, 1.6, 1.4, 1.8, 1.6, 1];
+ 
+@@ -130,9 +178,27 @@ function sectionSteps(rows) {
+   return steps;
+ }
+ 
++// Where the columns of the cliff's mesh stand in its list: close together on
++// the leaning face, which has no beds to hide its corners.
++function cliffColumns(quality) {
++  const faceFrom = 0.6;
++  const faceTo = 4.7;
++  const onFace = countFor(quality, 76, 50, 24);
++  const beyond = countFor(quality, 98, 65, 34);
++  const places = [0, 0.3];
++  for (let column = 0; column < onFace; column += 1) {
++    places.push(faceFrom + (faceTo - faceFrom) * (column / onFace));
++  }
++  for (let column = 0; column <= beyond; column += 1) {
++    places.push(faceTo + (CLIFF.length - 1 - faceTo) * (column / beyond));
++  }
++  return places;
++}
++
+ // The whole cliff as one closed shape.
+ function makeCliff(THREE, quality) {
+-  const columns = countFor(quality, 138, 92, 46);
++  const places = cliffColumns(quality);
++  const columns = places.length - 1;
+   const steps = sectionSteps(countFor(quality, 33, 23, 14));
+   const seed = 71;
+   const positions = [];
+@@ -142,7 +208,7 @@ function makeCliff(THREE, quality) {
+   let along = 0;
+   let lastRow = null;
+   for (let column = 0; column <= columns; column += 1) {
+-    const place = (column / columns) * (CLIFF.length - 1);
++    const place = places[column];
+     const values = rowAt(CLIFF, place);
+     const ahead = rowAt(CLIFF, Math.min(CLIFF.length - 1, place + 0.05));
+     const behind = rowAt(CLIFF, Math.max(0, place - 0.05));
+@@ -160,18 +226,31 @@ function makeCliff(THREE, quality) {
+     const block = (fractalNoise(along * 0.13, 3.5, seed + 11, 3) - 0.5) * 3.4;
+     const roofBlock = (fractalNoise(along * 0.21, 8.5, seed + 12, 2) - 0.5) * 2.6;
+     const calm = smoothStep(0, 5, values[2]);
+-    const section = cliffSection(values);
++    const lean = leanShare(values[1]);
++    const face = faceSection(values);
++    const section = cliffSection(values).map(function leaning(numbers, index) {
++      return numbers.map(function blend(number, part) {
++        return number + (face[index][part] - number) * lean;
++      });
++    });
+     for (let row = 0; row < steps.length; row += 1) {
+       const [out, height, light, moss, bedded] = rowAt(section, steps[row]);
+       const isOnTop = smoothStep(8.6, 9.6, steps[row]) * (1 - smoothStep(11.6, 12.4, steps[row]));
+       const isRoof = smoothStep(5, 6.4, steps[row]) * (1 - smoothStep(9, 10, steps[row]));
+       const bed = bedAt(along, height + out * 0.12 - along * 0.13, 1.05, seed);
+       const rough = fractalNoise(along * 0.34 + 4, height * 0.5 + out * 0.3 + 4, seed + 5, 4) - 0.5;
+-      const push = calm * (block * (1 - isRoof * 0.6) + roofBlock * isRoof + (bed.jut * 2.3 - bed.joint * 0.42) * bedded * (1 - isOnTop) + rough * 1.9 * (1 - isOnTop * 0.7));
++      const ragged = block * (1 - isRoof * 0.6) + roofBlock * isRoof + (bed.jut * 2.3 - bed.joint * 0.42) * bedded * (1 - isOnTop) + rough * 1.9 * (1 - isOnTop * 0.7);
++      const folds = foldsAt(along, height, seed);
++      const lump = fractalNoise(along * 0.16 + 14, height * 0.2 + 14, seed + 25, 3) - 0.5;
++      // The folds die away where the face goes over into its top.
++      const smooth = (folds.push + lump * 1.6 + rough * 0.55) * (1 - isOnTop);
++      const push = calm * (ragged + (smooth - ragged) * lean);
+       const lift = calm * (isOnTop * (fractalNoise(along * 0.12 + 7, out * 0.12 + 7, seed + 8, 3) - 0.5) * 2.4 + rough * 0.5);
+       positions.push(values[0] + outX * (out + push), height + lift, values[1] + outZ * (out + push));
+       const crease = 1 - bed.joint * 0.5 * bedded * (1 - isOnTop);
+-      shades.push(light * crease * (0.72 + 0.6 * fractalNoise(along * 0.2 + 30, height * 0.3 + out * 0.2, seed + 9, 3)) * (1 + rough * 0.7));
++      const mottled = light * crease * (0.72 + 0.6 * fractalNoise(along * 0.2 + 30, height * 0.3 + out * 0.2, seed + 9, 3)) * (1 + rough * 0.7);
++      const creased = 1 + (folds.light - 1) * lean * (1 - isOnTop);
++      shades.push(mottled * creased);
+       mosses.push(moss * (0.55 + 0.45 * isOnTop));
+       if (column < columns && row < steps.length - 1) {
+         const first = column * steps.length + row;
+@@ -369,20 +448,24 @@ export function makeMesa(THREE, mesa) {
  /* ------------------------------------------------------------------ */
  
  // The mesas of the near swamp: x, z, radius, height, undercut, length, turn.
@@ -936,7 +1063,7 @@ index 00058d5..7287c5d 100644
  // Rock pieces placed by hand: [look, x, y, z, turn, tiltX, tiltZ, rock].
  function placedRocks() {
    return [
-@@ -401,33 +406,191 @@ function placedRocks() {
+@@ -401,32 +484,132 @@ function placedRocks() {
      ["slab", -23, 3.4, -2.6, 0.2, 0.55, 0.38, { seed: 731, size: [2.2, 7.4, 3.6], square: 0.84, bed: 0, rough: 0.55, taper: 0.25, moss: 0.25, isLarge: true }],
      ["slab", -21.8, 3.6, -8.4, 0.3, 0.7, 0.42, { seed: 733, size: [1, 7.8, 2.6], square: 0.92, bed: 0, rough: 0.5, moss: 0.25, isLarge: true }],
      ["slab", -20.6, 1.4, -12.4, -0.1, 0.95, 0.3, { seed: 739, size: [0.8, 6, 1.2], square: 0.9, bed: 0, rough: 0.6, moss: 0.2, isLarge: true }],
@@ -990,67 +1117,10 @@ index 00058d5..7287c5d 100644
 -const PILLARS = [
 -  [34.6, -2.4, 1.7], [33.2, -0.2, 0.9], [32.6, 2.8, 1.5], [33.4, 4.7, 1.8], [32.2, 6.6, 0.7], [31.7, 9.4, 1.1], [32.6, 11, 1.6],
 -  [33.7, 14.4, 2.1], [32.3, 16.6, 0.8], [32.9, 18.9, 1.3], [34.4, 20.6, 1.6], [35.6, 23.6, 1.9],
+-];
 +// Washed pillars at the back of the misty pool, in uneven clusters under the
 +// roof: x, z, half width.
 +const PILLARS = [[28.4, 47.6, 1.5], [27.2, 50, 0.8], [27.8, 53.4, 1.6], [28.8, 56.8, 1.2], [27.4, 60.2, 0.9], [28.2, 63.6, 1.7], [29.4, 67.4, 1.4]];
-+
-+// The tall pale slabs that lean on the cliff behind the raft: x, z, turn (0 looks
-+// to +z), how wide, how tall, how far the foot stands out, where its edge runs
-+// (0 to 1 across), seed.
-+const BUTTRESSES = [
-+  [-18.2, 0.6, 1.66, 9.5, 12.6, 5.2, 0.72, 611], [-18.8, 8.6, 1.5, 11, 14.4, 5.4, 0.66, 617], [-19.6, 17.4, 1.62, 10.5, 13.6, 5, 0.6, 619],
-+  [-21.4, 25.6, 1.4, 9.5, 12.2, 4.8, 0.68, 631], [-24.6, 33.2, 1.3, 8.6, 9, 4, 0.6, 641],
- ];
- 
-+// One such slab, standing on y 0 with its back to -z: broad faces that meet in a
-+// blunt edge, drawn with long scratches that all fall the same way.
-+function makeButtress(THREE, { wide, tall, out, edge, seed, columns, rows }) {
-+  const positions = [];
-+  const shades = [];
-+  const mosses = [];
-+  const indices = [];
-+  const round = columns + 3;
-+  for (let row = 0; row <= rows + 1; row += 1) {
-+    const share = Math.min(1, row / rows);
-+    const narrow = 1 - 0.62 * Math.pow(share, 1.3);
-+    for (let column = 0; column < round; column += 1) {
-+      let across = Math.min(1, column / columns);
-+      let depth = 0;
-+      let light = 0.7;
-+      if (column <= columns) {
-+        let face = Math.pow(across / edge, 0.72);
-+        if (across > edge) {
-+          face = Math.pow((1 - across) / (1 - edge), 0.62);
-+        }
-+        // Great flakes broke away and left steps; scratches run down the faces.
-+        const slide = across * 5 - share * 2.6;
-+        const flake = Math.floor(fractalNoise(slide * 0.9 + 4, share * 2.2 + across * 2 + 4, seed, 2) * 6) / 6;
-+        const scratch = fractalNoise(slide * 4.6 + 20, share * 1.6 + 20, seed + 3, 3) - 0.5;
-+        const lump = fractalNoise(across * 3 + 9, share * 4 + 9, seed + 5, 3) - 0.5;
-+        depth = out * Math.pow(1 - share * 0.9, 1.25) * (0.12 + 0.88 * face) + (flake - 0.5) * 1.5 + scratch * 0.55 + lump * 1.1;
-+        light = (0.86 + scratch * 0.9 + (flake - 0.5) * 0.35) * (0.6 + 0.4 * smoothStep(0, 0.16, share)) * (1 - 0.22 * smoothStep(edge, edge + 0.12, across));
-+      } else {
-+        // Two corners close it at the back, inside the cliff.
-+        across = [1, 0][column - columns - 1];
-+        depth = -5;
-+      }
-+      if (row > rows) {
-+        depth = -3;
-+      }
-+      const lean = -share * 4.6;
-+      positions.push((across - 0.5) * wide * narrow, -1.6 + share * (tall + 1.6), depth + lean);
-+      shades.push(light);
-+      mosses.push(-0.35);
-+      if (row <= rows) {
-+        const next = (column + 1) % round;
-+        const first = row * round;
-+        const above = first + round;
-+        indices.push(first + column, first + next, above + column, first + next, above + next, above + column);
-+      }
-+    }
-+  }
-+  return finishRock(THREE, positions, shades, mosses, indices);
-+}
 +
 +// The rock arch over the path: where it lies and how high its opening is.
 +export const ARCH = { z: 81, from: -40, to: 34, openFrom: -6.6, openTo: 7.6, openTop: 4.3 };
@@ -1146,21 +1216,25 @@ index 00058d5..7287c5d 100644
 +  }
 +  return points;
 +}
-+
+ 
  // How far a place lies behind the lip of the cliff's roof, in metres: below 0
  // it is out over the lake.
- export function behindLip(pointX, pointZ) {
-@@ -496,13 +659,19 @@ export async function addRock(THREE, pile, { quality, scatterRocks, breathe }) {
+@@ -465,7 +648,8 @@ export function lipPoints(THREE, random, step) {
+     // It hangs in curtains with bare rock between.
+     // Beyond the hollow only a few tufts do.
+     const least = 0.46 + 0.22 * smoothStep(5.8, 6.6, place);
+-    if (fractalNoise(place * 5.3, 6.5, 97, 2) > least) {
++    // The leaning face behind the raft has no roof for it to hang from.
++    if (values[1] < -1.5 && fractalNoise(place * 5.3, 6.5, 97, 2) > least) {
+       points.push(new THREE.Vector3(values[0] - (headZ / flat) * out, values[2] - values[5] + 0.3, values[1] + (headX / flat) * out));
+     }
+     place += (step * 0.05) / flat;
+@@ -496,13 +680,14 @@ export async function addRock(THREE, pile, { quality, scatterRocks, breathe }) {
      place(makeBoulder(THREE, Object.assign({}, rock, { columns: grid[0], rows: grid[1] })), LOOK[look]);
      await breathe();
    }
 -  // Pale pillars under the roof of the mesa across the lily bed, shoulder to
 -  // shoulder, no two alike.
-+  for (const [pointX, pointZ, turn, wide, tall, out, edge, seed] of BUTTRESSES) {
-+    pile.moveTo(pointX, 0, pointZ, turn);
-+    place(makeButtress(THREE, { wide, tall, out, edge, seed, columns: countFor(quality, 30, 20, 11), rows: countFor(quality, 26, 17, 9) }), LOOK.slab);
-+    await breathe();
-+  }
 +  pile.moveTo(0, 0, 0);
 +  place(makeArch(THREE, quality), LOOK.archRock);
 +  await breathe();
@@ -1437,10 +1511,10 @@ index aa8193b..b378e81 100644
    geometry.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals), 3));
 diff --git a/main-site/js/explore/ponds/throne-world-around-wood.js b/main-site/js/explore/ponds/throne-world-around-wood.js
 new file mode 100644
-index 0000000..9c3e3bd
+index 0000000..264f135
 --- /dev/null
 +++ b/main-site/js/explore/ponds/throne-world-around-wood.js
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,515 @@
 +// Explore: the dead wood behind the Miasma's raft, after the real place: the
 +// huge hollow log that broke in two on the mud bar, the black stump with its
 +// crown of points on the bank and the pointed knees before both, the branches
@@ -1463,6 +1537,9 @@ index 0000000..9c3e3bd
 +  { x: -2.1, y: 1.3, z: 25.4, turn: 2.98, fall: -0.075, length: 13, radius: 1.42, seed: 31, look: LOOK.mossyLog },
 +  { x: 3.1, y: 1.05, z: 25, turn: 0.34, fall: -0.1, length: 11.5, radius: 1.28, seed: 47, look: LOOK.bareLog },
 +];
++// Broken roots of the mossy half: metres from its broken end, heading, climb,
++// how far they stand out of the wood.
++const BROKEN_ROOTS = [[5.6, 2.35, 0.6, 1.9], [7, 2.5, 0.28, 2.5], [8.3, 2.2, 0.85, 1.5], [9.8, 2.4, 0.3, 2.1]];
 +// The spiky stump on the bank: x, z, how far across its foot is.
 +export const SPIKY_STUMP = { x: 9.2, z: 44.6, radius: 2.3 };
 +// Pointed knees: x, z, height, how far they lean.
@@ -1587,10 +1664,19 @@ index 0000000..9c3e3bd
 +    pile.add(parts.shell, half.look, true);
 +    pile.add(parts.hollow, LOOK.hollow, true);
 +  }
-+  // Broken roots stick out of the mossy half toward the lily pool.
-+  for (const root of [[-6.2, 1.2, 26.6, 2.6, 0.55, 2.2], [-7.6, 0.8, 27, 3, 0.32, 2.9], [-9, 1.5, 26.7, 2.4, 0.75, 1.7], [-10.6, 0.7, 27.4, 1.9, 0.2, 2.6]]) {
-+    const [pointX, pointY, pointZ, heading, climb, long] = root;
-+    addPoint(THREE, pile, [pointX, pointY, pointZ], [Math.cos(heading) * Math.cos(climb) * long, Math.sin(climb) * long, Math.sin(heading) * Math.cos(climb) * long], 0.19, LOOK.blackWood, quality);
++  // Broken roots grow out of the mossy half toward the lily pool.
++  const [mossy] = LOG_HALVES;
++  for (const [along, heading, climb, long] of BROKEN_ROOTS) {
++    const share = along / mossy.length;
++    const thick = mossy.radius * (1 - 0.42 * share * share);
++    // From deep in the wood, so that only the thorn itself comes out of it.
++    const foot = [
++      mossy.x + Math.cos(mossy.turn) * along,
++      mossy.y + Math.sin(mossy.fall) * along + thick * 0.1,
++      mossy.z - Math.sin(mossy.turn) * along - 0.2 + thick * 0.35,
++    ];
++    const reach = long + thick * 0.6;
++    addPoint(THREE, pile, foot, [Math.cos(heading) * Math.cos(climb) * reach, Math.sin(climb) * reach, Math.sin(heading) * Math.cos(climb) * reach], 0.2, LOOK.blackWood, quality);
 +  }
 +}
 +
@@ -1612,6 +1698,54 @@ index 0000000..9c3e3bd
 +      return 0.13;
 +    },
 +  }), look, true);
++}
++
++// One pointed knee that grows out of the mud: its skirt spreads into the ground
++// on every side, however steep that is, and the big ones have a few roots.
++function addKnee(THREE, pile, heightAt, [pointX, pointZ, tall, lean], quality) {
++  const thick = 0.09 + tall * 0.07;
++  const skirt = thick * 2.4;
++  const ground = heightAt(pointX, pointZ);
++  let lowest = ground;
++  for (let side = 0; side < 8; side += 1) {
++    const angle = (side / 8) * FULL_TURN;
++    lowest = Math.min(lowest, heightAt(pointX + Math.cos(angle) * skirt, pointZ + Math.sin(angle) * skirt));
++  }
++  const foot = lowest - 0.3;
++  const long = ground + tall - foot;
++  const points = [];
++  for (let step = 0; step <= 4; step += 1) {
++    const share = step / 4;
++    const bow = Math.sin(share * Math.PI) * tall * 0.04;
++    points.push(new THREE.Vector3(pointX + lean * tall * share * share + bow, foot + long * share, pointZ + lean * tall * share * share * 0.5 - bow));
++  }
++  pile.moveTo(0, 0, 0);
++  pile.add(makeLimb(THREE, points, {
++    radiusAt(share) {
++      const above = foot + long * share - lowest;
++      const up = Math.min(1, Math.max(0, (above - 0.1) / tall));
++      return thick * (Math.max(0.03, Math.pow(1 - up, 0.85)) + 1.5 * Math.exp(-Math.max(0, above) / (0.1 + tall * 0.07)));
++    },
++    sides: countFor(quality, 12, 9, 6), segments: countFor(quality, 14, 10, 7), ribs: 4, ribDepth() {
++      return 0.15;
++    },
++  }), LOOK.blackWood, true);
++  if (tall < 1) {
++    return;
++  }
++  for (let root = 0; root < 4; root += 1) {
++    const heading = root * 1.7 + tall * 5;
++    const strand = [new THREE.Vector3(pointX, ground + tall * 0.2, pointZ)];
++    for (let step = 1; step <= 3; step += 1) {
++      const out = step * tall * 0.24;
++      const alongX = pointX + Math.cos(heading + step * 0.16) * out;
++      const alongZ = pointZ + Math.sin(heading + step * 0.16) * out;
++      strand.push(new THREE.Vector3(alongX, heightAt(alongX, alongZ) + 0.03 - 0.12 * (step === 3), alongZ));
++    }
++    pile.add(makeLimb(THREE, strand, { radiusAt(share) {
++      return thick * 0.55 * (1 - 0.75 * share);
++    }, sides: countFor(quality, 5, 4, 3), segments: countFor(quality, 5, 4, 3) }), LOOK.blackWood, true);
++  }
 +}
 +
 +/* ------------------------------------------------------------------ */
@@ -1880,8 +2014,8 @@ index 0000000..9c3e3bd
 +  addLog(THREE, pile, quality);
 +  addStump(THREE, pile, heightAt(SPIKY_STUMP.x, SPIKY_STUMP.z), quality);
 +  await breathe();
-+  for (const [pointX, pointZ, tall, lean] of KNEES) {
-+    addPoint(THREE, pile, [pointX, heightAt(pointX, pointZ) - 0.25, pointZ], [lean * tall, tall + 0.25, lean * tall * 0.5], 0.12 + tall * 0.075, LOOK.blackWood, quality);
++  for (const knee of KNEES) {
++    addKnee(THREE, pile, heightAt, knee, quality);
 +  }
 +  pile.setFootShade(0);
 +  for (const branch of SUNKEN_BRANCHES) {

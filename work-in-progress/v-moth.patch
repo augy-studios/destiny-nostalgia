@@ -45,10 +45,10 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..5e014a6
+index 0000000..c748eb5
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
-@@ -0,0 +1,589 @@
+@@ -0,0 +1,605 @@
 +// Explore: the rock of the Mothyards' station hill and of the way in (see
 +// mothyards-around.js): tall faces of many broken beds with ledges between them, the
 +// crown of the hill with the cave through it, low banks beside the road, and the
@@ -541,6 +541,22 @@ index 0000000..5e014a6
 +    }
 +  }
 +  const last = columns.length - 1;
++  // The bank turns softly where its line bends, so that its slopes never fold.
++  const ways = columns.map(function soften(column, index) {
++    let outX = 0;
++    let outZ = 0;
++    for (let near = Math.max(0, index - 4); near <= Math.min(last, index + 4); near += 1) {
++      const weight = 5 - Math.abs(near - index);
++      outX += columns[near].outX * weight;
++      outZ += columns[near].outZ * weight;
++    }
++    const long = Math.hypot(outX, outZ);
++    return [outX / long, outZ / long];
++  });
++  columns.forEach(function turn(column, index) {
++    column.outX = ways[index][0];
++    column.outZ = ways[index][1];
++  });
 +  // How much of it stands at a column: both ends run out.
 +  function endOf(index) {
 +    return smoothStep(0, 1, Math.min(index, last - index) / Math.max(3, last * 0.26));
