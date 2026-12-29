@@ -1,0 +1,884 @@
+diff --git a/main-site/README.md b/main-site/README.md
+index a09932a..2243088 100644
+--- a/main-site/README.md
++++ b/main-site/README.md
+@@ -524,6 +524,11 @@ six Arc nodes, in any order. Co-op for up to 4, with bots in empty seats.
+   the nodes and the ways of the cables are in `js/games/reestablish-power-map.js`. The screen draws only `viewFor`.
+ - Walking is soft (`js/play/reestablish-power-scene-walk.js`): the view looks on along the way, level, and only
+   turns to the new place at the end. A test follows all 272 walks, so nothing may nod or jerk.
++- Walking is quick, a second or so from place to place (`WAYS` in the map file). Until rules version 3 it took more than
++  twice as long. The `go` move holds the pace (`v: 3`), and logs without one play back at the old pace (`PACES` in the
++  ops file), so old replays still come out the same.
++- Dragging and the arrow keys look round (`MOUSE_RADIANS_PER_PIXEL`, `TOUCH_RADIANS_PER_PIXEL` and `KEY_TURN` in the scene
++  file). A thumb turns further than a mouse, and up and down is gentler than across.
+ - The screen is `js/play/reestablish-power.js` with `css/reestablish-power.css`, and its map is drawn in
+   `js/play/reestablish-power-art.js`.
+ - The 3D town is `js/play/reestablish-power-scene.js` (`createRoom(host, options)`) and its helpers, listed at its
+diff --git a/main-site/js/games/reestablish-power-bots.js b/main-site/js/games/reestablish-power-bots.js
+index 9ae3001..bcdc64b 100644
+--- a/main-site/js/games/reestablish-power-bots.js
++++ b/main-site/js/games/reestablish-power-bots.js
+@@ -8,10 +8,10 @@
+ // ready. Only when nobody shoots it does a bot do it.
+ 
+ import {
+-  CIRCUIT_COUNT, hasPower, isCharged, isComplete, isHuman, isLive, isPoolFor, noteEvent, performAction, scheduleBot, TARGETS, wantedNode,
+-  whereTo,
++  CIRCUIT_COUNT, hasPower, isCharged, isComplete, isHuman, isLive, isPoolFor, noteEvent, paceOf, performAction, scheduleBot, TARGETS, wantedNode,
++  walkTime, whereTo,
+ } from "./reestablish-power-ops.js";
+-import { CIRCUITS, nextSpot, NODES, travelTime } from "./reestablish-power-map.js";
++import { CIRCUITS, nextSpot, NODES } from "./reestablish-power-map.js";
+ 
+ const BOT_SHOT_MILLISECONDS = 500;
+ 
+@@ -26,13 +26,12 @@ const TOP_UP_MILLISECONDS = 20000;
+ const ARRIVAL_MILLISECONDS = 1000;
+ 
+ // How circuits are weighed against each other, in milliseconds of walking: one that somebody
+-// else is busy with, one a bot has called out, and the one you're busy with yourself. A person
++// else is busy with, and one a bot has called out. The one a bot is busy with itself (ownCost) and
++// what spreads out the seats at the start (seatCost) go with the pace of the run. A person
+ // stays with their circuit until it's done: learning a second cable halfway only confuses.
+ const TAKEN_COST = 45000;
+ const CALLED_COST = -30000;
+-const OWN_COST = -12000;
+ const PERSON_OWN_COST = -1000000;
+-const SEAT_COST = 700;
+ 
+ // Where a seat stands, or gets to next when they're on a walk.
+ function standingSpot(state, seat) {
+@@ -51,14 +50,15 @@ function isLeftToPeople(state, circuit, time) {
+ // How far away a circuit's next node is for a seat, in walking time, with what speaks for and
+ // against it. Seats start with different circuits, so that a party splits up.
+ function circuitCost(state, seat, circuit) {
++  const pace = paceOf(state);
+   const from = standingSpot(state, seat);
+-  let cost = travelTime(from, whereTo(state, circuit, from).spot);
+-  cost += SEAT_COST * ((circuit - seat + CIRCUIT_COUNT) % CIRCUIT_COUNT);
++  let cost = walkTime(state, from, whereTo(state, circuit, from).spot);
++  cost += pace.seatCost * ((circuit - seat + CIRCUIT_COUNT) % CIRCUIT_COUNT);
+   if (state.focus[seat] === circuit) {
+     if (isHuman(state, seat)) {
+       cost += PERSON_OWN_COST;
+     } else {
+-      cost += OWN_COST;
++      cost += pace.ownCost;
+     }
+   }
+   const isTaken = state.focus.some((busyWith, other) => {
+@@ -104,7 +104,7 @@ export function settleOnCircuit(state, seat, time) {
+ // How long it takes a seat to be at a place and ready to do something there: the rest of the
+ // stretch they're on, the way from there, and a moment to look round.
+ function arrivalTime(state, seat, spot, time) {
+-  let wait = travelTime(standingSpot(state, seat), spot);
++  let wait = walkTime(state, standingSpot(state, seat), spot);
+   if (state.walks[seat] !== null) {
+     wait += state.walks[seat].at - time;
+   }
+@@ -116,10 +116,10 @@ function arrivalTime(state, seat, spot, time) {
+ 
+ // The best entry of a list of things with a spot, or null. The way from there to the goal counts
+ // double, because Arctrician runs down on it.
+-function handiest(from, entries, goal) {
++function handiest(state, from, entries, goal) {
+   let best = null;
+   for (const entry of entries) {
+-    const cost = travelTime(from, entry.spot) + 2 * travelTime(entry.spot, goal);
++    const cost = walkTime(state, from, entry.spot) + 2 * walkTime(state, entry.spot, goal);
+     if (best === null || cost < best.cost) {
+       best = { entry, cost };
+     }
+@@ -144,13 +144,13 @@ function advice(state, seat, code, spot, move, circuit, node) {
+ // Minotaur.
+ function fetchCharge(state, seat, time, circuit, goal) {
+   const from = standingSpot(state, seat);
+-  const pool = handiest(from, state.pools.filter((entry) => {
++  const pool = handiest(state, from, state.pools.filter((entry) => {
+     return isPoolFor(entry, seat, time + arrivalTime(state, seat, entry.spot, time));
+   }), goal);
+   if (pool !== null) {
+     return advice(state, seat, "pool", pool.spot, { k: "pool" }, circuit, null);
+   }
+-  const minotaur = handiest(from, state.minotaurs.filter((entry) => {
++  const minotaur = handiest(state, from, state.minotaurs.filter((entry) => {
+     return entry.hits > 0;
+   }), goal);
+   if (minotaur !== null) {
+diff --git a/main-site/js/games/reestablish-power-map.js b/main-site/js/games/reestablish-power-map.js
+index e889192..c08f132 100644
+--- a/main-site/js/games/reestablish-power-map.js
++++ b/main-site/js/games/reestablish-power-map.js
+@@ -54,31 +54,33 @@ export const SPOTS = [
+ ];
+ 
+ // The ways between places, as [one place, the other, milliseconds].
++// The seed doesn't change them. Runs from before rules version 3 took longer: see PACES in
++// reestablish-power-ops.js.
+ export const WAYS = [
+-  [EDGE, STREET, 3600],
+-  [STREET, HATCH, 3300],
+-  [HATCH, SPIRE_END, 3300],
+-  [STREET, LEFT_HALL, 2200],
+-  [HATCH, LEFT_HALL, 2200],
+-  [LEFT_HALL, TUNNEL, 2600],
+-  [TUNNEL, RAVINE, 2600],
+-  [STREET, LEFT_ROOF, 2800],
+-  [LEFT_ROOF, LOW_ROOM, 2200],
+-  [LEFT_ROOF, LEFT_FAR_ROOF, 2700],
+-  [STREET, LEFT_FAR_ROOF, 3400],
+-  [HATCH, LEFT_FAR_ROOF, 2800],
+-  [LEFT_FAR_ROOF, TOP_ROOM, 1800],
+-  [STREET, RIGHT_HALL, 2200],
+-  [RIGHT_HALL, CRAWLSPACE, 2200],
+-  [RIGHT_HALL, BOXES, 2600],
+-  [STREET, BOXES, 2600],
+-  [HATCH, BOXES, 2200],
+-  [STREET, RIGHT_ROOF, 2800],
+-  [BOXES, RIGHT_ROOF, 2700],
+-  [RIGHT_ROOF, RIGHT_FAR_ROOF, 2700],
+-  [HATCH, RIGHT_FAR_ROOF, 2800],
+-  [SPIRE_END, RIGHT_FAR_ROOF, 3000],
+-  [RIGHT_FAR_ROOF, LAB, 1800],
++  [EDGE, STREET, 1620],
++  [STREET, HATCH, 1485],
++  [HATCH, SPIRE_END, 1485],
++  [STREET, LEFT_HALL, 990],
++  [HATCH, LEFT_HALL, 990],
++  [LEFT_HALL, TUNNEL, 1170],
++  [TUNNEL, RAVINE, 1170],
++  [STREET, LEFT_ROOF, 1260],
++  [LEFT_ROOF, LOW_ROOM, 990],
++  [LEFT_ROOF, LEFT_FAR_ROOF, 1215],
++  [STREET, LEFT_FAR_ROOF, 1530],
++  [HATCH, LEFT_FAR_ROOF, 1260],
++  [LEFT_FAR_ROOF, TOP_ROOM, 810],
++  [STREET, RIGHT_HALL, 990],
++  [RIGHT_HALL, CRAWLSPACE, 990],
++  [RIGHT_HALL, BOXES, 1170],
++  [STREET, BOXES, 1170],
++  [HATCH, BOXES, 990],
++  [STREET, RIGHT_ROOF, 1260],
++  [BOXES, RIGHT_ROOF, 1215],
++  [RIGHT_ROOF, RIGHT_FAR_ROOF, 1215],
++  [HATCH, RIGHT_FAR_ROOF, 1260],
++  [SPIRE_END, RIGHT_FAR_ROOF, 1350],
++  [RIGHT_FAR_ROOF, LAB, 810],
+ ];
+ 
+ // From the roofs right above the hatch you look down on its four nodes.
+diff --git a/main-site/js/games/reestablish-power-ops.js b/main-site/js/games/reestablish-power-ops.js
+index cab92f2..6b0218f 100644
+--- a/main-site/js/games/reestablish-power-ops.js
++++ b/main-site/js/games/reestablish-power-ops.js
+@@ -26,7 +26,8 @@
+ // yellow to blue                                |
+ // A finished circuit brings Supplicants that    | How many, how fast, where from, and that their
+ // chase you and blow up                         | blast only knocks you down for a moment. Whoever
+-//                                               | set off half a second before it gets away
++//                                               | set off half a second before it gets away. Walking
++//                                               | is a run: a second or so from place to place
+ // With all four done every foe is gone and the  |
+ // hatch opens. There is no time limit           |
+ // Goblins, Harpies and Cyclopes all over town   | Left out of the rules; the room may show them
+@@ -38,6 +39,7 @@
+ //              that already have power in a short game)
+ //   humans     seats played by people; the other seats of a party are bots
+ //   t          the last time the state was brought up to
++//   pace       which of the PACES below the run goes at
+ //   phase      "intro" | "town" | "done"
+ //   startedAt  when the town woke up, or null before that
+ //   round      how many circuits have been finished in this game
+@@ -86,7 +88,6 @@ export const TEAM_MINOTAUR_HITS = 10;
+ export const SOLO_SWARM_COUNT = 3;
+ export const TEAM_SWARM_COUNT = 5;
+ export const SWARM_START_MILLISECONDS = 1000;
+-export const SWARM_STEP_MILLISECONDS = 2300;
+ export const SWARM_FUSE_MILLISECONDS = 2600;
+ // Whoever set off at least this long before the blast gets away.
+ export const ESCAPE_MILLISECONDS = 500;
+@@ -94,6 +95,23 @@ export const DAZED_MILLISECONDS = 1800;
+ export const SHOT_MILLISECONDS = 250;
+ export const NODE_SHOT_MILLISECONDS = 450;
+ export const POOL_STEP_MILLISECONDS = 400;
++
++// How fast a run goes. Walking became much quicker in rules version 3, and with it everything that
++// belongs to it. The move that starts a run holds its pace ({ k: "go", v: 3 }), and runs from
++// before have none, so saved ones still play exactly as they did.
++//   walkTimes, walkParts   a walk takes the time in reestablish-power-map.js times one, divided by the other
++//   swarmStep   how long the Supplicants fly from one place to the next, in milliseconds
++//   quickCircuit, slowCircuit   with all circuits done in the first time each, every one gets
++//               TIME_POINTS, and from the second each on nothing
++//   fullSeconds   what Arctrician you have left counts in full from here on, in seconds
++//   seatCost, ownCost   how bots weigh circuits, see reestablish-power-bots.js
++export const PACE = 3;
++const OLD_PACE = 2;
++const PACES = {
++  [OLD_PACE]: { walkTimes: 20, walkParts: 9, swarmStep: 2300, quickCircuit: 30000, slowCircuit: 110000, fullSeconds: 25, seatCost: 700, ownCost: -12000 },
++  [PACE]: { walkTimes: 1, walkParts: 1, swarmStep: 1100, quickCircuit: 15000, slowCircuit: 90000, fullSeconds: 35, seatCost: 315, ownCost: -5400 },
++};
++
+ // Only there to turn away a nonsense stamp: a day. The game itself has no time limit.
+ export const MAX_ACTION_TIME_MILLISECONDS = 86400000;
+ 
+@@ -106,18 +124,14 @@ const BOT_STEP_MILLISECONDS = 1100;
+ const LONE_PERSON_BOT_STEP_MILLISECONDS = 5500;
+ const BOT_STEP_RANGE = 800;
+ 
+-// The points of a circuit, 1000 at most. What Arctrician you have left counts in full from
+-// FULL_SECONDS on. Whatever goes wrong, a finished circuit is worth LEAST_POINTS. Time counts for
+-// the run as a whole, so it doesn't matter in which order the last nodes are shot: with all
+-// circuits done in QUICK_CIRCUIT_MILLISECONDS each every one gets TIME_POINTS, and from
+-// SLOW_CIRCUIT_MILLISECONDS each on nothing.
++// The points of a circuit, 1000 at most. What Arctrician you have left counts too, in full from the
++// pace's fullSeconds on. Whatever goes wrong, a finished circuit is worth LEAST_POINTS. Time counts for
++// the run as a whole, so it doesn't matter in which order the last nodes are shot. How quick is
++// quick depends on the pace, see PACES.
+ const DONE_POINTS = 350;
+ const ONE_CHARGE_POINTS = 150;
+ const LEFT_POINTS = 150;
+ const TIME_POINTS = 350;
+-const FULL_SECONDS = 25;
+-const QUICK_CIRCUIT_MILLISECONDS = 30000;
+-const SLOW_CIRCUIT_MILLISECONDS = 110000;
+ const WRONG_COST = 100;
+ const SLIP_COST = 50;
+ const LEAST_POINTS = 100;
+@@ -148,6 +162,17 @@ export function cloneState(state) {
+   return copy;
+ }
+ 
++// The numbers of the pace a run goes at.
++export function paceOf(state) {
++  return PACES[state.pace];
++}
++
++// How long the quickest way from one place to another takes in this run, in milliseconds.
++export function walkTime(state, from, to) {
++  const { walkTimes, walkParts } = paceOf(state);
++  return (travelTime(from, to) * walkTimes) / walkParts;
++}
++
+ // Whether the game is being played right now.
+ export function isLive(state) {
+   return state.phase === "town";
+@@ -333,6 +358,7 @@ export function setup(seed, context, random) {
+       return seat;
+     }).slice(0, humanCount),
+     t: 0,
++    pace: PACE,
+     phase: "intro",
+     startedAt: null,
+     round: 0,
+@@ -414,9 +440,10 @@ function quietTown(state) {
+ // The hatch is open: every circuit gets the points for the time of the whole run.
+ function addTimePoints(state, time) {
+   const count = state.results.length;
++  const { quickCircuit, slowCircuit } = paceOf(state);
+   const taken = time - state.startedAt;
+-  const over = Math.max(0, taken - count * QUICK_CIRCUIT_MILLISECONDS);
+-  const longest = count * (SLOW_CIRCUIT_MILLISECONDS - QUICK_CIRCUIT_MILLISECONDS);
++  const over = Math.max(0, taken - count * quickCircuit);
++  const longest = count * (slowCircuit - quickCircuit);
+   const timePoints = Math.floor((TIME_POINTS * Math.max(0, longest - over)) / longest);
+   for (const result of state.results) {
+     result.timePoints = timePoints;
+@@ -428,7 +455,8 @@ function addTimePoints(state, time) {
+ function finishCircuit(state, circuit, seat, time) {
+   const { isOneCharge, wrongs } = state.circuits[circuit];
+   const secondsLeft = Math.floor((state.chargedUntil[seat] - time) / 1000);
+-  let points = DONE_POINTS + Math.floor((LEFT_POINTS * Math.min(FULL_SECONDS, secondsLeft)) / FULL_SECONDS);
++  const { fullSeconds } = paceOf(state);
++  let points = DONE_POINTS + Math.floor((LEFT_POINTS * Math.min(fullSeconds, secondsLeft)) / fullSeconds);
+   if (isOneCharge) {
+     points += ONE_CHARGE_POINTS;
+   }
+@@ -629,7 +657,7 @@ export function moveSwarm(state, index, time) {
+     }
+   }
+   swarm.spot = nextSpot(swarm.spot, nearest);
+-  swarm.moveAt = time + SWARM_STEP_MILLISECONDS;
++  swarm.moveAt = time + paceOf(state).swarmStep;
+   lightFuses(state, time);
+ }
+ 
+@@ -691,7 +719,7 @@ function walk(state, seat, to, time) {
+ function startStretch(state, seat, to, time) {
+   const from = state.spots[seat];
+   const next = nextSpot(from, to);
+-  state.walks[seat] = { to, next, from: time, at: time + travelTime(from, next) };
++  state.walks[seat] = { to, next, from: time, at: time + walkTime(state, from, next) };
+ }
+ 
+ // Somebody who walked to a place where only one unfinished circuit runs is following that one now,
+@@ -763,6 +791,9 @@ export function performAction(state, action, time) {
+     if (state.phase !== "intro") {
+       return false;
+     }
++    if (action.v !== PACE) {
++      state.pace = OLD_PACE;
++    }
+     wakeTown(state, time);
+     return true;
+   }
+diff --git a/main-site/js/games/reestablish-power-rules.js b/main-site/js/games/reestablish-power-rules.js
+index 63a0d23..c435fc3 100644
+--- a/main-site/js/games/reestablish-power-rules.js
++++ b/main-site/js/games/reestablish-power-rules.js
+@@ -5,7 +5,8 @@
+ //
+ // The stored action format (logs keep it forever). Every action holds:
+ //   k  the kind:
+-//        "go"     start the game
++//        "go"     start the game at pace v (always 3 now; runs from before rules version 3 have none, and
++//                 go at the old pace: see PACES in reestablish-power-ops.js)
+ //        "w"      time moved on (written by autoAction)
+ //        "bot"    a person, h, left and a bot has their seat (a party's host)
+ //        "walk"   walk to place a (0 to 16), as far as it is. On a walk it changes where you're
+@@ -19,12 +20,12 @@
+ 
+ import { runBotStep, settleOnCircuit } from "./reestablish-power-bots.js";
+ import {
+-  arrive, blowUp, bringMinotaur, cloneState, dryPool, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, performAction, runOut,
++  arrive, blowUp, bringMinotaur, cloneState, dryPool, isLive, MAX_ACTION_TIME_MILLISECONDS, moveSwarm, PACE, performAction, runOut,
+   shutNode,
+ } from "./reestablish-power-ops.js";
+ 
+ // The keys each kind of move has besides k, t and g.
+-const ACTION_KEYS = { go: [], w: [], bot: ["h"], walk: ["a"], shoot: ["n"], pool: [], node: ["n"] };
++const ACTION_KEYS = { go: ["v"], w: [], bot: ["h"], walk: ["a"], shoot: ["n"], pool: [], node: ["n"] };
+ 
+ // Everything that is still to come in a live game, as { time, kind, index }. At the same
+ // moment the first in the list goes first.
+@@ -139,6 +140,9 @@ export function validAction(state, action) {
+   if (typeof action.k !== "string" || !Object.hasOwn(ACTION_KEYS, action.k) || !hasRightKeys(action)) {
+     return false;
+   }
++  if (action.k === "go" && action.v !== PACE) {
++    return false;
++  }
+   if (!Number.isInteger(action.t) || action.t < state.t || action.t > MAX_ACTION_TIME_MILLISECONDS) {
+     return false;
+   }
+@@ -153,6 +157,15 @@ export function validAction(state, action) {
+   return state.phase !== "done" && tryAction(state, action) !== null;
+ }
+ 
++// Whether a move that isn't legal now was legal before: the start of a run without a pace. Only for
++// playing back old runs; the server never takes it for a new one.
++export function legacyValidAction(state, action) {
++  if (action === null || typeof action !== "object" || action.k !== "go" || Object.hasOwn(action, "v")) {
++    return false;
++  }
++  return validAction(state, { ...action, v: PACE });
++}
++
+ // The state after a legal move. Never changes the state it is given.
+ export function apply(state, action) {
+   const result = tryAction(state, action);
+diff --git a/main-site/js/games/reestablish-power-view.js b/main-site/js/games/reestablish-power-view.js
+index 9bc7686..02d248e 100644
+--- a/main-site/js/games/reestablish-power-view.js
++++ b/main-site/js/games/reestablish-power-view.js
+@@ -41,8 +41,8 @@
+ // "shut", "complete", "hatch", "supplicants", "cleared", "blast", "ready" (a bot's call).
+ 
+ import { adviceFor } from "./reestablish-power-bots.js";
+-import { CIRCUITS, neighboursOf, NODES, SPOTS, travelTime } from "./reestablish-power-map.js";
+-import { hasPower, isCharged, isComplete, isPoolFor, minotaurHits, TARGETS } from "./reestablish-power-ops.js";
++import { CIRCUITS, neighboursOf, NODES, SPOTS } from "./reestablish-power-map.js";
++import { hasPower, isCharged, isComplete, isPoolFor, minotaurHits, TARGETS, walkTime } from "./reestablish-power-ops.js";
+ import { advanceTo } from "./reestablish-power-rules.js";
+ 
+ export const HINT_CODES = ["start", "follow", "minotaur", "pool", "node", "supplicants", "wait"];
+@@ -222,7 +222,7 @@ function waysView(state, seat) {
+     from = state.walks[seat].next;
+   }
+   return neighboursOf(from).map((spot) => {
+-    return { spot, name: SPOTS[spot].name, milliseconds: travelTime(from, spot) };
++    return { spot, name: SPOTS[spot].name, milliseconds: walkTime(state, from, spot) };
+   });
+ }
+ 
+diff --git a/main-site/js/games/reestablish-power.js b/main-site/js/games/reestablish-power.js
+index 18f8fc3..8b871b7 100644
+--- a/main-site/js/games/reestablish-power.js
++++ b/main-site/js/games/reestablish-power.js
+@@ -16,11 +16,11 @@
+ // short game, for practice only: two of the four circuits have power from the start.
+ 
+ import { CIRCUITS, neighboursOf, NODES, SPOTS, travelTime } from "./reestablish-power-map.js";
+-import { isLive, SEAT_COUNT, setup } from "./reestablish-power-ops.js";
+-import { advanceTo, apply, autoAction, validAction } from "./reestablish-power-rules.js";
++import { isLive, PACE, SEAT_COUNT, setup } from "./reestablish-power-ops.js";
++import { advanceTo, apply, autoAction, legacyValidAction, validAction } from "./reestablish-power-rules.js";
+ import { HINT_CODES, viewFor } from "./reestablish-power-view.js";
+ 
+-export { advanceTo, autoAction, CIRCUITS, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor };
++export { advanceTo, autoAction, CIRCUITS, HINT_CODES, neighboursOf, NODES, PACE, SPOTS, travelTime, viewFor };
+ 
+ export const REESTABLISH_POWER_ID = "reestablish-power";
+ 
+@@ -115,7 +115,7 @@ const reestablishPower = {
+   title: "Reestablish Power",
+   blurb: "Follow the cables through a Mars town and shoot the nodes before your charge runs out.",
+   art: "/images/games/reestablish-power.webp",
+-  rulesVersion: 2,
++  rulesVersion: 3,
+   turnTargetMilliseconds: 0,
+   flatScoring: true,
+   minTurnMilliseconds: 0,
+@@ -128,6 +128,7 @@ const reestablishPower = {
+     return state.round;
+   },
+   validAction,
++  legacyValidAction,
+   apply,
+   autoAction,
+   turnOutcome,
+diff --git a/main-site/js/play/reestablish-power-scene-walk.js b/main-site/js/play/reestablish-power-scene-walk.js
+index e5cba15..3e57e54 100644
+--- a/main-site/js/play/reestablish-power-scene-walk.js
++++ b/main-site/js/play/reestablish-power-scene-walk.js
+@@ -8,21 +8,23 @@ import { VIA, VIEWS } from "./reestablish-power-scene-cameras.js";
+ import { distance, smoothLine } from "./reestablish-power-scene-shapes.js";
+ 
+ // How long each movement takes to settle, in seconds.
+-const WALK_SECONDS = 0.3;
+-const STAND_SECONDS = 0.6;
+-const TURN_SECONDS = 0.55;
+-const TILT_SECONDS = 0.7;
++const WALK_SECONDS = 0.15;
++// Going up to a roof or down from one is softer than the way along the ground.
++const CLIMB_SECONDS = 0.2;
++const STAND_SECONDS = 0.3;
++const TURN_SECONDS = 0.27;
++const TILT_SECONDS = 0.45;
+ // The fastest the view turns and tilts, in radians a second.
+-const MOST_TURN = 2;
+-const MOST_TILT_SPEED = 0.45;
++const MOST_TURN = 3.6;
++const MOST_TILT_SPEED = 0.8;
+ // How far ahead on the way it looks, in time, and how much of a slope it follows, up or down.
+-const LOOK_AHEAD_MILLISECONDS = 1000;
++const LOOK_AHEAD_MILLISECONDS = 450;
+ const SLOPE_SHARE = 0.2;
+ const MOST_SLOPE = 0.1;
+ // How long before you arrive it starts to turn to what's there, in milliseconds.
+-const ARRIVE_MILLISECONDS = 1300;
++const ARRIVE_MILLISECONDS = 600;
+ // How long setting off takes, in milliseconds.
+-const SET_OFF_MILLISECONDS = 900;
++const SET_OFF_MILLISECONDS = 400;
+ // Further away than this it's there at once, as after a while in another tab.
+ const JUMP_METRES = 14;
+ const LINE_STEP = 0.6;
+@@ -164,6 +166,7 @@ export function createWay() {
+       }
+       const time = now + WALK_SECONDS * 1000 * lead;
+       const from = placeAtTime(before, spot, walk, time);
++      [, from[1]] = placeAtTime(before, spot, walk, now + CLIMB_SECONDS * 1000 * lead);
+       const ahead = placeAtTime(before, spot, walk, time + LOOK_AHEAD_MILLISECONDS);
+       let left = walk.at - now;
+       if (walk.next !== walk.to) {
+@@ -208,11 +211,14 @@ export function createEye() {
+     },
+     step(wanted, delta) {
+       let seconds = STAND_SECONDS;
++      let climbSeconds = STAND_SECONDS;
+       if (wanted.isWalk) {
+         seconds = WALK_SECONDS;
++        climbSeconds = CLIMB_SECONDS;
+       }
++      const secondsOf = [seconds, climbSeconds, seconds];
+       for (let axis = 0; axis < 3; axis += 1) {
+-        [eye.from[axis], eye.speed[axis]] = springStep(eye.from[axis], eye.speed[axis], wanted.from[axis], seconds, delta, 40);
++        [eye.from[axis], eye.speed[axis]] = springStep(eye.from[axis], eye.speed[axis], wanted.from[axis], secondsOf[axis], delta, 40);
+       }
+       let turn = turnBetween(eye.yaw, wanted.yaw);
+       // Halfway round it keeps turning the way it already does.
+diff --git a/main-site/js/play/reestablish-power-scene.js b/main-site/js/play/reestablish-power-scene.js
+index ccedb1c..e7eef67 100644
+--- a/main-site/js/play/reestablish-power-scene.js
++++ b/main-site/js/play/reestablish-power-scene.js
+@@ -6,7 +6,7 @@
+ //   -glow      the finish of every frame        -walk     how the view moves
+ //
+ // createRoom(host, { quality, isMotionReduced, onPress }) gives { update(view, time), showCable(circuit),
+-// lookBy(key), setMotionReduced(flag), resize(), destroy(), isWebGl() }. It draws only what viewFor()
++// lookBy(key, isHeld), setMotionReduced(flag), resize(), destroy(), isWebGl() }. It draws only what viewFor()
+ // says. A tap gives onPress the same move as the panel's button, and where it was. The canvas is hidden from screen
+ // readers, because the panel says it all in words. With reduced motion it draws one still after a change.
+ 
+@@ -28,8 +28,18 @@ import { canUseWebGl2, loadThree } from "./verity-scene-common.js";
+ const DETAIL = { high: 1, medium: 0.5, low: 0.23 };
+ const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
+ const DRAG_START_PIXELS = 7;
+-const RADIANS_PER_PIXEL = 0.0052;
+-const KEY_TURN = 0.24;
++// How far dragging turns the view. A thumb has less room than a mouse. Up and down is gentler, so that a
++// quick swipe across stays level.
++const MOUSE_RADIANS_PER_PIXEL = 0.0104;
++const TOUCH_RADIANS_PER_PIXEL = 0.0135;
++const DRAG_TILT_SHARE = 0.6;
++// An arrow key turns the view by KEY_TURN, and one that's held down goes on at KEY_TURN_SPEED, in
++// radians a second.
++const KEY_TURN = 0.45;
++const KEY_TURN_SPEED = 6.5;
++const KEY_TILT_SHARE = 0.4;
++// How soon the view follows a drag or a key, in seconds: just enough to round off the steps.
++const LOOK_SECONDS = 0.045;
+ const MOST_TILT = 1.1;
+ // Half the height of a label, and of the smallest thing that's easy to tap, in pixels.
+ const LABEL_HALF_HEIGHT = 13;
+@@ -326,7 +336,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+   /* Where the eye is. */
+ 
+   const shown = {
+-    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
++    view: null, time: 0, timeAt: 0, turn: 0, tilt: 0, goalTurn: 0, goalTilt: 0, keyAt: 0, openedAt: null, shotAt: -Infinity, shotAtPlace: null, focus: "", testCamera: null,
+   };
+ 
+   function gameNow() {
+@@ -415,6 +425,18 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+     return { ...wanted, ...anglesOf(wanted.from, wanted.to), isWalk: false };
+   }
+ 
++  // Ends looking round.
++  function lookStraight() {
++    Object.assign(shown, { turn: 0, tilt: 0, goalTurn: 0, goalTilt: 0 });
++  }
++
++  // Follows a drag or a key. With reduced motion `delta` is long, so it's there at once.
++  function followLook(delta) {
++    const share = 1 - Math.exp(-delta / LOOK_SECONDS);
++    shown.turn += (shown.goalTurn - shown.turn) * share;
++    shown.tilt += (shown.goalTilt - shown.tilt) * share;
++  }
++
+   // How the view gets there: softly, see reestablish-power-scene-walk.js.
+   function updateCamera(view, now, delta) {
+     const wanted = wantedView(view, now);
+@@ -425,20 +447,19 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+     if (isReduced || mover.isFar(wanted)) {
+       mover.jumpTo(wanted);
+       if (shown.turnBack) {
+-        shown.turn = 0;
+-        shown.tilt = 0;
++        lookStraight();
+       }
+       shown.turnBack = false;
+     } else {
+       // Looking round ends when something new comes up or you walk on.
+       if (shown.turnBack && drag === null) {
+         mover.takeOver(shown.turn, shown.tilt);
+-        shown.turn = 0;
+-        shown.tilt = 0;
++        lookStraight();
+         shown.turnBack = false;
+       }
+       mover.step(wanted, delta);
+     }
++    followLook(delta);
+     let { from, yaw, pitch } = eye;
+     if (shown.testCamera !== null) {
+       ({ from } = shown.testCamera);
+@@ -1008,7 +1029,11 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+ 
+   function onPointerDown(event) {
+     if (event.isPrimary) {
+-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, turn: shown.turn, tilt: shown.tilt, isLooking: false };
++      let radiansPerPixel = TOUCH_RADIANS_PER_PIXEL;
++      if (event.pointerType === "mouse") {
++        radiansPerPixel = MOUSE_RADIANS_PER_PIXEL;
++      }
++      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, radiansPerPixel, isLooking: false };
+     }
+   }
+ 
+@@ -1023,13 +1048,16 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+       return;
+     }
+     const across = event.clientX - drag.x;
++    const down = event.clientY - drag.y;
+     if (!drag.isLooking && Math.abs(across) > DRAG_START_PIXELS) {
+       drag.isLooking = true;
+       canvas.setPointerCapture(event.pointerId);
+     }
+     if (drag.isLooking) {
+-      shown.turn = drag.turn + across * RADIANS_PER_PIXEL;
+-      tiltTo(drag.tilt + (event.clientY - drag.y) * RADIANS_PER_PIXEL);
++      shown.goalTurn += across * drag.radiansPerPixel;
++      tiltTo(shown.goalTilt + down * drag.radiansPerPixel * DRAG_TILT_SHARE);
++      drag.x = event.clientX;
++      drag.y = event.clientY;
+       shown.turnBack = false;
+       if (isReduced) {
+         drawStill();
+@@ -1038,7 +1066,7 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+   }
+ 
+   function tiltTo(tilt) {
+-    shown.tilt = Math.min(Math.max(tilt, -MOST_TILT), MOST_TILT);
++    shown.goalTilt = Math.min(Math.max(tilt, -MOST_TILT), MOST_TILT);
+   }
+ 
+   function onPointerUp(event) {
+@@ -1210,17 +1238,24 @@ export async function createRoom(host, { quality, isMotionReduced, onPress, expl
+     showCable(circuit) {
+       power.showCable(circuit);
+     },
+-    // Looks a little further round. `key` is the name of an arrow key.
+-    lookBy(key) {
++    // Looks further round. `key` is the name of an arrow key. The keyboard repeats one that's held down
++    // (`isHeld`), some quicker than others, so then the time since the last one says how far.
++    lookBy(key, isHeld) {
+       shown.turnBack = false;
++      const now = performance.now();
++      let turn = KEY_TURN;
++      if (isHeld) {
++        turn = Math.min(KEY_TURN, (KEY_TURN_SPEED * (now - shown.keyAt)) / 1000);
++      }
++      shown.keyAt = now;
+       if (key === "ArrowLeft") {
+-        shown.turn += KEY_TURN;
++        shown.goalTurn += turn;
+       } else if (key === "ArrowRight") {
+-        shown.turn -= KEY_TURN;
++        shown.goalTurn -= turn;
+       } else if (key === "ArrowUp") {
+-        tiltTo(shown.tilt + KEY_TURN / 2);
++        tiltTo(shown.goalTilt + turn * KEY_TILT_SHARE);
+       } else if (key === "ArrowDown") {
+-        tiltTo(shown.tilt - KEY_TURN / 2);
++        tiltTo(shown.goalTilt - turn * KEY_TILT_SHARE);
+       }
+       if (isReduced) {
+         drawStill();
+diff --git a/main-site/js/play/reestablish-power.js b/main-site/js/play/reestablish-power.js
+index 4fd611f..547d3e9 100644
+--- a/main-site/js/play/reestablish-power.js
++++ b/main-site/js/play/reestablish-power.js
+@@ -20,7 +20,7 @@ import { releasePictures, showPictures } from "../image-blob.js";
+ import { getSettings, onSettingsChange } from "../settings.js";
+ import { createSoundPlayer } from "../sound.js";
+ import { createSoundToggle } from "../sound-toggle.js";
+-import { autoAction, CIRCUITS, SPOTS, viewFor } from "../games/reestablish-power.js";
++import { autoAction, CIRCUITS, PACE, SPOTS, viewFor } from "../games/reestablish-power.js";
+ import { nextSpot } from "../games/reestablish-power-map.js";
+ import { NODE_SHOT_MILLISECONDS, POOL_STEP_MILLISECONDS, SHOT_MILLISECONDS } from "../games/reestablish-power-ops.js";
+ import { badgeHtml, MAP_HEIGHT, MAP_PLACES, mapHtml, MAP_WIDTH } from "./reestablish-power-art.js";
+@@ -60,7 +60,7 @@ const RANKS = { small: 0, news: 1, danger: 2 };
+ const CALM_MILLISECONDS = 700;
+ // Quick taps on a foe go on for a moment after it's gone. Taps this soon after the last one, and this
+ // near it, still count as meant for the foe.
+-const TAP_STREAK_MILLISECONDS = 600;
++const TAP_STREAK_MILLISECONDS = 400;
+ const TAP_STREAK_PIXELS = 48;
+ // A guest's moves are spaced a little further apart than the rules ask, because they don't
+ // all take equally long to reach the host. Every move that gets lost widens the space.
+@@ -1760,8 +1760,10 @@ export function play(element, run, { over, done }) {
+     }
+     if (act === "done") {
+       done();
+-    } else if (act === "go" || act === "pool") {
+-      perform({ k: act });
++    } else if (act === "go") {
++      perform({ k: "go", v: PACE });
++    } else if (act === "pool") {
++      perform({ k: "pool" });
+     } else if (act === "hint") {
+       followHint();
+     } else if (act === "walk") {
+@@ -1898,7 +1900,7 @@ export function play(element, run, { over, done }) {
+     if (room !== null && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+       event.preventDefault();
+       callRoom((madeRoom) => {
+-        madeRoom.lookBy(event.key);
++        madeRoom.lookBy(event.key, event.repeat);
+       });
+       return;
+     }
+diff --git a/scripts/test-reestablish-power.mjs b/scripts/test-reestablish-power.mjs
+index b1751c1..bf31bfe 100644
+--- a/scripts/test-reestablish-power.mjs
++++ b/scripts/test-reestablish-power.mjs
+@@ -20,7 +20,7 @@ import {
+   POOL_MILLISECONDS, SOLO_MINOTAUR_HITS, SWARM_FUSE_MILLISECONDS, SWARM_SPOTS, TEAM_MINOTAUR_HITS,
+ } from "../main-site/js/games/reestablish-power-ops.js";
+ import reestablishPower, {
+-  advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, SPOTS, travelTime, viewFor,
++  advanceTo, autoAction, checkStampedLog, CIRCUITS, describeAction, HINT_CODES, neighboursOf, NODES, PACE, SPOTS, travelTime, viewFor,
+ } from "../main-site/js/games/reestablish-power.js";
+ 
+ import { anglesOf, createEye, createWay } from "../main-site/js/play/reestablish-power-scene-walk.js";
+@@ -149,7 +149,7 @@ function makeTable(seedNumber, context) {
+ // A fresh table with its game started.
+ function started(seedNumber, context = {}) {
+   const table = makeTable(seedNumber, context);
+-  assert.equal(table.act({ k: "go" }), true);
++  assert.equal(table.act({ k: "go", v: PACE }), true);
+   return table;
+ }
+ 
+@@ -405,14 +405,14 @@ check("a quick run from views alone does every circuit in any order, near 1000 e
+   }
+ });
+ 
+-check("slower players still finish, in about 3 to 5 minutes, for clearly fewer points", () => {
++check("slower players still finish, in about 2 to 4 minutes, for clearly fewer points", () => {
+   for (let number = 0; number < 8; number += 1) {
+     const quick = playFromViews(number, 200);
+     const steady = playFromViews(number, 1800);
+     const slow = playFromViews(number, 3500);
+     assert.deepEqual(outcomes(slow), ALL_WON);
+-    assert.ok(steady.box.now > 150000 && steady.box.now < 300000, `${steady.box.now}`);
+-    assert.ok(slow.box.now < 500000, `${slow.box.now}`);
++    assert.ok(steady.box.now > 120000 && steady.box.now < 240000, `${steady.box.now}`);
++    assert.ok(slow.box.now < 400000, `${slow.box.now}`);
+     assert.ok(baseSum(slow) < baseSum(quick) - 300, `${baseSum(slow)} and ${baseSum(quick)}`);
+     assert.ok(slow.session.localResult().score < quick.session.localResult().score * 0.7);
+   }
+@@ -575,8 +575,8 @@ check("nothing but the start works before the start, and it works once", () => {
+     assert.equal(table.act(action), false);
+   }
+   assert.equal(autoAction(table.session.state, 50000), null);
+-  assert.equal(table.act({ k: "go" }), true);
+-  assert.equal(table.act({ k: "go" }), false);
++  assert.equal(table.act({ k: "go", v: PACE }), true);
++  assert.equal(table.act({ k: "go", v: PACE }), false);
+ });
+ 
+ check("a walk takes its time, goes past the places between, and can be changed on the way", () => {
+@@ -1182,8 +1182,8 @@ check("the server refuses a party's log, a short game, a leaver and a wrong stam
+     return checkStampedLog(evaluate(reestablishPower, table.seed, context, log, { isStrict: true }).traceResult);
+   };
+   assert.equal(problemWith(table.session.log), null);
+-  assert.equal(problemWith([[0, "a", { k: "go", t: 0, g: 0 }]], party("Ana")).code, "coop");
+-  assert.equal(problemWith([[0, "a", { k: "go", t: 0, g: 0 }]], { q: 1 }).code, "short");
++  assert.equal(problemWith([[0, "a", { k: "go", v: PACE, t: 0, g: 0 }]], party("Ana")).code, "coop");
++  assert.equal(problemWith([[0, "a", { k: "go", v: PACE, t: 0, g: 0 }]], { q: 1 }).code, "short");
+   const partyTrace = evaluate(reestablishPower, table.seed, party("Ana"), [], { isStrict: true }).traceResult;
+   assert.throws(() => { checkReestablishPowerRun(reestablishPower, partyTrace); }, /alone/);
+   checkReestablishPowerRun({ id: "other" }, null);
+@@ -1223,7 +1223,7 @@ check("a phone that hangs in the middle of quick shots still has a ranked run",
+       box.now += hang;
+       assert.equal(session.act(action), true);
+     };
+-    act({ k: "go" });
++    act({ k: "go", v: PACE });
+     const { spot } = viewFor(session.state, 0, 0).minotaurs[0];
+     act({ k: "walk", a: spot });
+     box.now += travelTime(EDGE, spot);
+@@ -1272,6 +1272,73 @@ check("a party's moves can be sent, a shared link leaves the names out, and ever
+   assert.equal(describeAction({ k: "node", n: 19 }), "Shot node 6 of the bottom right circuit");
+ });
+ 
++// Two runs saved under rules version 2, when a walk took more than twice as long: one alone, and one of
++// a person with three bots. Each move is the milliseconds since the one before it, its first letter,
++// and its number.
++const OLD_RUNS = [
++  {
++    seedNumber: 2, context: {}, bases: [518, 518, 470, 516],
++    moves: "0g 3500w2 10400w9 6300w10 5300w7 8000w8 5700w3 11900s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900w8 " +
++      "14500n0 3950w7 5700n1 3950w1 6300n2 3300s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900w9 6900n3 3950n4 " +
++      "3950n5 3300s1 1150s1 1150s1 3750w4 8500w5 6100w6 6100w3 11600s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p " +
++      "3900w6 14200n6 3950w5 6100n7 3950w4 6100n8 3950w2 3100s0 1150s0 1150s0 1150s0 1150s0 1150s0 3750p 3900n9 " +
++      "3300s1 1150s1 1150s1 3750w3 6800n10 3950w15 6500w16 5300w14 8000w0 7300s0 1150s0 1150s0 1150s0 1150s0 1150s0 " +
++      "3750p 3900w14 9900n11 3950w15 6200n12 3950n13 1350s1 1150s1 6400w13 8500w11 6100w12 5700w2 7900s0 1150s0 " +
++      "1150s0 1150s0 1150s0 1150s0 3750p 3900w12 10500n14 3950w11 5700n15 3950n16 3950n17 3950w13 6100n18 3950w2 " +
++      "5700n19",
++  },
++  {
++    seedNumber: 0, context: { h: 1, n: ["A"] }, bases: [990, 990, 916, 798],
++    moves: "0g 1200w1 4800w2 4500w9 4000w10 3000w9 3000w7 3900w8 3400w2 8000s0 550s0 550s0 550s0 550s0 550s0 550s0 550s0 " +
++      "550s0 550s0 1450p 1600w8 8900n0 1650w7 3400n1 1650w1 4000n2 1650w9 4600n3 1650n4 1650n5 1650w4 6200n8 1650w2 " +
++      "3400n9 1650w14 7550w14 3900n11 1650w15 3900n12 1650n13 1650w11 8800n16 1650n17 1650w13 3800n18 1650w2 " +
++      "3400n19",
++  },
++];
++
++// The log of an old run, written out.
++function oldLog(moves) {
++  const kinds = { g: ["go"], w: ["walk", "a"], s: ["shoot", "n"], p: ["pool"], n: ["node", "n"] };
++  let time = 0;
++  return moves.split(" ").map((text) => {
++    const [, gap, letter, number] = /^(\d+)([a-z])(\d*)$/.exec(text);
++    const [kind, key] = kinds[letter];
++    time += Number(gap);
++    const action = { k: kind, t: time, g: 0 };
++    if (key !== undefined) {
++      action[key] = Number(number);
++    }
++    return [time, "a", action];
++  });
++}
++
++check("runs saved before walking got quicker still play back to the same points, but don't count as new ones", () => {
++  for (const { seedNumber, context, bases, moves } of OLD_RUNS) {
++    const seed = seedFromNumber("RP", seedNumber);
++    const log = oldLog(moves);
++    const { traceResult } = evaluate(reestablishPower, seed, context, log);
++    const state = lastOf(traceResult.frames).state;
++    assert.deepEqual(state.results.map((result) => { return result.base; }), bases);
++    assert.throws(() => { evaluate(reestablishPower, seed, context, log, { isStrict: true }); });
++  }
++  const state = setupState(reestablishPower, seedFromNumber("RP", 1), {});
++  for (const go of [{ k: "go" }, { k: "go", v: 2 }, { k: "go", v: "3" }]) {
++    assert.equal(reestablishPower.validAction(state, { ...go, t: 0, g: 0 }), false);
++  }
++  assert.equal(reestablishPower.legacyValidAction(state, { k: "go", v: 2, t: 0, g: 0 }), false);
++});
++
++check("walking is quick: no way next door takes two seconds, and right through town takes about six", () => {
++  assert.ok(WAYS.every(([, , milliseconds]) => { return milliseconds >= 800 && milliseconds <= 1700; }));
++  const all = SPOTS.flatMap((from, start) => { return SPOTS.map((to, end) => { return travelTime(start, end); }); });
++  assert.ok(Math.max(...all) < 6500, `${Math.max(...all)}`);
++});
++
++// The way round from one angle to another, the short way.
++function turnTo(from, to) {
++  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
++}
++
+ // Follows the view on the whole walk between two places, 60 times a second, and tells how it moved.
+ function followWalk(from, goal) {
+   const { eye, jumpTo, step } = createEye();
+@@ -1280,7 +1347,7 @@ function followWalk(from, goal) {
+   jumpTo({ from: VIEWS[from].from, ...anglesOf(VIEWS[from].from, VIEWS[from].to), light: 1 });
+   let spot = from;
+   let walk = { to: goal, next: nextSpot(from, goal), from: 0, at: travelTime(from, nextSpot(from, goal)) };
+-  const seen = { tiltSpeed: 0, turnSpeed: 0, nods: 0, tilted: 0, jerk: 0, away: 0, turnAway: 0 };
++  const seen = { tiltSpeed: 0, turnSpeed: 0, nods: 0, tilted: 0, jerk: 0, slowest: Infinity, tooFar: 0, away: 0, turnAway: 0 };
+   let direction = 0;
+   let left = 3000;
+   for (let time = 0; left > 0; time += 1000 / 60) {
+@@ -1299,8 +1366,17 @@ function followWalk(from, goal) {
+     } else {
+       wanted = { ...way.at(spot, walk, time, VIEWS[goal]), isWalk: true };
+     }
+-    const before = { pitch: eye.pitch, tiltSpeed: eye.tiltSpeed };
++    const before = { pitch: eye.pitch, tiltSpeed: eye.tiltSpeed, turnLeft: turnTo(eye.yaw, still.yaw) };
+     step(wanted, 1 / 60);
++    if (walk === null) {
++      // Once it's there it has to stay: a turn past the goal is a wobble.
++      const turnLeft = turnTo(eye.yaw, still.yaw);
++      if (Math.abs(turnLeft) < 1 && turnLeft * before.turnLeft < 0) {
++        seen.tooFar = Math.max(seen.tooFar, Math.abs(turnLeft));
++      }
++    } else if (spot !== from && walk.next !== goal) {
++      seen.slowest = Math.min(seen.slowest, Math.hypot(...eye.speed));
++    }
+     seen.tiltSpeed = Math.max(seen.tiltSpeed, Math.abs(eye.tiltSpeed));
+     seen.turnSpeed = Math.max(seen.turnSpeed, Math.abs(eye.turnSpeed));
+     seen.jerk = Math.max(seen.jerk, Math.abs(eye.tiltSpeed - before.tiltSpeed) * 60);
+@@ -1323,7 +1399,8 @@ check("the view walks softly between all places: it hardly tilts, never jerks, a
+       if (from !== to) {
+         const seen = followWalk(from, to);
+         const name = `${from} to ${to}: ${JSON.stringify(seen)}`;
+-        assert.ok(seen.tiltSpeed < 0.3 && seen.turnSpeed < 2.1 && seen.jerk < 2, name);
++        assert.ok(seen.tiltSpeed < 0.35 && seen.turnSpeed < 3.6 && seen.jerk < 4, name);
++        assert.ok(seen.tooFar < 0.02 && seen.slowest > 4, name);
+         assert.ok(seen.nods <= 4 && seen.tilted < 0.7, name);
+         assert.ok(seen.away < 0.05 && seen.turnAway < 0.02, name);
+       }

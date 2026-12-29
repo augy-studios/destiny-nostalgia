@@ -1,0 +1,11 @@
+g-macro a828487
+g-power a828487
+g-riddle a828487
+g-warp a828487
+v-chambers a828487
+v-docks e5059b8
+v-farm e5059b8
+v-miasma a828487
+v-moth e5059b8
+v-tower aad61ee
+v-well a828487

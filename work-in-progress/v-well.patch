@@ -1,0 +1,2534 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..d33fa0d 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -495,8 +495,8 @@ export const EXPLORE_MAPS = [
+     sceneId: "well-of-infinitude",
+     musicPlace: "Europa",
+     searchWords: ["Vex", "Beyond Light"],
+-    centre: [0, 22, -10],
+-    reach: 210,
++    centre: [0, 24, 20],
++    reach: 275,
+     backdropReach: 900,
+     // On the floor at the milk, with the prow straight ahead.
+     starts: startRows([
+@@ -508,10 +508,13 @@ export const EXPLORE_MAPS = [
+       spot("prow", "At the prow", [-20, 5, -38], -0.55, 0.32),
+       spot("arms", "Up in the arms", [-2, 50, -58], 0.2, -0.1),
+       spot("behind", "Round the back", [10, 9, -122], 2.95, 0.2),
+-      spot("gateway", "The gateway", [0.6, 2.4, 45], 0, 0.14),
+-      spot("hall", "The golden hall", [6, 5.5, 46], 2.8, 0.06),
+-      spot("ice", "The ice cave", [2, 3.4, 98], 2.9, 0.12),
+-      spot("canyon", "Out on the ice", [6, 8, 196], 0, 0.1),
++      spot("gateway", "The gateway", [1.5, 2.3, 62], 0, 0.06),
++      spot("pillar", "Up on the pillar", [16.2, 14.2, 44.6], 0.5, 0.02),
++      spot("hall", "The golden hall", [-3, 2.3, 41], 3.4, 0.04),
++      spot("ribs", "On the lit block", [-15.8, 7.9, 63.4], -2.1, -0.03),
++      spot("chasm", "Down in the chasm", [2, 3.2, 128.6], 0, 0.12),
++      spot("ice", "The ice cave", [-4, 19.4, 187], 0.05, 0.03),
++      spot("canyon", "Out on the ice", [6, 21.6, 250], 0, 0.1),
+     ],
+     isOpen: true,
+   },
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
+index 4dbdb3f..bdba79c 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-cavern.js
+@@ -1,11 +1,12 @@
+ // Explore: the rock and the ice of the Well of Infinitude (see
+ // well-of-infinitude-around.js): the closed cavern over the milk and the hall, the
+-// passage through the ice behind it, the canyon it opens into, and the hill of ice
+-// and dark rock over it all, with old Vex blocks in it.
++// passage through the ice high up behind it, the canyon it opens into, and the hill of
++// ice and dark rock over it all, with old Vex blocks in it. The chasm between the hall
++// and the ice is in well-of-infinitude-around-chasm.js.
+ 
+ import { seededRandom } from "../../fishing/fish-models.js";
+ import { KIND } from "./well-of-infinitude-around-look.js";
+-import { CANYON, MIDDLE, PASSAGE, creased, hillAt, inPassageBy, insideBy, mix, noise, passageAt, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
++import { CANYON, CLEFT, ICE_BACK, ICE_UP, MIDDLE, PASSAGE, creased, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, mix, noise, passageAt, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
+ import { like } from "./sunken-lair-around-shapes.js";
+ import { PLATES, battlement, finest, shadeOf, vexBlock } from "./well-of-infinitude-around-vex.js";
+ 
+@@ -25,19 +26,38 @@ function bulgeAt(x, y, z) {
+   const broad = (noise(x * 0.04, y * 0.035, z * 0.04) - 0.5) * 11;
+   const folds = (0.5 - creased(x * 0.085 + 5, y * 0.03, z * 0.085)) * 6;
+   const lumps = (noise(x * 0.21, y * 0.24, z * 0.21) - 0.5) * 3 + (0.5 - creased(x * 0.31, y * 0.36, z * 0.31 + 9)) * 1.9;
+-  return broad + folds + lumps;
++  let bulge = broad + folds + lumps;
++  if (z > 30) {
++    // Behind the tall wall one comes close to it: great cracked slabs lie over one
++    // another there.
++    const run = noise(x * 0.055 + y * 0.02, y * 0.04 + 7, z * 0.055 - y * 0.015) * 4;
++    const part = run - Math.floor(run);
++    let slab = part / 0.86;
++    if (part > 0.86) {
++      slab = (1 - part) / 0.14;
++    }
++    bulge = mix(bulge, broad * 0.4 + folds * 0.35 + lumps * 0.7 + (slab - 0.5) * 5.4, smooth(30, 44, z));
++  }
++  return bulge;
++}
++
++// The way round the middle of a column of the cavern's skin: they stand closer
++// together in the south, where the hall's walls are looked at from near by.
++function turnOfColumn(column, columns) {
++  const share = column / columns;
++  return FULL_TURN * share - 0.62 * Math.sin(FULL_TURN * share);
+ }
+ 
+ // Lays the inside of the cavern: from the bed of the lake up the wall and over the
+ // roof to its middle.
+ export function buildCavern(works) {
+-  const columns = [104, 168, 288][works.detail];
++  const columns = [124, 196, 316][works.detail];
+   const wallRows = [9, 15, 24][works.detail];
+   const roofRows = [10, 15, 24][works.detail];
+   const rows = 1 + wallRows + roofRows;
+   const rounds = [];
+   for (let column = 0; column <= columns; column += 1) {
+-    const turn = (column / columns) * FULL_TURN;
++    const turn = turnOfColumn(column, columns);
+     rounds.push({ wall: wallAt(turn), sine: Math.sin(turn), cosine: Math.cos(turn) });
+   }
+   const placeAt = (column, row) => {
+@@ -63,11 +83,10 @@ export function buildCavern(works) {
+     let x = MIDDLE.x + round.sine * reach;
+     let z = MIDDLE.z + round.cosine * reach;
+     let bulge = bulgeAt(x, height, z);
+-    // Calm round the way out, so that the ice there fits it.
+-    if (z > 62) {
+-      const own = passageAt(z);
+-      const calm = smooth(own.radius * 0.8, own.radius * 1.9, Math.hypot(x - own.x, height - 4));
+-      bulge *= mix(1, calm, smooth(62, 72, z));
++    // Calm round the cleft, so that its rocks fit it.
++    if (z > 84) {
++      const calm = smooth(3.4, 9, Math.hypot(x - CLEFT.x, Math.max(0, height - CLEFT.top + 4)));
++      bulge = mix(bulge, bulge * calm, smooth(84, 92, z));
+     }
+     x -= round.sine * bulge * out;
+     z -= round.cosine * bulge * out;
+@@ -85,8 +104,8 @@ export function buildCavern(works) {
+       const patch = noise(place[0] * 0.05, place[1] * 0.04, place[2] * 0.05);
+       let icy = 0.9 * smooth(13, 1, place[1] - 9 * (patch - 0.4)) * smooth(0.30, 0.52, patch + 0.12);
+       icy = Math.max(icy, 0.8 * smooth(0.62, 0.8, patch));
+-      // All of it is ice round the way out.
+-      icy = Math.max(icy, smooth(19, 9, Math.hypot(place[0] - 3, place[1] - 5)) * smooth(60, 76, place[2]));
++      // The hall is bare dark rock down to its foot.
++      icy = mix(icy, 0.6 * smooth(5, 0, place[1]) * smooth(0.4, 0.6, patch), smooth(34, 46, place[2]));
+       const fold = smooth(0.0, 0.5, creased(place[0] * 0.085 + 5, place[1] * 0.03, place[2] * 0.085));
+       return like(ROCK, { b: icy, ao: (0.5 + 0.5 * (1 - fold * 0.6)) * (0.8 + 0.2 * Math.max(0, normal[1])) });
+     }, {
+@@ -102,14 +121,14 @@ export function buildCavern(works) {
+         const one = placeAt(start + column, row);
+         const two = placeAt(start + column + 1, row + 1);
+         const middle = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
+-        return middle[2] > 66 && Math.hypot(middle[0] - 3, middle[1] - 4) < 12;
++        return middle[2] > 84 && Math.abs(middle[0] - CLEFT.x) < CLEFT.half + 1.6 && middle[1] < CLEFT.top - 3;
+       },
+     });
+   }
+ }
+ 
+ // A broken lump: a ball with flat pieces struck off it, `size` [wide, high, deep].
+-function crag(works, place, size, look, seed) {
++export function crag(works, place, size, look, seed) {
+   const random = seededRandom(Math.floor(seed * 389) + 17);
+   const cuts = [];
+   for (let cut = 0; cut < 11; cut += 1) {
+@@ -140,7 +159,7 @@ function crag(works, place, size, look, seed) {
+ }
+ 
+ // One icicle, or a pointed lump of ice: a thin cone with a ragged way down.
+-function icicle(works, place, long, thick, seed, look = ICE) {
++export function icicle(works, place, long, thick, seed, look = ICE) {
+   const sides = [3, 4, 5][works.detail];
+   const lean = [(noise(seed * 3.1, 1, 2) - 0.5) * long * 0.06, (noise(seed * 5.3, 4, 1) - 0.5) * long * 0.06];
+   const rings = [[0, 1.25], [0.3, 0.72 + 0.3 * noise(seed, 7, 7)], [0.68, 0.36]].map(([share, wide]) => {
+@@ -201,7 +220,7 @@ export function buildBanks(works) {
+     const reach = wall.radius - 1 - random() * 6;
+     const x = MIDDLE.x + Math.sin(turn) * reach;
+     const z = MIDDLE.z + Math.cos(turn) * reach;
+-    if (z > 70 && Math.abs(x - 3) < 13) {
++    if (z > 88 && Math.abs(x - CLEFT.x) < 8) {
+       continue;
+     }
+     works.into("banks");
+@@ -212,25 +231,16 @@ export function buildBanks(works) {
+     }
+     crag(works, [x, wide * 0.12 + 0.2, z], [wide * 1.3, wide * (0.5 + 0.6 * random()), wide], look, index + 2.5);
+   }
+-  // The strip of dirty frost between the hall's blocks and the wall behind them.
+-  works.into("banks");
+-  const [columns, rows] = [[14, 6], [24, 10], [40, 16]][works.detail];
+-  const strips = [[-52, -27.5, 36, 92, 0.5], [-28.5, 30, 78, 94, 0.5]];
+-  for (const [left, right, far, near, high] of strips) {
+-    works.skin(columns, rows, (column, row) => {
+-      const x = left + ((right - left) * column) / columns;
+-      const z = near - ((near - far) * row) / rows;
+-      const edge = Math.min(1, Math.min(column, columns - column, row, rows - row) / 2);
+-      const lift = 1.6 * smooth(9, 0, insideBy(x, z));
+-      const path = smooth(8, 4, Math.abs(x - 3)) * smooth(74, 80, z);
+-      const height = mix(high * 0.4 + lift + (noise(x * 0.34, 3, z * 0.34) - 0.4) * 1.1 + (noise(x * 1.1, 5, z * 1.1) - 0.5) * 0.3, 0.06 + (z - 79) * 0.028, path);
+-      return [x, mix(-1.6, height, smooth(0, 1, edge)), z];
+-    }, (column, row, place) => {
+-      return like(BANK, { b: 0.35 + 0.5 * noise(place[0] * 0.13, 2, place[2] * 0.13), ao: 0.9 });
+-    }, { spotAt: () => {
+-      return [0, 0];
+-    } });
+-  }
++  // Pale lumps of ice along the foot of the hall's rock, in the narrow strip of milk
++  // that lights them from below: [x, z, how wide, how high].
++  works.into("hall-ice");
++  const lumps = [[43.4, 42, 3.4, 3], [44.6, 48.5, 3, 2.2], [45.6, 55, 4.4, 3.8], [45, 61.6, 3, 2.4], [45.4, 68, 4.8, 3.6], [43.8, 74.4, 3.2, 2.6], [42.8, 81, 4.4, 3.4], [41.2, 87.6, 3.4, 2.8], [37, 97, 4.4, 3.2], [30.4, 98.4, 3.6, 2.8], [23.6, 98, 4.6, 3.6], [17, 98.6, 3.6, 2.6], [11.4, 98.6, 4, 3.4], [-38.6, 44.6, 9.4, 8], [-39.8, 55, 6.4, 5], [-41, 64, 5, 3.6], [-37.6, 74, 7, 5.6], [-33, 85.6, 5.4, 4], [-24.4, 95, 5, 4]];
++  lumps.forEach(([x, z, wide, high], index) => {
++    crag(works, [x, high * 0.16, z], [wide * 1.35, high * 1.5, wide * 1.2], like(ICE, { b: 0.55, c: 0.12, tint: shadeOf(random, [1, 1.02, 1], 0.16) }), index + 811);
++    if (works.detail > 0) {
++      crag(works, [x + (random() - 0.5) * wide * 1.3, high * 0.06, z + (random() - 0.5) * wide * 1.6], [wide * 0.7, high * 0.8, wide * 0.6], like(ICE, { b: 0.45, tint: shadeOf(random, [0.95, 1, 0.98], 0.2) }), index + 851);
++    }
++  });
+ }
+ 
+ /* ------------------------------------------------------------------ */
+@@ -242,7 +252,7 @@ export function buildBanks(works) {
+ const FACES = [];
+ for (let index = 0; index < 74; index += 1) {
+   const turn = index * 2.399963 + noise(index * 1.7, 3, 1);
+-  FACES.push([80 + index, Math.sin(turn), Math.cos(turn), (noise(index * 3.1, 5, 2) - 0.5) * 1.3, 0.84 + 0.34 * noise(index * 2.3, 1, 7)]);
++  FACES.push([PASSAGE[0][2] + index, Math.sin(turn), Math.cos(turn), (noise(index * 3.1, 5, 2) - 0.5) * 1.3, 0.84 + 0.34 * noise(index * 2.3, 1, 7)]);
+ }
+ 
+ // How far out the ice is in a direction across the cave, in shares of its radius.
+@@ -289,22 +299,22 @@ export function buildPassage(works) {
+   const random = seededRandom(661);
+   // Vex plates in the floor, and blocks that lean out of the ice.
+   for (let index = 0; index < [6, 9, 14][works.detail]; index += 1) {
+-    const z = 86 + random() * 66;
++    const z = 86 + ICE_BACK + random() * 66;
+     const own = passageAt(z);
+     const x = own.x + (random() - 0.5) * own.radius * 1.05;
+     works.at([x, own.floor - 0.06, z], (random() - 0.5) * 0.3, () => {
+       works.block([1.2 + 2.6 * random(), 0.12 + 0.2 * random(), 1 + 2.4 * random()], { kind: KIND.floor, a: 0.2, b: 0, c: 0, tint: shadeOf(random, [0.72, 0.76, 0.8], 0.4), ao: 1 }, { bevel: 0.05 });
+     });
+   }
+-  const leaning = [[12, 2, 107, 0.3, 4.8, 24, -0.72], [-14, 6.4, 105, -0.3, 4.2, 20, 0.84], [-12, 2, 128.5, 0.2, 2.6, 8, 0.6], [8.4, 3, 137, -0.2, 2.4, 9, -0.35], [-7.4, 4.4, 143, 0.4, 2.2, 8, 0.3]];
++  const leaning = [[12, 2, 107, 0.3, 4.8, 24, -0.72], [-14, 6.4, 105, -0.3, 4.2, 20, 0.84], [-12, 2, 128.5, 0.2, 2.6, 8, 0.6], [8.4, 3, 137, -0.2, 2.4, 9, -0.35], [-7.4, 4.4, 143, 0.4, 2.2, 8, 0.3], [6.4, 1.2, 100, 0.5, 3, 8.4, -0.06]];
+   leaning.forEach(([x, y, z, yaw, wide, tall, roll], index) => {
+-    works.at([x, y - 1.5, z], yaw, () => {
+-      vexBlock(works, [wide, tall, wide * 0.9], index + 91, like(PLATES, { a: 0.24, tint: [0.62, 0.72, 0.84] }), { smallest: finest(works, 1.9), deepest: 0.3, bare: 0.03, spread: 0.14, dressing: 0.7 });
++    works.at([x, y - 1.5 + ICE_UP, z + ICE_BACK], yaw, () => {
++      vexBlock(works, [wide, tall, wide * 0.9], index + 91, like(PLATES, { a: 0.24, tint: [0.62, 0.72, 0.84] }), { smallest: finest(works, 1.3), deepest: 0.3, bare: 0.03, spread: 0.14, dressing: 0.7 });
+     }, { roll: -roll });
+   });
+   // Both ends widen into a thick, ragged lip of ice with icicles on it, that runs on
+   // into the wall round it. [z, which way it faces, radius, x, how far out it goes].
+-  const rims = [[81, -1, 7.6, 3, 1.55], [152.5, 1, 7.6, 4.4, 1.05]];
++  const rims = [[134.8, -1, 5.3, 3, 0.85], [206.5, 1, 7.6, 4.4, 1.05]];
+   rims.forEach(([z, faces, radius, x, spread], rim) => {
+     const floor = passageAt(z).floor;
+     const [columns, rows] = [[20, 7], [32, 10], [54, 16]][works.detail];
+@@ -330,19 +340,77 @@ export function buildPassage(works) {
+       icicle(works, [x + Math.sin(turn) * (radius + 0.4), floor + radius * 0.42 + Math.cos(turn) * (radius + 0.5), z + (random() - 0.5) * 2.2], long + 0.7, 0.1 + 0.05 * long, index + rim * 9, like(ICE, { b: 0.9 }));
+     }
+   });
+-  // Broad broken slabs of ice that lie over one another beside the wet way.
+-  const slabs = [[4.6, 105, 6, 1.5, 4.4], [6.6, 111, 7, 2.4, 5], [2.6, 114.5, 4.6, 1.1, 3.6], [-13.6, 112, 6, 2.6, 7], [-13, 121, 6.4, 3.4, 6], [3.4, 121, 5.4, 2, 4.6], [-9.4, 128, 4.4, 1.8, 5], [5.4, 128.6, 5, 2.6, 4.4], [-3.4, 137, 3.4, 1.5, 4], [7.6, 98, 3.6, 1.6, 4.6], [-3.6, 99, 3.4, 1.4, 4.4]];
+-  slabs.forEach(([x, z, wide, high, deep], index) => {
+-    crag(works, [x, passageAt(z).floor + high * 0.16, z], [wide * 1.5, high * 1.3, deep * 1.5], like(ICE, { b: 0.7, c: 0.75, tint: shadeOf(random, [1.05, 1.06, 1.06], 0.1) }), index + 511);
++  // Low flat plates of broken ice beside the sheet that covers the floor:
++  // [x, z, how wide].
++  const slabs = [[4.6, 105, 3.6], [6.6, 111, 4.4], [2.6, 114.5, 2.6], [-13.6, 112, 3.8], [-13, 121, 4], [3.4, 121, 3.4], [-9.4, 128, 2.8], [5.4, 128.6, 3], [-3.4, 137, 2.2], [5.6, 98, 2.4]];
++  slabs.forEach(([x, z, wide], index) => {
++    const back = z + ICE_BACK;
++    iceColumn(works, [x, passageAt(back).floor - 0.3, back], wide, 0.62 + 0.3 * random(), index * 1.3, index + 511, 0);
++    iceColumn(works, [x + wide * 0.4, passageAt(back + 1).floor - 0.3, back + wide * 0.4], wide * 0.6, 0.95 + 0.3 * random(), index * 2.1, index + 531, 0);
+   });
+   // Lumps of ice along its sides.
+   for (let index = 0; index < [16, 28, 46][works.detail]; index += 1) {
+-    const z = 88 + random() * 62;
++    const z = 90 + ICE_BACK + random() * 60;
+     const own = passageAt(z);
+     const side = Math.sign(random() - 0.5);
+     const wide = 0.7 + 2.3 * random() * random();
+     crag(works, [own.x + side * own.radius * (0.72 + 0.2 * random()), own.floor + wide * 0.2, z], [wide * 1.3, wide, wide], like(ICE, { b: 0.6, c: 0.4, tint: shadeOf(random, [1, 1, 1], 0.24) }), index + 131);
+   }
++  buildCaveColumns(works);
++}
++
++// The thick columns of ice from the cave's floor to its roof, with curtains of
++// icicles between them, and the bank beside them, ribbed like melted candle wax.
++function buildCaveColumns(works) {
++  works.into("passage-columns");
++  const roofAtSpot = (x, z) => {
++    const own = passageAt(z);
++    const share = Math.min(0.92, Math.abs(x - own.x) / own.radius);
++    return own.floor + own.radius * (0.45 + 0.98 * Math.sqrt(Math.max(0.05, 1 - share * share)));
++  };
++  // [x, z, how thick in the middle].
++  const pillars = [[-11.6, 171, 1.7], [2.8, 176.4, 1.5], [-9.6, 183, 1.25]];
++  pillars.forEach(([x, z, thick], index) => {
++    const foot = passageAt(z).floor - 0.4;
++    const head = roofAtSpot(x, z) + 1.6;
++    const [around, rows] = [[14, 9], [24, 14], [42, 24]][works.detail];
++    works.skin(around, rows, (column, row) => {
++      const turn = (column / around) * FULL_TURN;
++      const share = row / rows;
++      const ends = Math.pow(Math.abs(share * 2 - 1), 3.4);
++      const ribs = 0.16 * Math.abs(Math.sin(turn * 7 + index + 2.4 * noise(share * 5, index, 2))) + 0.34 * (noise(Math.sin(turn) * 2 + index * 9, share * 6, Math.cos(turn) * 2) - 0.5);
++      const reach = thick * (0.86 + ribs + 1.25 * ends);
++      return [x + Math.sin(turn) * reach + 0.5 * Math.sin(share * 5 + index), mix(foot, head, share), z + Math.cos(turn) * reach];
++    }, (column, row, place, normal) => {
++      return like(ICE, { b: 0.85, c: 0.3 * smooth(0.2, 0.7, normal[1]), ao: 0.6 + 0.4 * smooth(-0.6, 0.6, normal[1] + noise(place[0], place[1] * 0.5, place[2]) - 0.2) });
++    }, { isRound: true, spotAt: () => {
++      return [0, 0];
++    } });
++  });
++  const random = seededRandom(3907);
++  for (let index = 0; index < [26, 44, 80][works.detail]; index += 1) {
++    const [one, two] = [pillars[index % 3], pillars[(index + 1) % 3]];
++    const share = random();
++    const x = mix(one[0], two[0], share) + (random() - 0.5) * 3;
++    const z = mix(one[1], two[1], share) + (random() - 0.5) * 3;
++    const long = 1 + 4.6 * random() * random();
++    icicle(works, [x, roofAtSpot(x, z) + 0.9, z], long + 1.6, 0.08 + 0.05 * long, index + 7, like(ICE, { b: 0.85, tint: [0.86, 0.94, 1] }));
++  }
++  // The ribbed bank on the left, coming in from outside.
++  const [columns, rows] = [[34, 7], [60, 11], [110, 18]][works.detail];
++  works.skin(columns, rows, (column, row) => {
++    const share = column / columns;
++    const up = row / rows;
++    const turn = -0.5 + share * 3.2;
++    const rib = 0.34 * Math.abs(Math.sin(share * 46 + 1.4 * noise(share * 9, up * 2, 1))) * (1 - up * 0.6);
++    const reach = (3.5 + 0.9 * noise(share * 5, 3, 1)) * (1 - 0.72 * up * up) + rib * 0.7;
++    const middle = passageAt(163.6);
++    return [-11.4 + Math.sin(turn) * reach * 0.9, middle.floor - 0.4 + 4.6 * Math.sin(up * 1.5) * (0.8 + 0.3 * noise(share * 4, 1, 8)), 163.6 + Math.cos(turn) * reach * 1.4];
++  }, (column, row, place, normal) => {
++    return like(ICE, { b: 0.8, c: 0.85 * smooth(0.35, 0.8, normal[1]), ao: 0.55 + 0.45 * (row / rows) });
++  }, { spotAt: () => {
++    return [0, 0];
++  } });
+ }
+ 
+ /* ------------------------------------------------------------------ */
+@@ -363,7 +431,7 @@ export function buildHill(works) {
+   const reachAt = (row) => {
+     const share = row / rows;
+     // Finer over the edge of the hill than far down in the mist.
+-    return 0.02 + 290 * (0.75 * share + 0.25 * share * share);
++    return 0.02 + 345 * (0.75 * share + 0.25 * share * share);
+   };
+   const placeAt = (column, row) => {
+     const turn = (column / columns) * FULL_TURN;
+@@ -407,12 +475,12 @@ export function buildHill(works) {
+     const x = CANYON.x - 31 + (62 * (column + 0.5)) / across;
+     const z = CANYON.to + 16 - (84 * (row + 0.5)) / back;
+     const height = hillAt(x, z);
+-    return z > 146 && z < 157 && (inPassageBy(x, height, Math.min(z, 153.9)) > -0.2 || (Math.abs(x - 4.4) < 6.2 && height > 5.9 && height < 24 && hillAt(x, z + 1.4) < 8));
++    return z > 200 && z < 211 && (inPassageBy(x, height, Math.min(z, 207.9)) > -0.2 || (Math.abs(x - 4.4) < 6.2 && height > 5.9 + ICE_UP && height < 24 + ICE_UP && hillAt(x, z + 1.4) < 8 + ICE_UP));
+   } });
+ }
+ 
+ // One tall column of ice with smooth, upright faces and a broken top.
+-function column(works, place, wide, tall, yaw, seed, lean) {
++function iceColumn(works, place, wide, tall, yaw, seed, lean) {
+   const look = like(ICE, { a: 1, b: 0.85, c: 0.12, tint: [0.98, 0.98, 1.03] });
+   works.at(place, yaw, () => {
+     const sides = 7;
+@@ -452,7 +520,7 @@ export function buildOutside(works) {
+         more = 7;
+       }
+       const tall = (17 + 11 * random() + more) * mix(1, 0.5, smooth(CANYON.from + 24, CANYON.to + 4, z));
+-      column(works, [CANYON.x + side * out, hillAt(CANYON.x + side * (CANYON.half - 2), z) - 1.4, z], 3.6 + 2.6 * random(), tall, random() * 3, index * 7 + side * 3 + 40, side * 0.05 * (random() - 0.6));
++      iceColumn(works, [CANYON.x + side * out, hillAt(CANYON.x + side * (CANYON.half - 2), z) - 1.4, z], 3.6 + 2.6 * random(), tall, random() * 3, index * 7 + side * 3 + 40, side * 0.05 * (random() - 0.6));
+     }
+   }
+   // The Vex floor that runs out between them, and its broken end.
+@@ -483,14 +551,14 @@ export function buildOutside(works) {
+   }
+   // A great beam that leans over the canyon, and blocks on its left.
+   const cold = like(PLATES, { kind: KIND.frozen, a: 0.24, tint: [0.56, 0.63, 0.74] });
+-  works.at([CANYON.x + 15, 3, 163], 0.5, () => {
++  works.at([CANYON.x + 15, 3 + ICE_UP, 163 + ICE_BACK], 0.5, () => {
+     vexBlock(works, [4.4, 27, 3.8], 141, cold, { smallest: finest(works, 2.2), deepest: 0.4, bare: 0.04, spread: 0.14, dressing: 0.8 });
+   }, { roll: 0.72 });
+-  works.at([CANYON.x - 8.2, 4.8, 160], 0.1, () => {
++  works.at([CANYON.x - 8.2, 4.8 + ICE_UP, 160 + ICE_BACK], 0.1, () => {
+     battlement(works, 4.6, 8, 1.6, 4.4, 151, cold, { columns: 2, rows: 3, smallest: 0.8 });
+   });
+   // Old blocks that stick out of the hill: [x, z, wide, tall, roll, yaw].
+-  const stuck = [[54, 52, 8, 26, -0.8, 0.9], [30, -60, 12, 34, 0.45, 2.1], [-58, -70, 10, 30, -0.6, 1.2], [88, -30, 11, 36, 0.9, 0.2], [-20, -176, 12, 34, 0.5, 2.8], [66, -148, 9, 28, -0.7, 2.2], [-98, -130, 10, 30, 0.8, 1.9], [104, -104, 9, 28, 0.6, 1.4], [44, 112, 8, 24, -0.7, 0.2], [-46, 122, 13, 40, 0.75, 0.5]];
++  const stuck = [[54, 52, 8, 26, -0.8, 0.9], [30, -60, 12, 34, 0.45, 2.1], [-58, -70, 10, 30, -0.6, 1.2], [88, -30, 11, 36, 0.9, 0.2], [-20, -176, 12, 34, 0.5, 2.8], [66, -148, 9, 28, -0.7, 2.2], [-98, -130, 10, 30, 0.8, 1.9], [104, -104, 9, 28, 0.6, 1.4], [62, 118, 8, 24, -0.7, 0.2], [-52, 140, 13, 40, 0.75, 0.5]];
+   stuck.forEach(([x, z, wide, tall, roll, yaw], index) => {
+     works.at([x, hillAt(x, z) - tall * 0.42, z], yaw, () => {
+       vexBlock(works, [wide, tall, wide * 0.8], index + 161, cold, { smallest: finest(works, 2.1), deepest: 0.8, bare: 0.2 });
+@@ -505,7 +573,7 @@ export function buildOutside(works) {
+     const reach = wallAt(turn).radius + 4 + random() * 70;
+     const x = MIDDLE.x + Math.sin(turn) * reach;
+     const z = MIDDLE.z + Math.cos(turn) * reach;
+-    if (Math.abs(x - CANYON.x) < 30 && z > 90) {
++    if (Math.abs(x - CANYON.x) < 34 && z > 190) {
+       continue;
+     }
+     if (random() < 0.35) {
+@@ -517,7 +585,7 @@ export function buildOutside(works) {
+     for (let piece = 0; piece < count; piece += 1) {
+       const [px, pz] = [x + (random() - 0.5) * 13, z + (random() - 0.5) * 13];
+       const tall = 9 + 17 * random() * random();
+-      column(works, [px, hillAt(px, pz) - 3, pz], 4 + 5 * random(), tall + 3, random() * 3, index * 5 + piece + 501, (random() - 0.5) * 0.7);
++      iceColumn(works, [px, hillAt(px, pz) - 3, pz], 4 + 5 * random(), tall + 3, random() * 3, index * 5 + piece + 501, (random() - 0.5) * 0.7);
+     }
+   }
+ }
+@@ -548,11 +616,11 @@ export function buildFarHills(works) {
+ /* In the rock                                                          */
+ /* ------------------------------------------------------------------ */
+ 
+-// How deep in the rock a place is, in metres: 0 in the cavern, in the passage and
+-// outside. The bumps are left out, so the first few metres count as none.
++// How deep in the rock a place is, in metres: 0 in the cavern, in the chasm, in the
++// passage and outside. The bumps are left out, so the first few metres count as none.
+ export function rockDepthAt(place) {
+   const hill = hillAt(place.x, place.z);
+-  let depth = Math.min(hill - place.y - 2, -inPassageBy(place.x, place.y, place.z) - 4.5);
++  let depth = Math.min(hill - place.y - 2, -inPassageBy(place.x, place.y, place.z) - 4.5, -inChasmBy(place.x, place.y, place.z) - 3.5, -inCleftBy(place.x, place.y, place.z) - 3);
+   if (depth <= 0) {
+     return 0;
+   }
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
+new file mode 100644
+index 0000000..f06c1f7
+--- /dev/null
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
+@@ -0,0 +1,205 @@
++// Explore: the way from the hall of the Well of Infinitude to the ice (see
++// well-of-infinitude-around.js): a narrow cleft between two black rocks, and behind it
++// a deep chasm with a torn floor of plates over the milk. High up in the chasm's far
++// wall is the round mouth of the tunnel through the ice.
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { KIND } from "./well-of-infinitude-around-look.js";
++import { CHASM, CLEFT, FLOORS, chasmReach, creased, mix, noise, passageAt, smooth } from "./well-of-infinitude-around-plan.js";
++import { like } from "./sunken-lair-around-shapes.js";
++import { ICE, ROCK, crag, icicle } from "./well-of-infinitude-around-cavern.js";
++import { buildDeck } from "./well-of-infinitude-around-floor.js";
++import { tornEdge } from "./well-of-infinitude-around-hall.js";
++import { CYAN_LIGHT, MILK_LIGHT, WHITE_LIGHT, faceTo, lightDashes, lightLine } from "./well-of-infinitude-around-lines.js";
++import { buildMachine } from "./well-of-infinitude-around-machine.js";
++import { PLATES, finest, plateOn, vexBlock } from "./well-of-infinitude-around-vex.js";
++
++const FULL_TURN = Math.PI * 2;
++const BED = -4;
++// The middle of the tunnel's mouth, and how wide it is.
++const MOUTH = { x: 3, y: 16.9, z: 134.6, radius: 5.2 };
++
++function noSpot() {
++  return [0, 0];
++}
++
++// Slabs that jut out of a rock face: they rise slowly and end in a sharp edge.
++export function slabsAt(x, y, z) {
++  const run = noise(x * 0.075 + y * 0.03, y * 0.05 - z * 0.02 + 3, z * 0.075) * 4.4;
++  const part = run - Math.floor(run);
++  if (part < 0.84) {
++    return part / 0.84;
++  }
++  return (1 - part) / 0.16;
++}
++
++// The chasm's walls and its roof, in one skin with a hole for the cleft and one for
++// the mouth.
++function buildWalls(works) {
++  works.into("chasm");
++  const columns = [48, 76, 120][works.detail];
++  const wallRows = [12, 18, 30][works.detail];
++  const roofRows = [4, 6, 9][works.detail];
++  const placeAt = (column, row) => {
++    const turn = (column / columns) * FULL_TURN;
++    const [sine, cosine] = [Math.sin(turn), Math.cos(turn)];
++    let reach = chasmReach(turn);
++    let y = mix(BED, CHASM.wall, row / wallRows);
++    if (row > wallRows) {
++      const share = (row - wallRows) / roofRows;
++      reach *= 1 - share;
++      y = mix(CHASM.wall, CHASM.top, 1 - Math.pow(1 - share, 2));
++    } else {
++      // Narrower at its foot, where broken rock lies.
++      reach -= 2.2 * smooth(7, -1, y);
++    }
++    const x = CHASM.x + sine * reach;
++    const z = CHASM.z + cosine * reach;
++    let bulge = 3.4 * (slabsAt(x + 40, y, z) - 0.5) + 2.6 * (noise(x * 0.12, y * 0.1, z * 0.12) - 0.5) + 1.2 * (0.5 - creased(x * 0.3, y * 0.26, z * 0.3));
++    // Calm round both ways out.
++    if (z < CHASM.z - 6) {
++      bulge *= smooth(3, 8, Math.abs(x - CLEFT.x));
++    }
++    if (z > CHASM.z + 6) {
++      bulge *= smooth(MOUTH.radius, MOUTH.radius + 5, Math.hypot(x - MOUTH.x, y - MOUTH.y));
++    }
++    return [x - sine * bulge, y, z - cosine * bulge];
++  };
++  works.skin(columns, wallRows + roofRows, placeAt, (column, row, place, normal) => {
++    // Ice on the side of the tunnel, bare rock where the cleft is.
++    const patch = noise(place[0] * 0.09, place[1] * 0.07, place[2] * 0.09);
++    const icy = 0.75 * smooth(118, 131, place[2] + (patch - 0.5) * 16) + 0.6 * smooth(4, 0, place[1]) * smooth(0.4, 0.6, patch);
++    return like(ROCK, { b: Math.min(0.9, icy), ao: 0.62 + 0.38 * smooth(-0.6, 0.6, normal[1] + patch) });
++  }, { isRound: true, isTurned: true, spotAt: noSpot, skips: (column, row) => {
++    const [one, two] = [placeAt(column, row), placeAt(column + 1, row + 1)];
++    const [x, y, z] = [(one[0] + two[0]) / 2, (one[1] + two[1]) / 2, (one[2] + two[2]) / 2];
++    if (z < CHASM.z - 5 && Math.abs(x - CLEFT.x) < CLEFT.half + 0.7 && y < CLEFT.top - 3) {
++      return true;
++    }
++    return z > CHASM.z + 5 && Math.hypot(x - MOUTH.x, y - MOUTH.y) < MOUTH.radius + 0.4;
++  } });
++}
++
++// The cleft: two black rocks that lean towards each other and meet high up. At both
++// ends they bend away into the walls.
++function buildCleft(works) {
++  works.into("cleft");
++  const [columns, rows] = [[13, 11], [20, 18], [34, 30]][works.detail];
++  for (const side of [-1, 1]) {
++    works.skin(columns, rows, (column, row) => {
++      const share = column / columns;
++      let z = mix(CLEFT.from, CLEFT.to + 1, share);
++      const y = mix(-3, CLEFT.top + 1, row / rows);
++      const flareSouth = smooth(0.76, 1, share);
++      const flareNorth = smooth(0.3, 0, share);
++      const close = CLEFT.half * smooth(CLEFT.top - 9, CLEFT.top, y);
++      const lean = 0.05 * Math.max(0, y);
++      const rough = 2 * (slabsAt(side * 30 + z * 0.5, y, z) - 0.4) + 0.9 * (noise(side * 9, y * 0.4, z * 0.4) - 0.5);
++      const out = CLEFT.half - close + 0.5 - rough * 0.62 * (1 - 0.7 * Math.max(flareNorth, flareSouth)) + 7.5 * flareNorth * flareNorth + 5.6 * flareSouth * flareSouth;
++      // The lips turn back into the rock, and so does all of it high up.
++      const high = smooth(CLEFT.top - 9, CLEFT.top, y);
++      z += Math.max(7 * flareNorth * flareNorth, 6 * high * smooth(0.6, 0, share)) - Math.max(5.4 * flareSouth, 4 * high * smooth(0.5, 1, share));
++      return [CLEFT.x - lean + side * out, y, z];
++    }, (column, row, place, normal) => {
++      return like(ROCK, { b: 0.12 + 0.3 * smooth(3, 0, place[1]), tint: [0.58, 0.6, 0.64], ao: 0.6 + 0.4 * smooth(-0.5, 0.6, normal[1]) });
++    }, { isTurned: side < 0, spotAt: noSpot });
++  }
++  buildDeck(works, FLOORS.cleft, 0, 9, { smallest: 1.6, deepest: 0.09, foot: -1.6 });
++}
++
++// The floor at the bottom: whole in its middle, torn into a grid at its edges, with
++// the milk shining through.
++function buildBottom(works) {
++  works.into("chasm-floor");
++  const more = [0.5, 1, 1.7][works.detail];
++  const [left, right, far, near] = FLOORS.chasm;
++  buildDeck(works, FLOORS.chasm, 0, 10, { smallest: 1.9, deepest: 0.1, foot: -1.2 });
++  tornEdge(works, right - 0.2, right + 3.4, far + 0.5, near, Math.round(76 * more), 7);
++  tornEdge(works, left + 0.2, left - 2.6, far + 4, near, Math.round(50 * more), 8);
++  // Broken bars over the floor's far end.
++  const random = seededRandom(5051);
++  for (let index = 0; index < 34 * more; index += 1) {
++    const size = [0.12 + 2.2 * random() * random(), 0.05 + 0.08 * random(), 0.12 + 1.9 * random() * random()];
++    works.at([left + (right - left) * random(), 0.09, far + (near - far) * random()], 0, () => {
++      works.block(size, { kind: KIND.floor, a: random(), b: 0, c: 0, tint: [0.9, 0.84, 0.8], ao: 1 }, { bevel: 0.02 });
++    });
++  }
++  // Rock and pale ice at the walls' foot.
++  works.into("chasm");
++  for (let index = 0; index < [17, 26, 40][works.detail]; index += 1) {
++    const turn = 0.5 + random() * (FULL_TURN - 1);
++    const reach = chasmReach(turn) - 1.2 - 1.8 * random();
++    const [x, z] = [CHASM.x + Math.sin(turn) * reach, CHASM.z + Math.cos(turn) * reach];
++    if (Math.abs(x - CLEFT.x) < 4 && z < CHASM.z) {
++      continue;
++    }
++    const wide = 1.6 + 3.2 * random() * random();
++    let look = like(ICE, { b: 0.5, c: 0.1 });
++    if (index % 3 === 0) {
++      look = like(ROCK, { b: 0.3 });
++    }
++    crag(works, [x, wide * 0.1, z], [wide * 1.3, wide * (0.8 + 0.8 * random()), wide], look, index + 701);
++  }
++}
++
++// The leaning Vex wall on the left of the tunnel's last stretch, which runs on out of
++// the mouth, and the machine at the bottom beside the cleft.
++function buildVexThings(works) {
++  works.into("chasm");
++  const long = 27;
++  const wall = like(PLATES, { a: 0.16, tint: [0.92, 0.82, 0.72] });
++  works.at([-2.1, 12.4, 140.5], 0, () => {
++    vexBlock(works, [1.4, 12, long], 471, wall, { sides: ["right", "back", "top"], smallest: finest(works, 1.15), deepest: 0.24, bare: 0.04, dressing: 0.8 });
++    // Its foot runs on below the mouth in two steps.
++    works.at([0.1, -4.4, -long / 2 + 3], 0, () => {
++      vexBlock(works, [1.6, 4.6, 6], 472, wall, { sides: ["right", "back", "left"], smallest: finest(works, 1), deepest: 0.24, bare: 0.04, dressing: 0.6 });
++    });
++    const face = faceTo("east", [0.7, 0, long / 2]);
++    lightDashes(works, faceTo("east", [0.7, 2.4, long / 2]), long, 8, 17, 473, 0.28);
++    lightLine(works, face, 1.5, 4.7, 9.5, false, WHITE_LIGHT, 0.09, 0.3);
++    lightLine(works, face, 13.5, 3.2, 5, false, like(CYAN_LIGHT, { a: 0.12 }), 0.05, 0.28);
++    lightLine(works, face, 3, 6.8, 4.2, false, MILK_LIGHT, 0.045, 0.28);
++    // A lit bench at its foot, further in.
++    works.at([1.1, 1.62, 8.4], 0, () => {
++      works.block([1.1, 0.62, 6.4], like(wall, { a: 0.06, tint: [0.7, 0.72, 0.78] }), { bevel: 0.05 });
++      works.at([0.57, 0.36, 0], 0, () => {
++        works.block([0.03, 0.08, 6], WHITE_LIGHT, { bevel: 0.01 });
++      });
++    });
++    // Bigger plates that hang over the drop and catch the warm light.
++    for (const [along, up, wide, high, out] of [[18.6, 5.6, 5.4, 4.4, 0.55], [22.4, 1.4, 3.6, 3.4, 0.7], [17.2, 2.2, 2.6, 2, 0.4]]) {
++      plateOn(works, face, [[along, up], [along + wide, up], [along + wide, up + high], [along, up + high]], out, like(wall, { a: 0.3, b: 0.12 }), 0.2);
++    }
++  }, { roll: 0.2 });
++  // Loose steps below it.
++  for (const [x, y, z, size, turn, roll] of [[-5.2, 6.4, 127, [3.4, 4.6, 5], 0.3, 0.5], [-7.4, 2, 122.6, [3, 5.4, 4.4], -0.3, 0.35]]) {
++    works.at([x, y, z], turn, () => {
++      vexBlock(works, size, x * -31, wall, { smallest: finest(works, 1), deepest: 0.22, bare: 0.05, dressing: 0.6 });
++    }, { roll });
++  }
++  buildMachine(works, [-4.4, -0.3, 110.6], 0.16, { high: 10, wide: 4, deep: 2.6, seed: 21, tint: [0.6, 0.62, 0.68] });
++  // The soft blue light in its round head.
++  works.at([-4.4, -0.3, 110.6], 0.16, () => {
++    works.pole([0, 8.36, 1.66], [0, 8.36, 1.74], 0.36, 0.34, 14, like(WHITE_LIGHT, { a: 0.2, tint: [0.34, 0.78, 1.5] }));
++  });
++}
++
++// The long thin icicles at the mouth's upper edge.
++function buildMouthIcicles(works) {
++  works.into("chasm");
++  const count = [9, 13, 20][works.detail];
++  for (let index = 0; index < count; index += 1) {
++    const turn = -0.75 + (1.5 * (index + 0.6 * noise(index, 3, 1))) / count;
++    const own = passageAt(MOUTH.z + 0.6);
++    const long = 1.1 + 3.6 * Math.pow(noise(index * 2.7, 1, 5), 1.6);
++    icicle(works, [MOUTH.x + Math.sin(turn) * MOUTH.radius, own.floor + 3 + Math.cos(turn) * MOUTH.radius + 0.6, MOUTH.z + 0.4 - 1.6 * noise(index, 5, 9)], long + 0.8, 0.07 + 0.028 * long, index + 83, like(ICE, { b: 0.55, tint: [0.6, 0.72, 0.86] }));
++  }
++}
++
++export function buildChasm(works) {
++  buildWalls(works);
++  buildCleft(works);
++  buildBottom(works);
++  buildVexThings(works);
++  buildMouthIcicles(works);
++}
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-floor.js b/main-site/js/explore/ponds/well-of-infinitude-around-floor.js
+index 3cfb6b2..6cd143e 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-floor.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-floor.js
+@@ -1,25 +1,25 @@
+ // Explore: the Vex floor of the Well of Infinitude and all that stands on it (see
+ // well-of-infinitude-around.js): the platform at the milk with its curved bases and
+-// heaps of blocks, the tall wall with the gateway, and the hall behind it with its
+-// machines.
++// heaps of blocks, and the side of the tall wall that looks to the lake. The wall's
++// other side is in well-of-infinitude-around-gate.js, the hall behind it in
++// well-of-infinitude-around-hall.js.
+ 
+ import { seededRandom } from "../../fishing/fish-models.js";
+ import { KIND } from "./well-of-infinitude-around-look.js";
+-import { FLOORS, GATE } from "./well-of-infinitude-around-plan.js";
++import { FLOORS, GATE, INLET } from "./well-of-infinitude-around-plan.js";
+ import { like } from "./sunken-lair-around-shapes.js";
+-import { PLATES, battlement, clad, finest, plateOn, shadeOf, vexBlock } from "./well-of-infinitude-around-vex.js";
++import { PLATES, battlement, clad, plateOn, shadeOf, vexBlock, finest } from "./well-of-infinitude-around-vex.js";
+ 
+ const DECK = { kind: KIND.floor, a: 0.4, b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
+ const BRONZE = { kind: KIND.bronze, a: 0.5, b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
+ const PIPES = { kind: KIND.pipe, a: 0.5, b: 0.6, c: 0, tint: [1.05, 1, 0.95], ao: 1 };
+-const GLOW = { kind: KIND.glow, a: 0.2, b: 0, c: 0, tint: [1, 1.05, 0.95], ao: 1 };
+ 
+ /* ------------------------------------------------------------------ */
+ /* The floor                                                            */
+ /* ------------------------------------------------------------------ */
+ 
+ // One flat part of it, `top` metres up, covered with plates.
+-function buildDeck(works, [left, right, far, near], top, seed, { smallest = 3.2, deepest = 0.08, foot = -2.4 } = {}) {
++export function buildDeck(works, [left, right, far, near], top, seed, { smallest = 3.2, deepest = 0.08, foot = -2.4 } = {}) {
+   const random = seededRandom(seed * 71);
+   const [wide, deep] = [right - left, near - far];
+   const under = like(DECK, { tint: [0.6, 0.6, 0.6], a: 0 });
+@@ -50,7 +50,9 @@ function scatterStrips(works, [left, right, far, near], count, seed, top = 0) {
+   for (let index = 0; index < count; index += 1) {
+     const x = left + (right - left) * random();
+     const z = far + (near - far) * random();
+-    if (Math.abs(x) < 2.2 && z < 2) {
++    // Not where one stands, and not over the milk of the inlet.
++    const isOverInlet = x > INLET.from - 1.5 && x < INLET.to + 1.5 && z > INLET.far - 1.5;
++    if ((Math.abs(x) < 2.2 && z < 2) || isOverInlet) {
+       continue;
+     }
+     const long = 1.6 + 6.4 * random() * random();
+@@ -118,12 +120,12 @@ const BASES = [
+   [-14.8, 11.5, 4.4, 3.2, 3.3, 3.3, 2.7, 0], [15.4, 10, 4.2, 3.6, 3.3, 3.5, 2.7, 0],
+   [-17.6, -4.1, 5.6, 2.1, 2.6, 2.9, 2.2, 0], [17.8, -4.7, 5.2, 2.1, 2.6, 3.6, 2.2, 0],
+   [-34.5, 2.4, 4.6, 3.4, 3, 3.9, 2.5, 0], [-36, 19, 3.4, 2.6, 1.9, 2.4, 1.7, 0.32],
+-  [-10.8, 28.4, 6, 1.1, 2.4, 1.2, 1.9, 0], [11.4, 28.2, 6.4, 1.1, 2.6, 1.1, 1.9, 0],
++  [-16.1, 28.2, 6, 1.1, 2.4, 1.2, 1.9, 0], [17, 28, 6.4, 1.1, 2.6, 1.1, 1.9, 0],
+ ];
+ 
+ function buildBases(works) {
+   BASES.forEach(([x, z, halfX, halfZ, high, blocks, sweep, floor], index) => {
+-    works.into(binOf(x, z));
++    works.into(binOf(x));
+     curvedBase(works, [x, floor, z], 0, [halfX, halfZ], high, sweep);
+     works.at([x, floor + high + 0.1, z], 0, () => {
+       let rows = 2;
+@@ -135,11 +137,8 @@ function buildBases(works) {
+   });
+ }
+ 
+-// The bin for a place on the platform or in the hall.
+-function binOf(x, z) {
+-  if (z > 40) {
+-    return "hall";
+-  }
++// The bin for a place on the platform.
++function binOf(x) {
+   if (x < 0) {
+     return "deck-left";
+   }
+@@ -150,17 +149,18 @@ function binOf(x, z) {
+ /* The tall wall                                                        */
+ /* ------------------------------------------------------------------ */
+ 
+-// Its towers: [least x, most x, least z, most z, how high].
++// The towers of its side that looks to the lake: [least x, most x, least z, most z,
++// how high].
+ const TOWERS = [
+-  [-9.2, -GATE.wide / 2, 31.2, 38, 17.5], [-16.2, -9.4, 30.4, 37.4, 20.5], [-24, -16.4, 32, 38.4, 15], [-33, -24.2, 30.8, 38, 18.6], [-41, -33.2, 32.2, 38, 12.6], [-49, -41.2, 31.4, 39, 16.2],
+-  [GATE.wide / 2, 9.4, 31.2, 38, 19.4], [9.6, 16, 30.2, 37.6, 15.2], [16.2, 22.4, 31.8, 38.2, 21], [22.6, 28, 30.6, 37.4, 11.6],
+-  // On the far side of the inlet.
+-  [38, 43.4, 33, 40, 17.4], [43.6, 50, 31.4, 38, 12.8],
++  [-9.2, -GATE.wide / 2, 31.2, 34.6, 17.5], [-16.2, -9.4, 30.4, 34.6, 20.5], [-24, -16.4, 32, 34.6, 15], [-33, -24.2, 30.8, 34.6, 18.6], [-41, -33.2, 32.2, 34.6, 12.6], [-50, -41.2, 31.4, 34.6, 16.2],
++  [GATE.wide / 2, 5.5, 31.2, 34.6, 16.9], [16.2, 22.4, 31.8, 34.6, 14.8], [22.6, 28.4, 30.6, 34.6, 11.6],
++  // Beside the milk in the east.
++  [28.6, 37.8, 32.4, 34.6, 12.2], [38, 43.4, 31.8, 34.6, 15.4], [43.6, 54, 31.4, 34.6, 12.8],
+ ];
+ 
+ // A tower: a tall block, set back once or twice, with lines of light at its foot and
+ // broad golden plates on it.
+-function buildTower(works, [left, right, far, near, high], seed, { sides = ["front", "back", "right", "left", "top"], golden = 0.07, foot = 0 } = {}) {
++function buildTower(works, [left, right, far, near, high], seed, { sides = ["back", "right", "left", "top"], golden = 0.07, foot = 0 } = {}) {
+   const random = seededRandom(seed * 83);
+   const [wide, deep] = [right - left, near - far];
+   const [x, z] = [(left + right) / 2, (far + near) / 2];
+@@ -204,25 +204,6 @@ function goldPlates(works, at, yaw, wide, count) {
+   });
+ }
+ 
+-// The torn dish on top of the wall: a curved sheet on a mast.
+-function buildDish(works, at, yaw, size) {
+-  works.at(at, yaw, () => {
+-    works.pole([0, 0, 0], [0.4, size * 0.62, 0], 0.26, 0.16, 7, PIPES);
+-    works.pole([-size * 0.25, 0, 0.4], [-size * 0.2, size * 0.5, 0.1], 0.12, 0.09, 5, PIPES);
+-    const [columns, rows] = [[8, 5], [12, 7], [18, 10]][works.detail];
+-    works.skin(columns, rows, (column, row) => {
+-      const along = column / columns - 0.5;
+-      const back = row / rows - 0.5;
+-      return [along * size * (1.1 - 0.3 * back), size * (0.62 + 0.5 * along * along + 0.42 * back * back - 0.25 * along), back * size * 0.75];
+-    }, () => {
+-      return { kind: KIND.sail, a: 1, b: 0, c: 0, tint: [0.85, 0.85, 0.85], ao: 0.9 };
+-    }, { isTurned: true, spotAt: (column, row) => {
+-      return [column / columns, row / rows];
+-    } });
+-    works.tube([[-size * 0.52, size * 0.88, -size * 0.3], [-size * 0.1, size * 0.68, -size * 0.36], [size * 0.5, size * 0.74, -size * 0.3]], 0.09, 5, PIPES);
+-  });
+-}
+-
+ export function buildTallWall(works) {
+   TOWERS.forEach((tower, index) => {
+     works.into("wall");
+@@ -233,167 +214,16 @@ export function buildTallWall(works) {
+     buildTower(works, tower, index + 1, { foot });
+   });
+   works.into("wall");
+-  // Both sides of the wall have golden plates beside the gateway.
+-  goldPlates(works, [-12.8, 8.6, 30.4], Math.PI, 6, 3);
+-  goldPlates(works, [6, 9.4, 38], 0, 5.4, 2);
+-  goldPlates(works, [19.3, 10.2, 31.8], Math.PI, 5.2, 2);
+-  goldPlates(works, [-20, 7.6, 38.4], 0, 6.2, 2);
+-  buildDish(works, [-6, 20.5, 35], 0.5, 9);
+-  buildDish(works, [24.6, 13.6, 34], -0.7, 5.5);
+-  // A step on both sides of the gateway, with thin lights along it.
+-  for (const side of [-1, 1]) {
+-    works.at([side * (GATE.wide / 2 - 0.3), 0, 34.6], 0, () => {
+-      works.block([0.7, 0.42, 6.6], like(DECK, { tint: [0.8, 0.8, 0.8] }), { bevel: 0.05 });
+-      works.at([0, 0.42, 0], 0, () => {
+-        works.block([0.12, 0.05, 5.2], like(GLOW, { a: 0.07 }), { bevel: 0.01 });
+-      });
++  // The low block that carries the canopy, and the plain tower at its end.
++  const plain = like(PLATES, { a: 0.4, tint: [0.92, 0.9, 0.86] });
++  for (const [left, right, far, top, seed] of [[5.8, 12.9, 30.4, 12.9, 61], [12.9, 16, 31.6, 14, 62]]) {
++    works.at([(left + right) / 2, 0, (far + 34.6) / 2], 0, () => {
++      vexBlock(works, [right - left, top, 34.6 - far], seed, plain, { sides: ["back", "left", "right", "top"], smallest: finest(works, 4), deepest: 0.42, bare: 0.04, dressing: 0.75 });
+     });
+   }
+-}
+-
+-/* ------------------------------------------------------------------ */
+-/* The hall                                                             */
+-/* ------------------------------------------------------------------ */
+-
+-// A machine: a tall upright case with a long shape like a keyhole cut into it, a
+-// golden plate behind that and pipes on both sides.
+-function buildMachine(works, at, yaw, high, seed) {
+-  const random = seededRandom(seed * 53);
+-  works.at(at, yaw, () => {
+-    const look = like(PLATES, { a: 0.12, tint: shadeOf(random, [0.92, 0.9, 0.86], 0.2) });
+-    const lookFor = () => {
+-      return { a: 0.2, b: 0.35 * random(), c: 0.05 };
+-    };
+-    works.at([-2.3, 0, 0], 0, () => {
+-      vexBlock(works, [1.5, high, 3.4], seed + 11, look, { smallest: finest(works, 1.45), deepest: 0.3, bare: 0.03, spread: 0.12, dressing: 0.4, lookFor });
+-    });
+-    works.at([2.3, 0, 0], 0, () => {
+-      vexBlock(works, [1.5, high * 0.96, 3.4], seed + 12, look, { smallest: finest(works, 1.45), deepest: 0.3, bare: 0.03, spread: 0.12, dressing: 0.4, lookFor });
+-    });
+-    works.at([0, 0, -0.9], 0, () => {
+-      vexBlock(works, [3.4, high * 0.98, 1.6], seed + 13, like(look, { tint: [0.6, 0.58, 0.55] }), { sides: ["back", "top"], smallest: finest(works, 1), deepest: 0.3 });
+-    });
+-    works.at([0, high * 0.86, 0.1], 0, () => {
+-      vexBlock(works, [3.3, high * 0.14, 3], seed + 14, look, { smallest: finest(works, 1.6), deepest: 0.3, bare: 0.03, spread: 0.12 });
+-    });
+-    works.at([0, 0, 0.1], 0, () => {
+-      vexBlock(works, [3.3, high * 0.13, 3.2], seed + 15, look, { smallest: finest(works, 1.6), deepest: 0.3, bare: 0.03, spread: 0.12 });
+-    });
+-    // The shape itself: a round head on a long body, in dark green metal, with a
+-    // broad golden plate down each side.
+-    const dark = { kind: KIND.pipe, a: 0.1, b: 0, c: 0, tint: [0.62, 0.72, 0.62], ao: 0.85 };
+-    works.at([0, high * 0.13, 0.12], 0, () => {
+-      works.lathe([[0.95, 0], [1.02, 0.4], [0.72, high * 0.2], [0.72, high * 0.42], [1.15, high * 0.5], [1.18, high * 0.58], [0.8, high * 0.68], [0.05, high * 0.7]], 14, dark, { squash: [1, 0.5] });
+-    });
+-    for (const side of [-1, 1]) {
+-      const face = { at: [side * 1.12 - 0.42, high * 0.15, 0.2], right: [1, 0, 0], up: [0, 1, 0], out: [0, 0, 1], shift: side * 3 };
+-      plateOn(works, face, [[0, 0], [0.84, 0], [0.84, high * 0.66], [0, high * 0.6]], 0.35, like(PLATES, { a: 0.1, b: 0.95, tint: [1.1, 1.05, 0.95] }));
+-      // A tall pipe down its front.
+-      works.pole([side * 3.3, 0, 1.4], [side * 3.3, high * 1.08, 1.4], 0.24, 0.24, 9, PIPES);
+-      works.pole([side * 3.9, 0, 0.9], [side * 3.9, high * 0.92, 0.9], 0.13, 0.13, 7, PIPES);
+-      for (let clamp = 1; clamp < 5; clamp += 1) {
+-        works.at([side * 3.3, high * 0.2 * clamp, 1.35], 0, () => {
+-          works.block([0.8, 0.3, 0.8], like(PLATES, { a: 0.02, tint: [0.7, 0.68, 0.64] }), { bevel: 0.05 });
+-        });
+-      }
+-    }
+-  });
+-}
+-
+-// A tall curved fin with thin lights down its edge, as they stand at the inlet.
+-function buildFin(works, at, yaw, high, lean) {
+-  const rows = [6, 9, 14][works.detail];
+-  const shape = [[-0.5, -1.5], [0.5, -1.5], [0.42, 1.5], [-0.42, 1.5]];
+-  works.at(at, yaw, () => {
+-    const placeAt = (corner, row) => {
+-      const share = row / rows;
+-      const narrow = 1 - 0.62 * share * share;
+-      const [x, z] = shape[(corner + 4) % 4];
+-      return [x * narrow, high * share, z * narrow - lean * Math.sin(share * Math.PI * 0.62) + lean * share * share * 1.5];
+-    };
+-    for (let row = 0; row < rows; row += 1) {
+-      for (let corner = 0; corner < 4; corner += 1) {
+-        works.face([placeAt(corner + 1, row), placeAt(corner, row), placeAt(corner, row + 1), placeAt(corner + 1, row + 1)], like(PLATES, { a: 0.1, tint: [0.62, 0.58, 0.54] }), [[corner * 3 + 3, (row / rows) * high], [corner * 3, (row / rows) * high], [corner * 3, ((row + 1) / rows) * high], [corner * 3 + 3, ((row + 1) / rows) * high]]);
+-      }
+-      if (row > 0) {
+-        const [one, two] = [placeAt(2, row), placeAt(2, row + 0.8)];
+-        works.pole([0, one[1], one[2] + 0.03], [0, two[1], two[2] + 0.03], 0.016, 0.016, 4, like(GLOW, { a: 0.07 }));
+-      }
+-    }
+-    works.face([placeAt(1, rows), placeAt(0, rows), placeAt(3, rows), placeAt(2, rows)], like(PLATES, { a: 0.05, tint: [0.6, 0.6, 0.6] }));
+-    works.at([0, 0, 0], 0, () => {
+-      works.block([2.2, 1.7, 4.4], like(PLATES, { a: 0.05, tint: [0.75, 0.72, 0.68] }), { bevel: 0.12 });
+-    });
+-  });
+-}
+-
+-// The blocks round the hall: [least x, most x, least z, most z, how high].
+-const HALL_BLOCKS = [
+-  [-34, -28.4, 39.4, 47, 14], [-35, -28.8, 47.2, 54, 19], [-34, -28.2, 60.2, 67, 16.5], [-33, -27.6, 67.2, 74, 11], [-27, -20, 73, 79.6, 14.5], [-19.6, -13, 75.4, 82, 9.4],
+-  [25.6, 31, 45, 52, 9.6], [26, 32, 58, 65, 15.4], [24.4, 31, 65.2, 72, 19], [18.6, 25.6, 72.4, 79, 12.4], [11.8, 18.4, 74, 81, 17.4],
+-];
+-
+-// Gaps low in a block of the hall that let white light through, on the sides that
+-// look into the hall.
+-function litGaps(works, [left, right, far, near], seed) {
+-  const random = seededRandom(seed * 47);
+-  const faces = [];
+-  if (left > 0) {
+-    faces.push({ at: [left, 0, far], right: [0, 0, 1], up: [0, 1, 0], out: [-1, 0, 0], shift: seed * 3, wide: near - far });
+-  } else if (right < -20) {
+-    faces.push({ at: [right, 0, near], right: [0, 0, -1], up: [0, 1, 0], out: [1, 0, 0], shift: seed * 3, wide: near - far });
+-  }
+-  if (far > 60) {
+-    faces.push({ at: [right, 0, far], right: [-1, 0, 0], up: [0, 1, 0], out: [0, 0, -1], shift: seed * 5, wide: right - left });
+-  }
+-  for (const face of faces) {
+-    let along = 0.3 + random();
+-    while (along < face.wide - 1.2) {
+-      const long = Math.min(face.wide - along - 0.3, 1 + 2.6 * random());
+-      const foot = 2.7 + 0.5 * Math.floor(random() * 3);
+-      const seam = { kind: KIND.seam, a: 0.62 + 0.3 * random(), b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
+-      plateOn(works, face, [[along, foot], [along + long, foot], [along + long, foot + 0.5 + 0.8 * random()], [along, foot + 0.6 + 0.6 * random()]], 0.46, seam, 0.05);
+-      along += long + 0.3 + 1.6 * random() * random();
+-    }
+-  }
+-}
+-
+-export function buildHall(works) {
+-  HALL_BLOCKS.forEach((row, index) => {
+-    works.into("hall-walls");
+-    buildTower(works, row, index + 31, { golden: 0.42, foot: -1 });
+-    litGaps(works, row, index + 3);
+-  });
+-  works.into("hall");
+-  // Machines along the wall and on the left.
+-  buildMachine(works, [-12.6, 0, 41], 0, 13.5, 3);
+-  buildMachine(works, [14.4, 0, 41.2], 0, 14.5, 4);
+-  buildMachine(works, [-26.8, 0, 57], Math.PI / 2, 16.5, 5);
+-  buildMachine(works, [-8, 0, 77], Math.PI, 12, 6);
+-  buildMachine(works, [22.8, 0, 55], -Math.PI / 2, 12.5, 7);
+-  // The curved ledge with the great pipes that lie on it.
+-  curvedBase(works, [13.4, 0, 65.5], 0, [5.2, 3], 3.6, 2.7);
+-  for (const [up, back, long] of [[4.6, 1.1, 8.6], [4.6, -0.75, 7.8], [6.1, 0.2, 7.2]]) {
+-    const middle = 13.4 + (long - 8) * 0.4;
+-    works.pole([middle - long / 2, up, 65.5 + back], [middle + long / 2, up, 65.5 + back], 0.86, 0.86, 15, like(PIPES, { tint: [1.05, 0.98, 0.9] }));
+-    for (const end of [-0.42, -0.1, 0.24, 0.46]) {
+-      works.pole([middle + long * end - 0.14, up, 65.5 + back], [middle + long * end + 0.14, up, 65.5 + back], 0.96, 0.96, 15, like(PIPES, { tint: [0.7, 0.66, 0.6], b: 0 }));
+-    }
+-  }
+-  // A second one on the left, with blocks.
+-  curvedBase(works, [-17, 0, 65], 0, [3.6, 3.2], 2.8, 2.4);
+-  works.at([-17, 2.9, 65], 0, () => {
+-    battlement(works, 6.4, 5.4, 1.2, 4, 77, like(PLATES, { a: 0.07, b: 0.25 }), { columns: 3, rows: 2, smallest: 0.7 });
+-  });
+-  // Steps of broken plates in the middle.
+-  buildDeck(works, [-6.5, 7.5, 50, 59], 0.3, 21, { smallest: 1.8, deepest: 0.16, foot: -0.2 });
+-  buildDeck(works, [-4, 4.4, 52, 57.4], 0.56, 22, { smallest: 1.5, deepest: 0.12, foot: 0.1 });
+-  scatterStrips(works, FLOORS.hall, [26, 44, 80][works.detail], 9);
+-  // The fins stand where the milk comes in beside the wall.
+-  works.into("wall");
+-  buildFin(works, [29.6, -1.4, 41], 0.4, 15, 3.2);
+-  buildFin(works, [30.6, -1.4, 27], 2.7, 11, 2.4);
+-  buildFin(works, [-31, -1.4, 57], -0.9, 13, 2.8);
++  // Golden plates beside the gateway.
++  goldPlates(works, [-12.8, 8.6, 30.4], Math.PI, 6, 3);
++  goldPlates(works, [19.3, 7.2, 31.8], Math.PI, 5.2, 2);
+ }
+ 
+ /* ------------------------------------------------------------------ */
+@@ -403,14 +233,15 @@ export function buildHall(works) {
+ export function buildFloor(works) {
+   works.into("deck-left");
+   buildDeck(works, FLOORS.left, 0, 1);
++  buildDeck(works, FLOORS.leftBack, 0, 11);
+   buildDeck(works, [-43, -26, 9.5, 31], 0.32, 4, { foot: -0.4, deepest: 0.12 });
+   scatterStrips(works, [-42, -6, -8, 29], [20, 36, 64][works.detail], 3);
+   works.into("deck-right");
+   buildDeck(works, FLOORS.middle, 0, 2);
+   buildDeck(works, FLOORS.right, 0, 3);
++  buildDeck(works, FLOORS.rightBack, 0, 12);
++  buildDeck(works, FLOORS.sill, 0, 13, { smallest: 2.2 });
+   buildDeck(works, [19, 26.4, 14, 30.6], 0.3, 5, { foot: -0.4, deepest: 0.12 });
+   scatterStrips(works, [-6, 26, -4, 29], [18, 34, 60][works.detail], 4);
+-  works.into("hall");
+-  buildDeck(works, FLOORS.hall, 0, 6, { smallest: 2.8, deepest: 0.13 });
+   buildBases(works);
+ }
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-gate.js b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
+new file mode 100644
+index 0000000..4ad1994
+--- /dev/null
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-gate.js
+@@ -0,0 +1,219 @@
++// Explore: the south side of the tall wall in the Well of Infinitude, as one sees it
++// from the hall (see well-of-infinitude-around.js). From west to east: a long dark
++// wall that stands in the milk and leans over it, a machine, a plain tower, the
++// narrow gateway with a line of light on its edge, a tower in golden light, a block
++// with a torn canopy on it, and a low plain wall that runs on to the rock.
++//
++// The side that looks to the lake belongs to well-of-infinitude-around-floor.js.
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { KIND } from "./well-of-infinitude-around-look.js";
++import { GATE } from "./well-of-infinitude-around-plan.js";
++import { curve, like } from "./sunken-lair-around-shapes.js";
++import { CYAN_LIGHT, MILK_LIGHT, WHITE_LIGHT, boxAt, faceTo, flatOn, floorSeams, lightDashes, lightGap, lightLine } from "./well-of-infinitude-around-lines.js";
++import { buildMachine } from "./well-of-infinitude-around-machine.js";
++import { buildCurtain } from "./well-of-infinitude-around-prow.js";
++import { PLATES, battlement, finest, plateOn, shadeOf } from "./well-of-infinitude-around-vex.js";
++
++const DARK = like(PLATES, { a: 0.3, tint: [0.62, 0.58, 0.54] });
++const BROWN = like(PLATES, { a: 0.26, tint: [0.94, 0.9, 0.85] });
++const METAL = { kind: KIND.pipe, a: 0.5, b: 0, c: 0, tint: [1, 0.95, 0.9], ao: 1 };
++const HALF = GATE.wide / 2;
++
++// The long wall in the west, from the machine to the rock: its lower part stands in
++// the milk, the upper one hangs out over it.
++function buildLongWall(works) {
++  const random = seededRandom(517);
++  const cuts = [-50, -41.5, -33, -25.6, -19.4, -12];
++  for (let index = 0; index < cuts.length - 1; index += 1) {
++    const [left, right] = [cuts[index], cuts[index + 1]];
++    const own = like(BROWN, { tint: shadeOf(random, [0.9, 0.86, 0.8], 0.2) });
++    boxAt(works, [left, right, 34.7, 37.5, -2.4, 7.1], 301 + index, own, { sides: ["front"], smallest: finest(works, 1.15), deepest: 0.26, bare: 0.05, dressing: 0.75 });
++    const top = 11.4 + 1.3 * random();
++    boxAt(works, [left, right, 34.2, 38.7, 7.1, top], 311 + index, like(DARK, { tint: shadeOf(random, DARK.tint, 0.2) }), { sides: ["front", "top"], smallest: finest(works, 2.4), deepest: 0.3, bare: 0.04, dressing: 0.5 });
++    // Its underside, over the milk, and the thin light along the step.
++    const under = faceTo("south", [left, 0, 38.7]);
++    lightLine(works, under, 0.4 + 2 * random(), 7.16, 3 + 3.4 * random(), false, MILK_LIGHT, 0.05, 0.34);
++    lightDashes(works, faceTo("south", [left, 7.4, 38.7]), right - left, 3.6, 4, 321 + index, 0.36);
++    lightDashes(works, faceTo("south", [left, 1, 37.5]), right - left, 5, 3, 331 + index, 0.34);
++  }
++  // Square posts that stand in the milk before it.
++  for (const [x, z, wide, tall, up] of [[-15.4, 39.6, 1.5, 9.6, 6], [-22.6, 39.9, 1.2, 8, 5], [-29.4, 39.8, 1.7, 9.6, 7], [-36.4, 40, 1.3, 7, 4.4]]) {
++    boxAt(works, [x - wide / 2, x + wide / 2, z - wide / 2, z + wide / 2, -2.4, tall - 2.4], x * -3, like(BROWN, { a: 0.1, tint: [0.9, 0.84, 0.76] }), { sides: ["front", "right", "left", "top"], smallest: finest(works, 0.7), deepest: 0.12, bare: 0.06 });
++    boxAt(works, [x - wide * 0.66, x + wide * 0.66, z - wide * 0.66, z + wide * 0.66, up - 0.2, up + 0.5], x * -5, like(DARK, { a: 0.06 }), { sides: ["front", "right", "left"], smallest: 0.8, deepest: 0.08 });
++  }
++  // The broken gap that the light of the lake falls through, and threads below it.
++  const wall = faceTo("south", [-20.6, 0, 37.5]);
++  lightGap(works, wall, 0, 5.7, 4.7, 1.25, 41);
++  lightGap(works, wall, 5.1, 5.4, 3.2, 1.5, 42);
++  lightGap(works, faceTo("south", [-32.4, 0, 37.5]), 0, 5.9, 3.4, 0.8, 43);
++  works.into("threads");
++  buildCurtain(works, [-15.6, 1.1, 38.3, 7.6, 4.2, 14, 0], 21);
++  buildCurtain(works, [-33, -0.3, 41.6, 3, 8, 9, 0.4], 22);
++}
++
++// What stands from the machine to the gateway.
++function buildWestTower(works) {
++  works.into("gate");
++  boxAt(works, [-12, -4.6, 34.6, 37.2, 0, 11.6], 341, DARK, { sides: ["front", "top"], smallest: finest(works, 1.6), deepest: 0.3, bare: 0.04, dressing: 0.6 });
++  // The plain tower, set back at half its height.
++  boxAt(works, [-5, -HALF, 34.6, 38.2, 0, 11.4], 342, like(DARK, { tint: [0.6, 0.55, 0.5] }), { sides: ["front", "right", "left"], smallest: finest(works, 1.5), deepest: 0.26, bare: 0.04, dressing: 0.8 });
++  boxAt(works, [-5.4, -HALF - 0.3, 34.4, 37.6, 11.4, 18.2], 343, like(DARK, { tint: [0.52, 0.48, 0.44] }), { sides: ["front", "right", "left", "top"], smallest: finest(works, 1.9), deepest: 0.3, bare: 0.04, dressing: 0.5 });
++  // Gaps low in the wall behind the machine.
++  lightGap(works, faceTo("south", [-11.8, 0, 37.2]), 0, 5.6, 1.9, 1.2, 44);
++  lightGap(works, faceTo("south", [-5.1, 0, 38.2]), 0.2, 6.1, 1.5, 0.9, 45);
++  lightDashes(works, faceTo("south", [-5, 0, 38.2]), 3, 11, 7, 346);
++  lightDashes(works, faceTo("south", [-12, 0, 37.2]), 7, 11, 6, 347);
++  buildMachine(works, [-7.5, 0, 38.9], 0, { high: 10.6, wide: 4.7, deep: 2.6, seed: 3 });
++}
++
++// The gateway's own two sides, dark blocks that end in a ragged edge, and its light.
++function buildGateSides(works) {
++  works.into("gate");
++  for (const side of [-1, 1]) {
++    // Small plates that stand out into the way.
++    let way = "east";
++    if (side > 0) {
++      way = "west";
++    }
++    let from = 38.2;
++    if (side > 0) {
++      from = 31.2;
++    }
++    const face = faceTo(way, [side * HALF, 0, from]);
++    const random = seededRandom(side * 9 + 80);
++    for (let index = 0; index < [7, 12, 20][works.detail]; index += 1) {
++      const along = 0.2 + 5.6 * random();
++      const up = 0.4 + 14 * random();
++      plateOn(works, face, [[along, up], [along + 0.4 + 0.9 * random(), up], [along + 0.4 + 0.9 * random(), up + 0.4 + 1.6 * random()], [along, up + 0.5 + 1.4 * random()]], 0.14 + 0.24 * random(), like(DARK, { a: 0.07, tint: shadeOf(random, [0.7, 0.62, 0.52], 0.4) }));
++    }
++  }
++  // The pale upright line on its right edge, and a dimmer one within.
++  const south = faceTo("south", [HALF, 0, 38.3]);
++  lightLine(works, south, 0.08, 0.9, 5.2, true, like(CYAN_LIGHT, { a: 0.24, tint: [0.75, 1.25, 1.2] }), 0.085, 0.42);
++  lightLine(works, south, 0.3, 2.2, 1.7, true, CYAN_LIGHT, 0.05, 0.42);
++  lightLine(works, faceTo("west", [HALF, 0, 33]), 1.2, 1.6, 3.6, true, CYAN_LIGHT, 0.05, 0.42);
++}
++
++// The tower in golden light and the block beside it, whose roof carries the canopy.
++function buildEastBlock(works) {
++  works.into("gate");
++  const golden = like(BROWN, { b: 0.42, tint: [1.02, 0.95, 0.84] });
++  boxAt(works, [HALF, 5.6, 34.6, 38.3, 0, 10.4], 351, like(golden, { b: 0.16, tint: [0.84, 0.77, 0.68] }), { sides: ["front", "right", "left"], smallest: finest(works, 0.95), deepest: 0.24, bare: 0.05, dressing: 0.8 });
++  boxAt(works, [HALF + 0.25, 5.5, 34.6, 38, 10.4, 15.4], 352, golden, { sides: ["front", "right", "left"], smallest: finest(works, 0.9), deepest: 0.28, bare: 0.05, dressing: 0.8 });
++  boxAt(works, [HALF - 0.05, 5.8, 34.4, 38.3, 15.4, 17.3], 353, golden, { sides: ["front", "right", "left", "top"], smallest: finest(works, 1.1), deepest: 0.24, bare: 0.04 });
++  lightDashes(works, faceTo("south", [2.2, 7, 38.3]), 3.2, 10, 8, 354);
++  // The block: dark below, brown above.
++  boxAt(works, [5.6, 13, 34.6, 37.9, 0, 7.2], 355, DARK, { sides: ["front", "right"], smallest: finest(works, 1.2), deepest: 0.3, bare: 0.05, dressing: 0.7 });
++  boxAt(works, [5.6, 13, 34.6, 38.3, 7.2, 13.1], 356, like(BROWN, { tint: [0.86, 0.79, 0.7] }), { sides: ["front", "right", "top"], smallest: finest(works, 1.7), deepest: 0.26, bare: 0.04, dressing: 0.75 });
++  lightGap(works, faceTo("south", [5.8, 0, 37.9]), 0.1, 5.3, 2.4, 1.6, 46);
++  lightGap(works, faceTo("south", [5.8, 0, 37.9]), 3.1, 5.7, 3.7, 1.1, 47);
++  // Upright ribs side by side on its upper half.
++  for (let rib = 0; rib < 6; rib += 1) {
++    works.at([7.1 + rib * 0.42, 7.6, 38.62], 0, () => {
++      works.block([0.2, 5.2 - 0.12 * (rib % 2), 0.5], like(DARK, { a: 0.04, tint: [0.72, 0.65, 0.56] }), { bevel: 0.03 });
++    });
++  }
++  // The lamp in its gilded shell that hangs beside them.
++  works.at([6.35, 8.6, 38.75], 0, () => {
++    works.lathe([[0.05, 0], [0.42, 0.1], [0.52, 0.5], [0.52, 1.7], [0.4, 2.1], [0.05, 2.2]], 12, like(METAL, { kind: KIND.panel, a: 0.05, b: 0.85, tint: [1, 0.94, 0.8] }), { squash: [1, 0.7] });
++    works.at([0, 0.6, 0.37], 0, () => {
++      works.block([0.26, 0.9, 0.05], like(WHITE_LIGHT, { a: 0.14, tint: [1.3, 1, 0.55] }), { bevel: 0.01 });
++    });
++  });
++  // The plain tower at its east end.
++  boxAt(works, [13, 16.2, 33.6, 38.8, 0, 14.2], 357, like(DARK, { tint: [0.7, 0.62, 0.54] }), { sides: ["front", "right", "left", "top"], smallest: finest(works, 1.5), deepest: 0.28, bare: 0.04, dressing: 0.6 });
++  lightDashes(works, faceTo("south", [13, 0, 38.8]), 3, 13, 5, 358);
++}
++
++// The canopy on the block's roof: a round deck with a rail, a drum on it, and a torn
++// sail on slanting poles over that.
++function buildCanopy(works) {
++  works.into("gate");
++  const wood = like(BROWN, { a: 0.08, tint: [0.84, 0.72, 0.6] });
++  works.at([10, 13.35, 35], 0, () => {
++    works.lathe([[3.4, 0], [4.5, 0.24], [4.55, 0.46], [4.3, 0.5], [0.05, 0.5]], 30, wood);
++    // The rail: posts and two thin rings.
++    const posts = [10, 16, 22][works.detail];
++    for (let post = 0; post < posts; post += 1) {
++      const turn = (post / posts) * Math.PI * 2;
++      works.pole([Math.sin(turn) * 4.4, 0.46, Math.cos(turn) * 4.4], [Math.sin(turn) * 4.4, 1.3, Math.cos(turn) * 4.4], 0.04, 0.04, 4, METAL);
++    }
++    for (const up of [0.9, 1.3]) {
++      works.lathe([[4.36, up], [4.44, up + 0.03], [4.44, up + 0.07], [4.36, up + 0.1], [4.36, up]], 30, METAL);
++    }
++    // The drum, with a rim at its top and its foot.
++    works.lathe([[3.15, 0.5], [3.15, 0.75], [2.95, 0.8], [2.95, 1.75], [3.2, 1.82], [3.2, 2.05], [2.9, 2.12], [0.05, 2.12]], 26, like(wood, { tint: [0.72, 0.56, 0.44] }));
++    for (let hoop = 0; hoop < 12; hoop += 1) {
++      const turn = (hoop / 12) * Math.PI * 2;
++      works.at([Math.sin(turn) * 2.98, 0.8, Math.cos(turn) * 2.98], turn, () => {
++        works.block([0.28, 0.95, 0.12], like(METAL, { tint: [0.9, 0.8, 0.7] }), { bevel: 0.02 });
++      });
++    }
++    // Two small orange lamps on the rail.
++    for (const turn of [0.85, -0.7]) {
++      works.at([Math.sin(turn) * 4.44, 1.36, Math.cos(turn) * 4.44], turn, () => {
++        works.block([0.2, 0.2, 0.2], like(WHITE_LIGHT, { a: 0.3, tint: [1.45, 0.72, 0.24] }), { bevel: 0.03 });
++      });
++    }
++    // The poles and the sail: high in the middle, hanging down on its left.
++    works.pole([-1.6, 2.1, 0.6], [-2.4, 5.2, 0.4], 0.09, 0.07, 6, METAL);
++    works.pole([1.4, 2.1, -0.8], [0.4, 6.2, -0.6], 0.12, 0.08, 6, METAL);
++    works.pole([2.6, 2.1, 1], [4.7, 5.1, 1.2], 0.1, 0.07, 6, METAL);
++    const [columns, rows] = [[12, 6], [18, 9], [28, 14]][works.detail];
++    const placeAt = (column, row) => {
++      const along = column / columns - 0.5;
++      const back = row / rows - 0.5;
++      const droop = 1.5 * Math.pow(Math.abs(along) * 2, 2.2) + 1.1 * Math.pow(Math.abs(back) * 2, 2);
++      return [along * 11.8 + 0.4, 6.35 - droop + 0.9 * along + 0.22 * Math.sin(column * 1.9) * Math.abs(along) - 0.5 * back, back * (6.4 + 1.6 * along)];
++    };
++    works.skin(columns, rows, placeAt, () => {
++      return { kind: KIND.sail, a: 1, b: 0, c: 0, tint: [0.72, 0.66, 0.58], ao: 0.9 };
++    }, { isTurned: true, spotAt: (column, row) => {
++      return [column / columns, row / rows];
++    } });
++    // The bent bars that hold it.
++    const steps = [6, 9, 14][works.detail];
++    for (const back of [-0.42, 0, 0.42]) {
++      const bar = [];
++      for (let step = 0; step <= 6; step += 1) {
++        const [x, y, z] = placeAt((step / 6) * columns, (back + 0.5) * rows);
++        bar.push([x, y - 0.12, z]);
++      }
++      works.tube(curve(bar, steps), 0.06, 5, METAL);
++    }
++  });
++}
++
++// The low plain wall that runs on to the rock in the east.
++function buildEastWall(works) {
++  const random = seededRandom(733);
++  works.into("gate-east");
++  const pieces = [[16.2, 22, 12.2, 37.6], [22, 26.8, 10.9, 38.3], [26.8, 33.4, 12.8, 37.4], [33.4, 40.4, 11.2, 38.1], [40.4, 46.6, 12.6, 37.5], [46.6, 54, 14, 38.2]];
++  pieces.forEach(([left, right, top, near], index) => {
++    const own = like(DARK, { tint: shadeOf(random, [0.58, 0.54, 0.5], 0.2) });
++    boxAt(works, [left, right, 34.4, near, -2.2, top], 361 + index, own, { sides: ["front", "top"], smallest: finest(works, 1.75), deepest: 0.32, bare: 0.05, dressing: 0.7 });
++    works.at([(left + right) / 2, top, 36], 0, () => {
++      battlement(works, (right - left) * (0.4 + 0.4 * random()), 2, 0.12, 0.5 + 1.2 * random(), 371 + index, own, { columns: 2 + (index % 2), rows: 1, smallest: 0.9 });
++    });
++    lightDashes(works, faceTo("south", [left, 0, near]), right - left, top, 5, 381 + index);
++  });
++  lightGap(works, faceTo("south", [16.6, 0, 37.6]), 0, 4.6, 3.6, 0.8, 48);
++  lightLine(works, faceTo("south", [26.8, 0, 37.4]), 0.8, 6.4, 5, false, MILK_LIGHT, 0.05);
++}
++
++export function buildGate(works) {
++  works.into("gate");
++  buildLongWall(works);
++  buildWestTower(works);
++  buildGateSides(works);
++  buildEastBlock(works);
++  buildCanopy(works);
++  buildEastWall(works);
++  // Lit seams in the floor on both sides of the gateway.
++  works.into("gate");
++  floorSeams(works, [-11.4, -3.2, 40.8, 44.6], 0.13, 51, { share: 0.72 });
++  floorSeams(works, [2.4, 6.6, 39, 42.4], 0.13, 52, { share: 0.6 });
++  // The ledge the floor ends at behind the gateway, over the milk of the lake.
++  flatOn(works, faceTo("south", [-HALF, 0, 38]), 0, 0.012, GATE.wide, 0.05, 0.02, MILK_LIGHT);
++}
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-ground.js b/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
+index ec81e4d..d1d5b3e 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-ground.js
+@@ -4,15 +4,15 @@
+ // hill outside, with several heights to a square, as there are blocks over the
+ // floor and a roof over it all.
+ 
+-import { LAKE_LEVEL, insideBy } from "./well-of-infinitude-around-plan.js";
++import { LAKE_LEVEL, inChasmBy, insideBy } from "./well-of-infinitude-around-plan.js";
+ import { KIND } from "./well-of-infinitude-around-look.js";
+ 
+ const LEVELS = 5;
+ const NOTHING = -999;
+ // The cavern with the canyon, and the hill round it: [least x, least z, squares across, squares back,
+ // size of a square].
+-const FINE = { x: -96, z: -146, across: 348, back: 648, size: 0.55 };
+-const COARSE = { x: -330, z: -360, across: 132, back: 132, size: 5 };
++const FINE = { x: -96, z: -146, across: 348, back: 750, size: 0.55 };
++const COARSE = { x: -330, z: -360, across: 132, back: 146, size: 5 };
+ // Rock is solid: whoever comes at it from the side rises over it, from this far
+ // below its top. Everything else is thin.
+ const SOLID_ROOM = 6.8;
+@@ -159,7 +159,7 @@ export function makeGroundAt(works) {
+     answer.height = height;
+     if (height < LAKE_LEVEL + 0.08) {
+       answer.kind = "none";
+-      if (insideBy(x, z) > -1) {
++      if (insideBy(x, z) > -1 || inChasmBy(x, 0, z) > -1) {
+         answer.kind = "water";
+         answer.height = LAKE_LEVEL;
+       }
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-hall.js b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
+new file mode 100644
+index 0000000..b33013e
+--- /dev/null
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-hall.js
+@@ -0,0 +1,385 @@
++// Explore: the hall behind the tall wall of the Well of Infinitude (see
++// well-of-infinitude-around.js): a wide floor of Vex plates between the milk in the
++// west and the rock in the east, with a few single things standing on it, and the
++// causeway that leads on to the cleft in the south.
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { KIND } from "./well-of-infinitude-around-look.js";
++import { FLOORS } from "./well-of-infinitude-around-plan.js";
++import { like } from "./sunken-lair-around-shapes.js";
++import { buildDeck } from "./well-of-infinitude-around-floor.js";
++import { CREAM_LIGHT, MILK_LIGHT, boxAt, faceTo, floorSeams, lightDashes, lightLine } from "./well-of-infinitude-around-lines.js";
++import { GILT, buildMachine, buildRibs } from "./well-of-infinitude-around-machine.js";
++import { buildCurtain } from "./well-of-infinitude-around-prow.js";
++import { PLATES, battlement, finest, plateOn, shadeOf } from "./well-of-infinitude-around-vex.js";
++
++const DECK = { kind: KIND.floor, a: 0.4, b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
++const BRONZE = { kind: KIND.bronze, a: 0.5, b: 0, c: 0, tint: [1, 1, 1], ao: 1 };
++const PIPES = { kind: KIND.pipe, a: 0.5, b: 0, c: 0, tint: [1.1, 1, 0.9], ao: 1 };
++const BROWN = like(PLATES, { a: 0.14, tint: [0.82, 0.74, 0.65] });
++const DARK = like(PLATES, { a: 0.2, tint: [0.6, 0.54, 0.48] });
++
++/* ------------------------------------------------------------------ */
++/* The floor                                                            */
++/* ------------------------------------------------------------------ */
++
++// A lane between the broad plates, [left, right, far, near], full of thin strips and
++// small plates that lie over and beside each other.
++function buildLane(works, [left, right, far, near], count, seed, top = 0.05) {
++  const random = seededRandom(seed * 41);
++  const isDeep = near - far > right - left;
++  for (let index = 0; index < count; index += 1) {
++    const [x, z] = [left + (right - left) * random(), far + (near - far) * random()];
++    let long = 0.7 + 3.4 * random() * random();
++    let thin = 0.1 + 0.24 * random();
++    if (random() < 0.24) {
++      long = 0.6 + 0.9 * random();
++      thin = 0.5 + 0.7 * random();
++    }
++    let size = [long, 0.03 + 0.055 * random(), thin];
++    // Most of them lie along the lane, a few across it.
++    if (isDeep !== random() < 0.16) {
++      size = [thin, size[1], long];
++    }
++    works.at([x, top + 0.05 * random(), z], 0, () => {
++      works.block(size, like(DECK, { a: random(), tint: shadeOf(random, [0.98, 0.92, 0.84], 0.7) }), { bevel: 0.02 });
++    });
++  }
++}
++
++// An edge of the floor that is torn into a grid: bars both ways with gaps between
++// them, the thinner the further out, and the milk under it. Runs from `inner` to
++// `outer` in x and from `far` to `near` in z.
++export function tornEdge(works, inner, outer, far, near, count, seed, top = 0) {
++  const random = seededRandom(seed * 73);
++  const look = like(DECK, { a: 0.4, tint: [0.8, 0.74, 0.68] });
++  const way = Math.sign(outer - inner);
++  const reach = Math.abs(outer - inner);
++  for (let index = 0; index < count; index += 1) {
++    const z = far + (near - far) * random();
++    const out = random() * random();
++    const own = like(look, { tint: shadeOf(random, look.tint, 0.6), a: random() });
++    const high = 0.06 + 0.1 * random();
++    let size = [0.3 + 0.75 * reach * (1 - out) * random(), high, 0.07 + 0.16 * random()];
++    let x = inner + way * (out * reach * 0.55 + size[0] / 2 - 0.2);
++    if (random() < 0.46) {
++      size = [0.07 + 0.16 * random(), high, 0.6 + 2.4 * random()];
++      x = inner + way * reach * out;
++    } else if (random() < 0.24) {
++      size = [0.4 + 0.7 * random(), high, 0.4 + 0.7 * random()];
++    }
++    works.at([x, top - 0.14 + 0.12 * random(), z], 0, () => {
++      works.block(size, own, { bevel: 0.02 });
++    });
++  }
++}
++
++// The dark raised kerb along the milk in the west, broken here and there, with a pale
++// seam on its inner side.
++function buildKerb(works, x, far, near, seed) {
++  const random = seededRandom(seed * 29);
++  let z = far;
++  while (z < near - 0.5) {
++    const long = Math.min(near - z, 2.4 + 4.6 * random());
++    works.at([x, -0.6, z + long / 2], 0, () => {
++      works.block([0.9 + 0.2 * random(), 0.86 + 0.12 * random(), long - 0.06], like(DARK, { a: 0.09, tint: shadeOf(random, [0.56, 0.5, 0.45], 0.2) }), { bevel: 0.07 });
++      if (random() < 0.5) {
++        works.at([-0.1, 0.9, (random() - 0.5) * long * 0.4], 0, () => {
++          works.block([0.4, 0.1, long * 0.36], like(DARK, { a: 0.05 }), { bevel: 0.03 });
++        });
++      }
++    });
++    if (random() < 0.62) {
++      const start = z + 0.2 + 0.6 * random();
++      const end = z + long * (0.5 + 0.4 * random());
++      const high = 0.135;
++      works.face([[x + 0.64, high, end], [x + 0.72, high, end], [x + 0.72, high, start], [x + 0.64, high, start]], like(CREAM_LIGHT, { a: 0.07 + 0.07 * random() }));
++    }
++    z += long;
++  }
++}
++
++function buildHallFloor(works) {
++  works.into("hall");
++  buildDeck(works, FLOORS.hall, 0, 6, { smallest: 4.4, deepest: 0.075, foot: -2.4 });
++  buildDeck(works, FLOORS.back, 0, 7, { smallest: 4, deepest: 0.07, foot: -2.4 });
++  const more = [0.4, 1, 1.8][works.detail];
++  const lanes = [[-1.1, 1.3, 40, 82, 74], [-11, 38, 55.6, 57, 46], [21.4, 23, 41, 81, 44], [-11, 39, 70.8, 72, 40], [-10.8, -9.4, 40, 72, 30], [33, 34.2, 42, 94, 34]];
++  lanes.forEach(([left, right, far, near, count], index) => {
++    buildLane(works, [left, right, far, near], Math.round(count * more), index + 11);
++  });
++  // Loose strips on the broad plates, only a few.
++  buildLane(works, [-10, 38, 40, 81], Math.round(26 * more), 31, 0.07);
++  buildKerb(works, -11.75, 38.4, 81.6, 3);
++  // Lit seams: beside the lane, before the machine in the south, and in the east.
++  floorSeams(works, [-7.6, -2.2, 47.4, 52.6], 0.12, 61, { share: 0.62 });
++  floorSeams(works, [1.6, 4.4, 53.6, 57.2], 0.12, 62, { share: 0.85 });
++  floorSeams(works, [13.4, 20.4, 76.8, 80.6], 0.12, 63, { share: 0.6, look: MILK_LIGHT });
++  floorSeams(works, [25, 31, 52.4, 55.4], 0.12, 64, { share: 0.6, look: MILK_LIGHT });
++  floorSeams(works, [35.4, 39.6, 60, 68], 0.12, 65, { share: 0.7, look: MILK_LIGHT });
++  // Long straight runs of light beside the lanes.
++  const random = seededRandom(1213);
++  for (let index = 0; index < 15; index += 1) {
++    const long = 2 + 5 * random();
++    let [x, z] = [-1.3 - 0.4 * random(), 42 + 38 * random()];
++    let size = [0.06, long];
++    if (index % 3 === 1) {
++      [x, z] = [-8 + 40 * random(), 55.4];
++      size = [long, 0.05];
++    } else if (index % 3 === 2) {
++      [x, z] = [-6 + 40 * random(), 72.3];
++      size = [long, 0.05];
++    }
++    const high = 0.128;
++    works.face([[x, high, z + size[1]], [x + size[0], high, z + size[1]], [x + size[0], high, z], [x, high, z]], like(CREAM_LIGHT, { a: 0.05 + 0.08 * random() }));
++  }
++}
++
++/* ------------------------------------------------------------------ */
++/* Things that stand on it                                              */
++/* ------------------------------------------------------------------ */
++
++// A base like a skate ramp: a box whose front (+z) sweeps out into the floor, with
++// upright sides. `half` is [half its width, half its depth].
++export function rampBase(works, at, yaw, half, high, sweep, look = BRONZE) {
++  const steps = [6, 9, 14][works.detail];
++  const profile = [];
++  for (let step = 0; step <= steps; step += 1) {
++    const turn = (step / steps) * Math.PI * 0.5;
++    profile.push([half[1] + sweep * (1 - Math.sin(turn)), high * 0.62 * (1 - Math.cos(turn))]);
++  }
++  profile.push([half[1], high]);
++  works.at(at, yaw, () => {
++    let along = 0;
++    const rows = profile.map(([z, y], row) => {
++      if (row > 0) {
++        along += Math.hypot(z - profile[row - 1][0], y - profile[row - 1][1]);
++      }
++      const turn = Math.min(1, row / steps) * Math.PI * 0.5;
++      const own = like(look, { ao: 0.8 + 0.2 * Math.min(1, y) });
++      return [-1, 1].map((side) => {
++        return works.corner([side * half[0], y, z], [0, Math.cos(turn), Math.sin(turn)], side * half[0], along, own);
++      });
++    });
++    for (let row = 0; row < rows.length - 1; row += 1) {
++      works.triangle(rows[row][0], rows[row][1], rows[row + 1][1]);
++      works.triangle(rows[row][0], rows[row + 1][1], rows[row + 1][0]);
++    }
++    // Its sides follow the sweep.
++    const side = like(look, { tint: look.tint.map((part) => {
++      return part * 0.74;
++    }) });
++    for (let row = 0; row < profile.length - 1; row += 1) {
++      const [one, two] = [profile[row], profile[row + 1]];
++      const x = half[0];
++      const spots = [[one[0], one[1]], [-half[1], one[1]], [-half[1], two[1]], [two[0], two[1]]];
++      if (two[1] - one[1] > 0.004) {
++        works.face([[x, one[1], one[0]], [x, one[1], -half[1]], [x, two[1], -half[1]], [x, two[1], two[0]]], side, spots);
++        works.face([[-x, one[1], -half[1]], [-x, one[1], one[0]], [-x, two[1], two[0]], [-x, two[1], -half[1]]], side, [spots[1], spots[0], spots[3], spots[2]]);
++      }
++    }
++    works.face([[half[0], 0, -half[1]], [-half[0], 0, -half[1]], [-half[0], high, -half[1]], [half[0], high, -half[1]]], side);
++    works.face([[-half[0], high, half[1]], [half[0], high, half[1]], [half[0], high, -half[1]], [-half[0], high, -half[1]]], look, [[0, 0], [half[0] * 2, 0], [half[0] * 2, half[1] * 2], [0, half[1] * 2]]);
++    // A worn lip along the top, and one where it meets the floor.
++    works.at([0, high - 0.1, half[1] - 0.02], 0, () => {
++      works.block([half[0] * 2 + 0.06, 0.13, 0.16], like(GILT, { b: 0.3, tint: [0.9, 0.76, 0.6] }), { bevel: 0.03 });
++    });
++    works.at([0, -0.02, half[1] + sweep + 0.05], 0, () => {
++      works.block([half[0] * 2 + 0.1, 0.06, 0.34], like(DECK, { tint: [0.7, 0.62, 0.52] }), { bevel: 0.02 });
++    });
++  });
++}
++
++// The base with the pipes on it, just right of the gateway.
++function buildPipeBase(works) {
++  rampBase(works, [5.7, 0, 48.6], 0, [2.1, 2.5], 3.8, 1.9);
++  for (const [up, back, aside] of [[4.32, 0.62, 0], [4.32, -0.5, 0.14], [5.26, 0.08, -0.2]]) {
++    const [from, to] = [5.7 - 2.15 + aside, 5.7 + 2.15 + aside];
++    const z = 48.9 + back;
++    works.pole([from, up, z], [to, up, z], 0.5, 0.5, 14, PIPES);
++    for (const share of [0.03, 0.34, 0.66, 0.97]) {
++      const x = from + (to - from) * share;
++      works.pole([x - 0.09, up, z], [x + 0.09, up, z], 0.55, 0.55, 14, like(PIPES, { tint: [0.8, 0.68, 0.54] }));
++    }
++    for (const [end, out] of [[from, -1], [to, 1]]) {
++      works.pole([end, up, z], [end + out * 0.1, up, z], 0.3, 0.26, 10, like(PIPES, { tint: [0.6, 0.55, 0.48] }));
++    }
++  }
++}
++
++// The tall tower with a head of piled blocks.
++function buildStackTower(works, x, z) {
++  rampBase(works, [x, 0, z], 0.4, [1.25, 1.1], 2.3, 1.3, like(BRONZE, { tint: [0.8, 0.74, 0.68] }));
++  boxAt(works, [x - 0.95, x + 0.95, z - 0.85, z + 0.85, 2.2, 6], 411, DARK, { smallest: finest(works, 0.62), deepest: 0.2, bare: 0.05 });
++  const random = seededRandom(2909);
++  for (let index = 0; index < [15, 22, 34][works.detail]; index += 1) {
++    const share = index / 34;
++    const up = 5 + 3.9 * random();
++    const reach = 1.9 - 0.7 * Math.abs(up - 6.9) / 2;
++    const wide = 0.6 + 1.5 * random();
++    works.at([x + (random() * 2 - 1) * reach, up, z + (random() * 2 - 1) * reach * 0.62], 0, () => {
++      works.block([wide, 0.5 + 1.1 * random(), 0.6 + 1.1 * random()], like(DARK, { a: 0.05 + 0.05 * share, tint: shadeOf(random, [0.72, 0.62, 0.53], 0.5) }), { bevel: 0.06 });
++    });
++  }
++  for (const [way, at, wide] of [["south", [x - 2, 5.2, z + 1.4], 4], ["north", [x + 2, 5.2, z - 1.4], 4], ["west", [x - 2, 5.2, z - 1.4], 2.8]]) {
++    lightDashes(works, faceTo(way, at), wide, 4.4, 7, x + wide, 0.35);
++  }
++}
++
++// The great block that stands in the milk in the west, whose side is the finest
++// relief of all, with a machine and a gold-lit tower on its flat top.
++function buildLitBlock(works) {
++  works.into("lit-block");
++  const random = seededRandom(977);
++  const [left, right, far, near, top] = [-21.4, -14.2, 55.6, 68.2, 6];
++  const fine = like(PLATES, { a: 0.03, tint: [1.02, 0.92, 0.8] });
++  boxAt(works, [left, right, far, near, -2.4, top - 0.14], 421, fine, { sides: ["front", "back", "left"], smallest: finest(works, 1.2), deepest: 0.2, bare: 0.04, dressing: 0.8 });
++  // Its east side: bars, frames and small plates at right angles, all over.
++  const face = faceTo("east", [right, -0.6, near], 40);
++  const [wide, high] = [near - far, top + 0.3];
++  const count = [120, 300, 560][works.detail];
++  for (let index = 0; index < count; index += 1) {
++    const along = 0.1 + (wide - 1.2) * random();
++    const up = (high - 0.9) * random();
++    let [long, tall] = [0.12 + 0.12 * random(), 0.5 + 1.7 * random() * random()];
++    const pick = random();
++    if (pick < 0.42) {
++      [long, tall] = [0.4 + 2 * random() * random(), 0.09 + 0.1 * random()];
++    } else if (pick < 0.62) {
++      [long, tall] = [0.4 + 0.8 * random(), 0.3 + 0.6 * random()];
++    }
++    plateOn(works, face, [[along, up], [Math.min(wide, along + long), up], [Math.min(wide, along + long), Math.min(high, up + tall)], [along, Math.min(high, up + tall)]], 0.05 + 0.16 * random(), like(fine, { tint: shadeOf(random, fine.tint, 0.5) }), 0.08);
++  }
++  // Larger plates over it, near its upper corner and low on the left.
++  for (const [along, up, long, tall, out] of [[8.6, 4.5, 2.6, 1.5, 0.5], [10.6, 3.6, 1.5, 1.5, 0.36], [0.5, 0.1, 1.4, 2.6, 0.42], [0.3, 3.4, 3.2, 1, 0.4], [4.4, 5, 2.2, 0.9, 0.3]]) {
++    plateOn(works, face, [[along, up], [along + long, up], [along + long, up + tall], [along, up + tall]], out, like(fine, { a: 0.12, tint: shadeOf(random, [0.92, 0.78, 0.64], 0.2) }), 0.12);
++  }
++  lightDashes(works, face, wide, high, 9, 423, 0.24);
++  // The flat top: broad dark plates that lie a little askew, and a seam along it.
++  boxAt(works, [left - 0.1, right + 0.16, far - 0.1, near + 0.1, top - 0.16, top], 424, like(DARK, { a: 0.3 }), { sides: ["top"], smallest: finest(works, 2.2), deepest: 0.07, bare: 0.02 });
++  for (const [x, z, long, deep, turn] of [[-16.4, 57.8, 3, 2.4, 0.06], [-16.2, 61.4, 2.7, 3, -0.04], [-16.5, 65.2, 3, 3.2, 0.03], [-19.4, 66.6, 2.6, 2, -0.08]]) {
++    works.at([x, top + 0.05, z], turn, () => {
++      works.block([long, 0.07, deep], { kind: KIND.pipe, a: 0.8, b: 0, c: 0, tint: [0.9, 0.86, 0.8], ao: 1 }, { bevel: 0.03 });
++    });
++  }
++  // The machine on it, and the stacked tower beside it with a plate that hangs out.
++  buildMachine(works, [-19.7, top, 58.4], Math.PI / 2, { high: 9.6, wide: 4.2, deep: 2.4, seed: 8, hasPipes: true });
++  const red = like(BROWN, { a: 0.07, b: 0.2, tint: [0.96, 0.78, 0.64] });
++  boxAt(works, [-21.2, -18, 62.4, 67.4, top, top + 3.4], 425, red, { sides: ["front", "back", "right", "left"], smallest: finest(works, 0.9), deepest: 0.24, bare: 0.05, dressing: 0.7 });
++  boxAt(works, [-21, -18.4, 63, 67, top + 6.4, top + 10.2], 426, red, { smallest: finest(works, 0.9), deepest: 0.28, bare: 0.05, dressing: 0.7 });
++  boxAt(works, [-21.4, -17.2, 61.9, 67.9, top + 3.4, top + 6.5], 427, like(red, { tint: [0.8, 0.66, 0.54] }), { sides: ["front", "back", "top"], smallest: finest(works, 1.2), deepest: 0.2, bare: 0.04 });
++  const plate = faceTo("east", [-17.2, top + 3.4, 67.9]);
++  plateOn(works, plate, [[0.1, 0.1], [5.9, 0.1], [5.9, 3], [0.1, 3]], 0.22, like(GILT, { a: 0.18, b: 1, tint: [1.4, 1.14, 0.78] }), 0.3);
++  plateOn(works, faceTo("east", [-16.98, top + 3.4, 67.9]), [[0.5, 2.2], [1.3, 2.2], [1.3, 2.7], [0.5, 2.7]], 0.05, like(DARK, { a: 0.03 }), 0.1);
++  for (const [along, up] of [[0.35, 0.35], [5.65, 0.35], [5.65, 2.75], [0.35, 2.75], [3, 0.35], [3, 2.75]]) {
++    works.at([-16.99, top + 3.4 + up, 67.9 - along], 0, () => {
++      works.block([0.08, 0.13, 0.13], like(GILT, { tint: [0.7, 0.58, 0.4] }), { bevel: 0.02 });
++    });
++  }
++}
++
++// The house of stacked blocks at the hall's south end with its golden plates, and the
++// ramp that slopes up to it.
++function buildBlockHouse(works) {
++  works.into("hall-south");
++  const look = like(BROWN, { tint: [0.9, 0.78, 0.66] });
++  boxAt(works, [-18, -8.6, 85, 99.5, -2.4, 6.4], 431, look, { sides: ["back", "right", "top"], smallest: finest(works, 1.3), deepest: 0.3, bare: 0.05, dressing: 0.75 });
++  boxAt(works, [-17.4, -7.6, 86, 99.5, 6.4, 11.6], 432, look, { sides: ["back", "right", "top"], smallest: finest(works, 1.5), deepest: 0.36, bare: 0.05, dressing: 0.75 });
++  boxAt(works, [-16.6, -9.6, 88, 99.5, 11.6, 16.4], 433, like(look, { tint: [0.7, 0.6, 0.52] }), { sides: ["back", "right", "top"], smallest: finest(works, 1.8), deepest: 0.4, bare: 0.05, dressing: 0.5 });
++  boxAt(works, [-14, -10.4, 86.6, 89.6, 11.6, 14.4], 434, look, { smallest: finest(works, 1.2), deepest: 0.3 });
++  // Great golden plates on its east side, one beside the other.
++  const east = faceTo("east", [-7.6, 6.4, 99.5]);
++  for (const [along, up, long, tall] of [[4.6, 0.7, 3, 3.4], [8.2, 0.9, 2.4, 3], [11, 0.5, 2, 2.4], [1.4, 1.2, 2.4, 2.4]]) {
++    plateOn(works, east, [[along, up], [along + long, up], [along + long, up + tall], [along, up + tall]], 0.5, like(GILT, { a: 0.1, b: 0.9, tint: [1.2, 1, 0.74] }), 0.3);
++    plateOn(works, east, [[along + 0.4, up + tall * 0.5], [along + long - 0.4, up + tall * 0.5], [along + long - 0.4, up + tall * 0.56], [along + 0.4, up + tall * 0.56]], 0.54, like(DARK, { a: 0.03 }), 0.05);
++  }
++  lightLine(works, faceTo("east", [-8.6, 0, 99.5]), 1, 5.7, 8, false, CREAM_LIGHT, 0.05, 0.4);
++  lightDashes(works, faceTo("east", [-8.6, 1, 99.5]), 13, 5, 8, 435, 0.4);
++  // Tall flat pillars that lean on its corner.
++  for (const [x, z, high] of [[-7.4, 86.2, 12.6], [-7, 88.9, 8.8]]) {
++    boxAt(works, [x - 0.5, x + 0.5, z - 0.7, z + 0.7, -1, high], x * -9, look, { sides: ["front", "back", "right", "top"], smallest: finest(works, 0.6), deepest: 0.12 });
++  }
++  // The ramp: broad plates on a slope, from the causeway up to the west.
++  const slope = like(DECK, { tint: [0.62, 0.56, 0.5] });
++  const [low, high, far, near] = [-4.1, -8.6, 86.6, 92.4];
++  const [foot, head] = [0.12, 3.1];
++  works.face([[low, foot, near], [low, foot, far], [high, head, far], [high, head, near]], slope, [[0, 0], [near - far, 0], [near - far, 5.4], [0, 5.4]]);
++  works.face([[low, foot, near], [high, head, near], [high, -1, near], [low, -1, near]], DARK);
++  works.face([[low, foot, far], [low, -1, far], [high, -1, far], [high, head, far]], DARK);
++  works.face([[low, -1, near], [low, -1, far], [low, foot, far], [low, foot, near]], DARK);
++  const long = Math.hypot(high - low, head - foot);
++  const up = [(high - low) / long, (head - foot) / long, 0];
++  const plates = { at: [low, foot, near], right: [0, 0, -1], up, out: [up[1], -up[0], 0], shift: 60 };
++  const random = seededRandom(3301);
++  for (let row = 0; row < 3; row += 1) {
++    for (let column = 0; column < 3; column += 1) {
++      const [a, b] = [column * 1.93 + 0.06, row * 1.78 + 0.06];
++      plateOn(works, plates, [[a, b], [a + 1.8, b], [a + 1.8, b + 1.66], [a, b + 1.66]], 0.05 + 0.07 * random(), like(slope, { a: random(), tint: shadeOf(random, slope.tint, 0.3) }), 0.2);
++    }
++  }
++}
++
++// The causeway, the milk pool beside it and what stands in that.
++function buildSouthEnd(works) {
++  works.into("hall-south");
++  buildDeck(works, FLOORS.causeway, 0, 8, { smallest: 2, deepest: 0.09, foot: -1.6 });
++  const more = [0.45, 1, 1.7][works.detail];
++  buildLane(works, [-3.4, 2.8, 82, 100], Math.round(64 * more), 41, 0.05);
++  tornEdge(works, 3.1, 7.4, 81.6, 100, Math.round(150 * more), 5);
++  tornEdge(works, -3.9, -5.6, 93, 100, Math.round(24 * more), 6);
++  // Light in the seams along its torn side.
++  floorSeams(works, [0.9, 3, 83, 97], 0.1, 66, { share: 0.55, look: MILK_LIGHT, cell: 1.05 });
++  for (const [x, z, wide, tall, seed] of [[11.6, 88.6, 2.4, 3.4, 441], [15.4, 92.8, 2.9, 4, 442]]) {
++    boxAt(works, [x - wide / 2, x + wide / 2, z - wide / 2, z + wide / 2, -2.4, tall - 1.1], seed, BROWN, { sides: ["front", "back", "right", "left"], smallest: finest(works, 0.66), deepest: 0.16, bare: 0.05 });
++    boxAt(works, [x - wide * 0.66, x + wide * 0.66, z - wide * 0.64, z + wide * 0.64, tall - 1.1, tall], seed + 5, BROWN, { smallest: finest(works, 0.8), deepest: 0.18, bare: 0.05, dressing: 0.6 });
++    battlementOn(works, x, z, tall, wide, seed);
++  }
++  works.into("threads");
++  buildCurtain(works, [9.4, -0.3, 90.4, 2.4, 6.4, 11, 0.2], 31);
++  buildCurtain(works, [40.9, -0.3, 57, 3, 5.4, 8, 1.5], 32);
++}
++
++// A few posts on a stub's head.
++function battlementOn(works, x, z, top, wide, seed) {
++  works.at([x, top, z], 0, () => {
++    battlement(works, wide * 1.1, wide, 0.2, 0.9, seed + 9, BROWN, { columns: 3, rows: 2, smallest: 0.6 });
++  });
++}
++
++export function buildHall(works) {
++  buildHallFloor(works);
++  works.into("hall-things");
++  buildPipeBase(works);
++  // The pillar beside it: a machine with a plain box on its head.
++  buildMachine(works, [16.4, 0, 44.4], 0, { high: 9.5, wide: 4.2, deep: 3.8, seed: 11, cap: 2.5, tint: [1.2, 1.1, 1] });
++  // The machine that stands alone, with its back a dark tower.
++  buildMachine(works, [17, 0, 73.6], Math.PI, { high: 10, wide: 4.5, deep: 3.6, seed: 12, specks: 9 });
++  works.at([17, 0, 73.6], Math.PI, () => {
++    rampBase(works, [0, 0, -1.4], Math.PI, [2.1, 0.8], 1.7, 1.3, like(BRONZE, { tint: [0.76, 0.7, 0.64] }));
++  });
++  buildStackTower(works, 28, 49.6);
++  // A base with a plated wall on it, and a lower one with a plain box.
++  rampBase(works, [25.4, 0, 78.4], -0.5, [2.6, 1.7], 2.5, 1.7);
++  works.at([25.4, 2.5, 78.4], -0.5, () => {
++    boxAt(works, [-2.4, 2.4, -1.4, 0.7, 0, 4.4], 451, BROWN, { smallest: finest(works, 0.9), deepest: 0.32, bare: 0.05, dressing: 0.7 });
++    boxAt(works, [-2.1, 1.5, -1.3, 0.5, 4.4, 7.4], 452, BROWN, { smallest: finest(works, 0.9), deepest: 0.3, bare: 0.05, dressing: 0.7 });
++    lightDashes(works, faceTo("south", [-2.2, 0.4, 0.7]), 4.4, 6.4, 6, 453, 0.36);
++  });
++  rampBase(works, [32.4, 0, 87], -0.9, [2.9, 2.4], 2, 1.5);
++  works.at([32.4, 2, 87], -0.9, () => {
++    works.block([5, 1.8, 4.6], like(BRONZE, { tint: [0.78, 0.68, 0.58] }), { bevel: 0.1 });
++    works.at([0, 0.3, 2.3], 0, () => {
++      works.block([4.4, 1.2, 0.08], like(BROWN, { a: 0.2 }), { bevel: 0.03 });
++    });
++  });
++  // The ribs: a row at the milk, and a pair in the east with blocks before it.
++  works.into("ribs");
++  buildRibs(works, [-9.4, 0, 78.2], Math.PI / 2, 6, 1.75);
++  buildRibs(works, [28.4, 0, 66.4], -0.5, 2, 1.5, { high: 7.4 });
++  boxAt(works, [-9.9, -8.2, 70.2, 72.4, 0, 2.7], 461, BROWN, { smallest: finest(works, 0.7), deepest: 0.14, bare: 0.04 });
++  boxAt(works, [30.2, 32.2, 67.4, 69, 0, 2.9], 462, BROWN, { smallest: finest(works, 0.7), deepest: 0.16, bare: 0.04 });
++  boxAt(works, [30.6, 31.8, 65.8, 67.2, 0, 1.7], 463, BROWN, { smallest: finest(works, 0.6), deepest: 0.14, bare: 0.04 });
++  buildLitBlock(works);
++  buildBlockHouse(works);
++  buildSouthEnd(works);
++}
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-lines.js b/main-site/js/explore/ponds/well-of-infinitude-around-lines.js
+new file mode 100644
+index 0000000..3621858
+--- /dev/null
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-lines.js
+@@ -0,0 +1,166 @@
++// Explore: the light in the Vex blocks of the Well of Infinitude (see
++// well-of-infinitude-around.js). It comes in three kinds: level gaps in the walls,
++// broken up by dark bars; thin straight lines and short dashes; and fields of lit
++// seams in the floor that turn square corners.
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { KIND } from "./well-of-infinitude-around-look.js";
++import { like } from "./sunken-lair-around-shapes.js";
++import { PLATES, plateOn, shadeOf, vexBlock } from "./well-of-infinitude-around-vex.js";
++
++const GLOW = { kind: KIND.glow, a: 0.2, b: 0, c: 0, tint: [1, 1.04, 0.96], ao: 1 };
++export const WHITE_LIGHT = like(GLOW, { a: 0.19 });
++export const CREAM_LIGHT = like(GLOW, { a: 0.11, tint: [1.25, 1.06, 0.72] });
++export const MILK_LIGHT = like(GLOW, { a: 0.12, tint: [0.95, 1.12, 0.94] });
++export const CYAN_LIGHT = like(GLOW, { a: 0.14, tint: [0.42, 1.2, 1.22] });
++
++// A face to put things on: its lower left corner, and which way it looks: "south"
++// (+z), "north", "east" or "west". `shift` moves its picture along.
++export function faceTo(way, at, shift = 0) {
++  const rights = { south: [1, 0, 0], north: [-1, 0, 0], east: [0, 0, -1], west: [0, 0, 1] };
++  const outs = { south: [0, 0, 1], north: [0, 0, -1], east: [1, 0, 0], west: [-1, 0, 0] };
++  return { at, right: rights[way], up: [0, 1, 0], out: outs[way], shift };
++}
++
++// A flat piece on a face, `out` metres before it, from [left, foot] to [right, head].
++export function flatOn(works, face, left, foot, right, head, out, look) {
++  works.face([[left, foot], [right, foot], [right, head], [left, head]].map(([along, up]) => {
++    return [0, 1, 2].map((axis) => {
++      return face.at[axis] + face.right[axis] * along + face.up[axis] * up + face.out[axis] * out;
++    });
++  }), look, [[left, foot], [right, foot], [right, head], [left, head]]);
++}
++
++// A level gap in a wall that white light falls through: `long` by `high` metres, its
++// foot at [along, up] on the face. Dark bars of all lengths cross it, so that only
++// uneven bits of it are left.
++export function lightGap(works, face, along, up, long, high, seed, light = WHITE_LIGHT) {
++  const random = seededRandom(seed * 91 + 7);
++  const bar = like(PLATES, { a: 0.05, tint: [0.42, 0.39, 0.36] });
++  flatOn(works, face, along, up, along + long, up + high, 0.44, light);
++  const put = (left, foot, right, head) => {
++    const out = 0.5 + 0.12 * random();
++    const own = like(bar, { tint: shadeOf(random, bar.tint, 0.4) });
++    if (works.detail === 0) {
++      flatOn(works, face, left, foot, right, head, out, own);
++      return;
++    }
++    plateOn(works, Object.assign({}, face, { at: face.at.map((value, axis) => {
++      return value + face.out[axis] * 0.42;
++    }) }), [[left, foot], [right, foot], [right, head], [left, head]], out - 0.42, own, 0.1);
++  };
++  // Upright bars, some of them only from above or from below.
++  let spot = 0.1 + 0.4 * random();
++  while (spot < long - 0.2) {
++    const wide = 0.05 + 0.34 * random() * random();
++    const pick = random();
++    let [foot, head] = [up - 0.05, up + high + 0.05];
++    if (pick < 0.4) {
++      foot = up + high * (0.2 + 0.6 * random());
++    } else if (pick < 0.65) {
++      head = up + high * (0.2 + 0.5 * random());
++    }
++    put(along + spot, foot, along + Math.min(long, spot + wide), head);
++    spot += wide + 0.14 + 0.9 * random() * random();
++  }
++  // Level ones, and plates that hang into it from its edges.
++  const levels = [2, 3, 4][works.detail];
++  for (let level = 0; level < levels; level += 1) {
++    const from = random() * long * 0.6;
++    const foot = up + high * (0.15 + 0.7 * random());
++    put(along + from, foot, along + Math.min(long, from + long * (0.2 + 0.4 * random())), foot + 0.05 + 0.08 * random());
++  }
++  for (let step = 0; step < long; step += 0.7 + 1.1 * random()) {
++    const right = Math.min(long, step + 0.4 + 0.8 * random());
++    if (random() < 0.5) {
++      put(along + step, up - 0.08, along + right, up + high * 0.3 * random() + 0.03);
++    } else {
++      put(along + step, up + high * (1 - 0.34 * random()), along + right, up + high + 0.08);
++    }
++  }
++}
++
++// A straight line of light on a face, `long` metres along it, or up it when
++// `isUpright`.
++export function lightLine(works, face, along, up, long, isUpright, look = MILK_LIGHT, thick = 0.045, out = 0.46) {
++  if (isUpright) {
++    flatOn(works, face, along, up, along + thick, up + long, out, look);
++  } else {
++    flatOn(works, face, along, up, along + long, up + thick, out, look);
++  }
++}
++
++// Short blue-green dashes scattered over a face of `wide` by `high` metres.
++export function lightDashes(works, face, wide, high, count, seed, out = 0.46) {
++  const random = seededRandom(seed * 67 + 11);
++  for (let index = 0; index < count; index += 1) {
++    const long = 0.12 + 0.5 * random() * random();
++    const along = 0.3 + (wide - 1) * random();
++    const up = high * (0.08 + 0.86 * random());
++    lightLine(works, face, along, up, long, random() < 0.3, like(CYAN_LIGHT, { a: 0.07 + 0.13 * random() }), 0.05 + 0.05 * random(), out);
++  }
++}
++
++// A field of lit seams in the floor, [left, right, far, near]: frames within frames
++// with pieces missing, and lines that lead from one to the next. `top` is where the
++// floor lies, `share` how much of it is lit.
++export function floorSeams(works, [left, right, far, near], top, seed, { look = CREAM_LIGHT, share = 0.8, cell = 1.7 } = {}) {
++  const random = seededRandom(seed * 131 + 5);
++  const dark = { kind: KIND.floor, a: 0.4, b: 0, c: 0, tint: [0.66, 0.62, 0.58], ao: 1 };
++  // The dark plate the seams are cut into.
++  works.at([(left + right) / 2, top - 0.1, (far + near) / 2], 0, () => {
++    works.block([right - left, 0.12, near - far], dark, { bevel: 0.02 });
++  });
++  const line = (x0, z0, x1, z1, thick, own) => {
++    const [fromX, toX] = [Math.min(x0, x1) - thick / 2, Math.max(x0, x1) + thick / 2];
++    const [fromZ, toZ] = [Math.min(z0, z1) - thick / 2, Math.max(z0, z1) + thick / 2];
++    const high = top + 0.034 + 0.002 * random();
++    works.face([[fromX, high, toZ], [toX, high, toZ], [toX, high, fromZ], [fromX, high, fromZ]], own);
++  };
++  const across = Math.max(1, Math.round((right - left) / cell));
++  const back = Math.max(1, Math.round((near - far) / cell));
++  const [wide, deep] = [(right - left) / across, (near - far) / back];
++  for (let row = 0; row < back; row += 1) {
++    for (let column = 0; column < across; column += 1) {
++      if (random() > share) {
++        continue;
++      }
++      const [x0, z0] = [left + column * wide, far + row * deep];
++      const own = like(look, { a: look.a * (0.55 + 0.6 * random()) });
++      const rings = 1 + Math.floor(random() * 2.6);
++      for (let ring = 0; ring < rings; ring += 1) {
++        const inset = 0.14 + ring * 0.26 + 0.05 * random();
++        const [l, r, f, n] = [x0 + inset, x0 + wide - inset, z0 + inset, z0 + deep - inset];
++        if (r - l < 0.2 || n - f < 0.2) {
++          break;
++        }
++        const thick = 0.045 + 0.06 * random() * random();
++        const open = Math.floor(random() * 5);
++        if (open !== 0) {
++          line(l, f, r, f, thick, own);
++        }
++        if (open !== 1) {
++          line(r, f, r, n, thick, own);
++        }
++        if (open !== 2) {
++          line(l + (r - l) * 0.4 * random(), n, r, n, thick, own);
++        }
++        if (open !== 3) {
++          line(l, f, l, f + (n - f) * (0.4 + 0.6 * random()), thick, own);
++        }
++      }
++      // On to the next one.
++      if (random() < 0.6) {
++        const spot = z0 + deep * (0.2 + 0.6 * random());
++        line(x0 + wide * 0.6, spot, Math.min(right - 0.1, x0 + wide * 1.4), spot, 0.05, own);
++      }
++    }
++  }
++}
++
++// A box with its own foot, from [left, right, far, near, foot, top].
++export function boxAt(works, [left, right, far, near, foot, top], seed, look, options) {
++  works.at([(left + right) / 2, foot, (far + near) / 2], 0, () => {
++    vexBlock(works, [right - left, top - foot, near - far], seed, look, options);
++  });
++}
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-look.js b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
+index dcdeb2c..e0af62b 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-look.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-look.js
+@@ -8,12 +8,13 @@
+ // solid thing: each corner says what it is made of (KIND).
+ //
+ // There is no sun. The milk shines from below, a pale light falls on the left side
+-// of the prow, golden light comes down in the hall, and blue daylight in the ice.
++// of the prow, golden light falls on the hall by the gateway and leaves the rest of it
++// dark, the chasm is lit by its milk, and blue daylight comes into the ice.
+ 
+ import { seededRandom } from "../../fishing/fish-models.js";
+ import { CORNER_NOISE_GLSL, makeCornerNumbers } from "../../fishing/corner-noise.js";
+ import { makeTilingNoise } from "./sunken-lair-around-look.js";
+-import { smooth } from "./well-of-infinitude-around-plan.js";
++import { ICE_BACK, ICE_UP, smooth } from "./well-of-infinitude-around-plan.js";
+ 
+ // What a, b and c mean for each:
+ //   rock    a how far outside, b how icy, c 1 where its back is seen from outside
+@@ -344,16 +345,50 @@ export async function makeSurfaces(THREE, quality, breathe) {
+ /* ------------------------------------------------------------------ */
+ 
+ // What everything here is seen through: a pale green haze over the milk that turns
+-// to amber and then to dark brown higher up, gold dust in the hall, clear blue air in
+-// the ice and thin cold air outside.
++// to amber and then to dark brown higher up; brown air in the hall that glows gold and
++// green only towards the gateway; pale mist in the chasm; violet air in the ice, and
++// thin cold air outside.
+ export const AIR_GLSL = `
+ uniform float uAir;
+ uniform float uCameraOut;
+ uniform vec3 uOutsideAir;
+ uniform float uCloudy;
+ uniform float uFlash;
+-float hallAt(vec3 world) { return smoothstep(30.0, 42.0, world.z) * (1.0 - smoothstep(82.0, 96.0, world.z)); }
+-float iceAt(vec3 world) { return smoothstep(84.0, 100.0, world.z); }
++float hallAt(vec3 world) { return smoothstep(30.0, 42.0, world.z) * (1.0 - smoothstep(102.0, 113.0, world.z)); }
++float iceAt(vec3 world) { return smoothstep(131.0, 144.0, world.z); }
++float chasmAt(vec3 world) { return smoothstep(102.0, 113.0, world.z) * (1.0 - smoothstep(131.0, 144.0, world.z)); }
++// How near the milk in the hall is: along the west, in the pool, at the rock's foot.
++float hallMilk(vec3 world) {
++  float west = smoothstep(-6.0, -13.0, world.x);
++  vec2 toPool = max(abs(world.xz - vec2(12.0, 91.0)) - vec2(6.0, 8.0), 0.0);
++  float pool = 1.0 - smoothstep(0.0, 8.0, length(toPool));
++  float east = smoothstep(35.0, 43.0, world.x);
++  float south = smoothstep(89.0, 97.0, world.z) * smoothstep(8.0, 14.0, world.x);
++  return max(max(west, pool), max(east, south));
++}
++// Where the golden light by the gateway reaches.
++float gateGold(vec3 world) { return 1.0 - smoothstep(13.0, 40.0, length(world.xz - vec2(5.0, 51.0))); }
++// The hall's own haze: brown, pale green low over its milk, gold by the gateway, and
++// a glow of gold and green for whoever looks north through it.
++vec3 hallHaze(vec3 world) {
++  float up = world.y;
++  vec3 dark = vec3(0.098, 0.064, 0.036) * mix(1.0, 0.5, smoothstep(12.0, 46.0, up));
++  dark = mix(dark, vec3(0.200, 0.262, 0.160), hallMilk(world) * exp(-max(0.0, up) * 0.26));
++  dark += vec3(0.150, 0.096, 0.040) * gateGold(world) * (1.0 - 0.6 * smoothstep(10.0, 34.0, up));
++  vec3 way = normalize(world - cameraPosition + vec3(0.0, 0.0, 0.001));
++  float north = smoothstep(0.25, 0.95, -way.z) * (1.0 - smoothstep(66.0, 98.0, world.z));
++  vec3 lit = mix(vec3(0.50, 0.385, 0.185), vec3(0.36, 0.385, 0.205), smoothstep(6.0, 34.0, up));
++  lit *= 1.0 - 0.72 * smoothstep(24.0, 62.0, abs(world.x + 4.0)) - 0.25 * smoothstep(40.0, 80.0, up);
++  return mix(dark, lit, north);
++}
++// The chasm's: green and bright low over the milk, warm by the cleft, blue above. From
++// the tunnel one looks into a bright pale mist.
++vec3 chasmHaze(vec3 world) {
++  vec3 haze = mix(vec3(0.26, 0.40, 0.33), vec3(0.030, 0.044, 0.080), smoothstep(-1.0, 13.0, world.y));
++  haze += vec3(0.16, 0.115, 0.055) * smoothstep(122.0, 107.0, world.z) * smoothstep(20.0, 4.0, world.y);
++  vec3 pale = mix(vec3(0.52, 0.45, 0.27), vec3(0.54, 0.68, 0.58), smoothstep(9.0, 21.0, world.y));
++  return mix(haze, pale, 0.8 * smoothstep(130.0, 140.0, cameraPosition.z));
++}
+ vec3 hazeAt(vec3 world) {
+   float up = world.y;
+   vec3 low = mix(vec3(0.50, 0.60, 0.39), vec3(0.36, 0.345, 0.19), smoothstep(-1.0, 13.0, up));
+@@ -363,20 +398,21 @@ vec3 hazeAt(vec3 world) {
+   haze *= mix(vec3(1.02, 1.06, 1.08), vec3(0.76, 0.66, 0.56), smoothstep(-24.0, 50.0, world.x));
+   haze *= 1.0 - 0.60 * smoothstep(34.0, 88.0, length(vec2(world.x, max(0.0, world.z + 40.0) * 1.1)));
+   haze = mix(haze, vec3(dot(haze, vec3(0.34))) * vec3(0.92, 1.0, 0.80), 0.45 * uCloudy);
+-  vec3 gold = mix(vec3(0.50, 0.355, 0.165), vec3(1.02, 0.77, 0.40), smoothstep(1.0, 24.0, up) * (0.72 + 0.28 * smoothstep(-20.0, 14.0, world.x)));
+-  // Dimmer at the wall, where the light of the hall does not reach.
+-  gold *= mix(0.42, 1.0, smoothstep(33.0, 52.0, world.z));
+-  // From over the lake the gold of the hall is only a faint warmth beyond the wall.
+-  float isIn = smoothstep(-4.0, 34.0, cameraPosition.z);
+-  gold = mix(mix(haze, gold, 0.08), gold, isIn);
+-  haze = mix(haze, gold, hallAt(world));
+-  vec3 cold = mix(vec3(0.040, 0.085, 0.140), vec3(0.30, 0.40, 0.48), smoothstep(1.0, 15.0, up));
++  // From over the lake the hall is only a faint warmth beyond the wall; from the hall
++  // the air over the lake glows, so that the arms stand in it as pale shapes.
++  vec3 hall = mix(haze, hallHaze(world), smoothstep(-4.0, 34.0, cameraPosition.z));
++  float isIn = smoothstep(34.0, 44.0, cameraPosition.z);
++  haze = mix(haze, hallHaze(world), isIn * (1.0 - hallAt(world)));
++  haze = mix(haze, hall, hallAt(world));
++  haze = mix(haze, chasmHaze(world), chasmAt(world));
++  vec3 cold = mix(vec3(0.050, 0.066, 0.170), vec3(0.265, 0.270, 0.520), smoothstep(1.0, 14.0, up - 13.0));
+   haze = mix(haze, cold, iceAt(world));
+   return haze * (1.0 + 1.6 * uFlash * (1.0 - 0.75 * hallAt(world)));
+ }
+ float thickAt(vec3 world) {
+-  float thick = mix(0.0086, 0.0140, hallAt(world));
+-  return mix(thick, 0.0105, iceAt(world));
++  float thick = mix(0.0086, 0.0070, hallAt(world));
++  thick = mix(thick, 0.0100, chasmAt(world));
++  return mix(thick, 0.0115, iceAt(world));
+ }
+ vec3 throughAir(vec3 colour, vec3 world) {
+   vec3 way = world - cameraPosition;
+@@ -384,10 +420,14 @@ vec3 throughAir(vec3 colour, vec3 world) {
+   vec3 middle = cameraPosition + way * 0.6;
+   float thick = 0.5 * (thickAt(world) + thickAt(cameraPosition)) * uAir;
+   // The milk's own breath lies thick just over it.
+-  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - hallAt(world)) * (1.0 - iceAt(world));
++  float back = max(hallAt(world), max(chasmAt(world), iceAt(world)));
++  // Thicker for whoever looks north in the hall, and out of the tunnel's mouth.
++  thick *= 1.0 + 0.8 * smoothstep(0.3, 0.95, -way.z / max(away, 0.01)) * smoothstep(38.0, 52.0, cameraPosition.z) * (1.0 - smoothstep(110.0, 120.0, cameraPosition.z));
++  thick *= 1.0 + 3.2 * chasmAt(world) * smoothstep(130.0, 140.0, cameraPosition.z);
++  float nearMilk = exp(-max(0.0, world.y + 0.2) * 0.28) * (1.0 - back) * (1.0 - smoothstep(34.0, 44.0, cameraPosition.z));
+   float deep = away * thick + nearMilk * 0.42 * smoothstep(30.0, 90.0, away);
+   // Over the lake the air is clear for a good way and then closes quickly.
+-  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, max(hallAt(world), iceAt(world)))));
++  float share = 1.0 - exp(-pow(deep, mix(3.4, 1.25, back)));
+   vec3 inside = mix(colour, mix(hazeAt(world), hazeAt(middle), 0.45), share);
+   // Outside the air is thin, and as cold as the sky.
+   float thin = 1.0 - exp(-pow(away * 0.0034 * uAir, 1.3));
+@@ -469,12 +509,12 @@ float pulse(float number, float along) {
+ 
+ // Whether something of the Vex stands out in the canyon.
+ float outsideOf(vec3 world) {
+-  return smoothstep(149.0, 155.0, world.z);
++  return smoothstep(203.0, 209.0, world.z);
+ }
+ 
+ // The bright light that comes down into the ice cave from its right: how much of it
+ // a place gets.
+-const vec3 SHAFT_FROM = vec3(-18.0, 19.0, 123.0);
++const vec3 SHAFT_FROM = vec3(-18.0, ${(19 + ICE_UP).toFixed(2)}, ${(123 + ICE_BACK).toFixed(1)});
+ const vec3 SHAFT_WAY = vec3(0.675, -0.600, -0.429);
+ float shaftAt(vec3 world) {
+   vec3 from = world - SHAFT_FROM;
+@@ -485,7 +525,7 @@ float shaftAt(vec3 world) {
+ 
+ // The wet way through the cave: how far a place is from its middle.
+ float pathBy(vec3 world) {
+-  float z = world.z;
++  float z = world.z - ${ICE_BACK.toFixed(1)};
+   float middle = mix(3.0, 0.6, smoothstep(88.0, 104.0, z));
+   middle = mix(middle, -5.4, smoothstep(102.0, 118.0, z));
+   middle = mix(middle, 2.0, smoothstep(120.0, 140.0, z));
+@@ -497,7 +537,7 @@ float pathBy(vec3 world) {
+ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+   float hall = hallAt(vWorld);
+   float ice = iceAt(vWorld);
+-  float lake = max(0.0, 1.0 - hall - ice);
++  float lake = max(0.0, 1.0 - hall - ice - chasmAt(vWorld));
+   float height = max(0.0, vWorld.y + 0.2);
+   // Over the milk, and so much the less further onto the floor.
+   float overMilk = mix(1.0, 0.30, smoothstep(-13.0, 18.0, vWorld.z) * (1.0 - smoothstep(24.0, 42.0, abs(vWorld.x + 6.0))));
+@@ -522,14 +562,32 @@ vec3 lightAt(vec3 way, vec3 facing, float open, float outside) {
+   vec3 toWarm = vec3(-4.0, 15.0, 13.0) - vWorld;
+   float warmAway = length(toWarm);
+   float patchy = 0.45 + 0.55 * smoothstep(0.30, 0.72, noise(vWorld.xz * 0.055 + 7.0));
+-  light += (lake + 0.3 * hall) * vec3(0.80, 0.64, 0.51) * patchy * max(0.0, dot(way, toWarm / warmAway)) * (1.0 - smoothstep(10.0, 46.0, warmAway)) * (0.35 + 0.65 * open);
+-  // Gold from above in the hall, with shade between.
+-  float gold = 0.38 + 0.62 * smoothstep(0.32, 0.68, noise(vWorld.xz * 0.042 + vWorld.y * 0.02 + 3.0));
+-  light += hall * (mix(vec3(0.24, 0.175, 0.105), vec3(0.33, 0.25, 0.155), up) * open + vec3(3.5, 2.7, 1.65) * gold * max(0.0, dot(way, normalize(vec3(-0.34, 0.80, 0.30)))) * (0.3 + 0.7 * open));
+-  light += hall * vec3(0.30, 0.215, 0.12) * max(0.0, dot(way, vec3(0.0, 0.1, -1.0)));
+-  // Blue daylight through the ice.
+-  light += ice * (mix(vec3(0.045, 0.11, 0.18), vec3(0.13, 0.25, 0.36), up) * open + vec3(0.44, 0.66, 0.80) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
+-  light += ice * (1.0 - outside) * vec3(1.15, 1.62, 1.75) * shaftAt(vWorld) * (0.30 + 0.70 * max(0.0, dot(way, -SHAFT_WAY)));
++  light += lake * vec3(0.80, 0.64, 0.51) * patchy * max(0.0, dot(way, toWarm / warmAway)) * (1.0 - smoothstep(10.0, 40.0, warmAway)) * (0.35 + 0.65 * open);
++  // The hall: dim and brown, but by the gateway gold falls on it from high in the
++  // south-east, in patches with clear edges.
++  float isRock = step(vMark.x, 0.5);
++  float gold = gateGold(vWorld);
++  light += hall * mix(vec3(0.105, 0.078, 0.054), vec3(0.165, 0.122, 0.082), up) * open * (1.0 + 1.1 * isRock);
++  float hot = noise(vWorld.xz * 0.13 + vWorld.y * 0.05 + 3.0) * 0.62 + noise(vWorld.xz * 0.37 + vWorld.y * 0.11) * 0.38;
++  hot = 0.10 + 0.90 * smoothstep(0.47, 0.545, hot);
++  vec3 goldWay = normalize(vec3(0.34, 0.70, 0.52));
++  light += hall * vec3(4.9, 3.45, 1.80) * gold * hot * max(0.0, dot(way, goldWay)) * smoothstep(-0.05, 0.25, dot(facing, goldWay)) * (0.35 + 0.65 * open);
++  light += hall * vec3(0.44, 0.30, 0.155) * gold * (0.35 + 0.65 * max(0.0, dot(way, vec3(0.25, 0.1, 0.95)))) * open;
++  // A little of the glow over the lake comes over the wall.
++  light += hall * vec3(0.20, 0.16, 0.085) * max(0.0, dot(way, vec3(0.0, 0.35, -0.93))) * open;
++  // Its milk lights all that stands in it or beside it from below.
++  light += hall * vec3(0.92, 1.24, 0.92) * hallMilk(vWorld) * exp(-height / 4.2) * (0.25 + 0.75 * smoothstep(0.75, -0.35, way.y)) * (0.4 + 0.6 * open);
++  // The chasm: milk below, a warm glow from the cleft, blue from the ice above.
++  float chasm = chasmAt(vWorld);
++  light += chasm * vec3(0.66, 1.02, 0.84) * exp(-height / 5.0) * (0.22 + 0.78 * smoothstep(0.8, -0.3, way.y)) * (0.4 + 0.6 * open);
++  light += chasm * mix(vec3(0.105, 0.110, 0.130), vec3(0.170, 0.190, 0.250), up) * open;
++  light += chasm * vec3(0.30, 0.44, 0.78) * max(0.0, dot(way, vec3(0.0, 0.35, 0.93))) * smoothstep(2.0, 18.0, vWorld.y) * open;
++  light += chasm * vec3(1.25, 0.86, 0.44) * max(0.0, dot(way, normalize(vec3(0.45, 0.35, -0.80)))) * smoothstep(4.0, 12.0, vWorld.y) * open;
++  light += chasm * vec3(1.0, 0.70, 0.36) * exp(-length((vWorld - vec3(2.5, 1.0, 111.0)) * vec3(0.24, 0.3, 0.13))) * (0.3 + 0.7 * open);
++  // Blue daylight through the ice, and a violet shimmer higher up.
++  light += ice * (mix(vec3(0.034, 0.062, 0.135), vec3(0.085, 0.150, 0.290), up) * open + vec3(0.32, 0.46, 0.76) * max(0.0, dot(way, normalize(vec3(0.25, 0.75, 0.6)))) * smoothstep(0.40, 0.70, noise(vWorld.xz * 0.075 + 2.0)) * (0.3 + 0.7 * open));
++  light += ice * (1.0 - outside) * vec3(0.20, 0.16, 0.42) * smoothstep(5.0, 15.0, height - 13.0) * open;
++  light += ice * (1.0 - outside) * vec3(1.05, 1.45, 1.80) * shaftAt(vWorld) * (0.30 + 0.70 * max(0.0, dot(way, -SHAFT_WAY)));
+   // Under the open sky.
+   vec3 day = mix(vec3(0.050, 0.062, 0.110), vec3(0.105, 0.130, 0.205), up) * open + vec3(0.40, 0.41, 0.56) * max(0.0, dot(way, normalize(vec3(0.42, 0.45, 0.62)))) * open;
+   light = mix(light, day, outside);
+@@ -602,6 +660,15 @@ void main() {
+     // Rock: dark and brown, paler on its edges.
+     vec3 stone = mix(ink(60.0, 49.0, 41.0), ink(108.0, 90.0, 73.0), smoothstep(0.30, 0.72, broad)) * (0.40 + 1.15 * light);
+     stone = mix(stone, stone.ggg * vec3(0.92, 1.02, 1.16), 0.55 * max(outside, iceAt(vWorld)));
++    // Behind the tall wall it is darker still, with pale veins and black cracks.
++    float deepIn = max(hallAt(vWorld), chasmAt(vWorld)) * step(kind, 0.5) * (1.0 - outside);
++    vec2 veinAt = vec2(vWorld.x * 0.8 + vWorld.z * 0.62, vWorld.y * 0.72 + vWorld.x * 0.3);
++    float vein = abs(noise(veinAt * 0.21 + broad * 1.4) - 0.5);
++    float finerVein = abs(noise(veinAt.yx * 0.62 + broad * 2.0 + 7.0) - 0.5);
++    float veins = smoothstep(0.022, 0.0, vein) + 0.6 * smoothstep(0.030, 0.0, finerVein) * smoothstep(0.42, 0.62, noise(veinAt * 0.11 + 5.0));
++    stone = mix(stone, stone * vec3(0.92, 0.90, 0.92), deepIn);
++    stone = mix(stone, ink(118.0, 128.0, 136.0) * (0.5 + 0.8 * light), deepIn * clamp(veins, 0.0, 1.0) * 0.62);
++    stone *= 1.0 - deepIn * 0.55 * smoothstep(0.05, 0.022, vein) * smoothstep(0.018, 0.034, vein);
+     // Ice: blue where it is clear, white where it is frosted, with dark dirt in it.
+     float frost = smoothstep(0.34, 0.74, light + 0.35 * facing.y + (broad - 0.5) * 0.5);
+     vec3 frozen = mix(ink(66.0, 96.0, 126.0), ink(158.0, 176.0, 192.0), frost);
+@@ -636,9 +703,11 @@ void main() {
+     float snow = smoothstep(0.55, 0.86, facing.y + (light - 0.5) * 0.5 + (broad - 0.5) * 0.3) * max(outside, vMark.w * step(0.5, kind));
+     colour = mix(colour, mix(ink(186.0, 200.0, 212.0), ink(140.0, 172.0, 182.0), isSmooth * (1.0 - outside)) * (0.70 + 0.4 * light), snow * 0.8);
+     // Where the snow is blown off the floor of the cave the ice is dark and wet.
+-    float bare = iceAt(vWorld) * step(0.5, kind) * step(kind, 1.5) * (1.0 - outside) * smoothstep(0.72, 0.9, facing.y) * smoothstep(4.4, 3.2, pathBy(vWorld) + (light - 0.5) * 2.0);
+-    float crackle = abs(noise(vWorld.xz * 0.34 + 2.0) - 0.5);
+-    vec3 wetIce = mix(ink(8.0, 44.0, 50.0), ink(26.0, 82.0, 88.0), smoothstep(0.35, 0.7, noise(vWorld.xz * 0.5))) * (0.55 + 0.45 * smoothstep(0.0, 0.02, crackle));
++    float bare = iceAt(vWorld) * step(0.5, kind) * step(kind, 1.5) * (1.0 - outside) * smoothstep(0.72, 0.9, facing.y) * smoothstep(7.6, 5.6, pathBy(vWorld) + (light - 0.5) * 3.0);
++    vec2 bent = vWorld.xz + 1.6 * vec2(noise(vWorld.xz * 0.5), noise(vWorld.zx * 0.5 + 9.0));
++    float crackle = min(abs(noise(bent * 0.30 + 2.0) - 0.5), 1.5 * abs(noise(bent.yx * 0.47 + 6.0) - 0.5));
++    vec3 wetIce = mix(ink(24.0, 48.0, 84.0), ink(70.0, 116.0, 160.0), smoothstep(0.30, 0.72, noise(vWorld.xz * 0.5) * 0.6 + light * 0.4));
++    wetIce = mix(wetIce, ink(168.0, 200.0, 222.0), 0.85 * smoothstep(0.034, 0.004, crackle) * smoothstep(0.30, 0.55, noise(vWorld.xz * 0.21 + 4.0)));
+     colour = mix(colour, wetIce, bare * 0.95);
+     // Water stands on it in small ripples that catch the light.
+     vec3 rippled = normalize(vec3((noise(vWorld.xz * 8.3) - 0.5) + 0.7 * (noise(vWorld.xz * 2.1) - 0.5), 4.2, (noise(vWorld.zx * 9.1 + 5.0) - 0.5) + 0.7 * (noise(vWorld.zx * 2.3) - 0.5)));
+@@ -647,7 +716,7 @@ void main() {
+     // Light goes a little way into it.
+     glow = ink(96.0, 146.0, 200.0) * cover * vMark.z * step(0.5, kind) * step(kind, 1.5) * (0.05 + 0.25 * pow(max(1.0 - abs(dot(facing, toEye)), 0.0), 2.0)) * mix(0.35, 1.0, max(iceAt(vWorld) * (1.0 - 0.55 * outside), 0.4 * outside));
+     glow *= 1.0 - 0.85 * bare;
+-    glow += vec3(0.62, 0.92, 0.98) * bare * spark * 2.2;
++    glow += vec3(0.62, 0.86, 1.05) * bare * spark * 1.8;
+     shine = cover * mix(0.55, 0.16, within) + bare * 0.55;
+     float wet = smoothstep(1.6, 0.0, vWorld.y + (light - 0.5) * 1.6) * (1.0 - outside) * (1.0 - iceAt(vWorld));
+     colour = mix(colour, vec3(0.50, 0.54, 0.44), wet * 0.45);
+@@ -709,6 +778,8 @@ void main() {
+     float joint = smoothstep(0.492, 0.498, abs(fract(vPlace.x / 4.6 + 0.5) - 0.5));
+     colour *= 1.0 - 0.7 * joint;
+     way = normalize(way + 0.16 * vec3(noise(vWorld.xz * 2.3) - 0.5, 0.0, noise(vWorld.zx * 2.1 + 9.0) - 0.5));
++    // In the hall their feet lie in the light and their tops are nearly black.
++    colour *= mix(1.0, mix(1.35, 0.42, smoothstep(0.5, 3.0, vWorld.y)), hallAt(vWorld));
+     shine = 0.95;
+   } else if (kind < 5.5) {
+     colour = vec3(0.0);
+@@ -763,7 +834,7 @@ void main() {
+     vec3 mirrored = mix(hazeAt(vWorld + bounced * 26.0), vec3(0.20, 0.27, 0.36), outside) * open;
+     float grazing = 0.05 + 0.95 * pow(max(1.0 - max(0.0, dot(way, toEye)), 0.0), 4.0);
+     shown += mirrored * grazing * shine * mix(vec3(1.0), colour * 5.0 + 0.25, 0.6);
+-    vec3 lampWay = normalize(mix(vec3(-0.25, 0.75, 0.60), vec3(-0.34, 0.80, 0.30), hallAt(vWorld)));
++    vec3 lampWay = normalize(mix(vec3(-0.25, 0.75, 0.60), vec3(0.34, 0.70, 0.52), hallAt(vWorld)));
+     float gleam = pow(max(0.0, dot(way, normalize(toEye + lampWay))), 24.0);
+     shown += colour * gleam * shine * 1.9 * open * (1.0 - outside) * (1.0 - 0.7 * iceAt(vWorld));
+   }
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-machine.js b/main-site/js/explore/ponds/well-of-infinitude-around-machine.js
+new file mode 100644
+index 0000000..bf05648
+--- /dev/null
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-machine.js
+@@ -0,0 +1,231 @@
++// Explore: the Vex machines of the Well of Infinitude (see
++// well-of-infinitude-around.js), and the curved ribs that stand beside them. A
++// machine is a tall case in a gilded frame. In its upper half two golden plates leave
++// a dark shape like a keyhole between them, below that is a plate with two round
++// holes, and small gilded cylinders stand on its top.
++
++import { seededRandom } from "../../fishing/fish-models.js";
++import { KIND } from "./well-of-infinitude-around-look.js";
++import { like } from "./sunken-lair-around-shapes.js";
++import { CREAM_LIGHT, boxAt, faceTo, flatOn, lightDashes } from "./well-of-infinitude-around-lines.js";
++import { PLATES, finest, plateOn, vexBlock } from "./well-of-infinitude-around-vex.js";
++
++const CASE = like(PLATES, { a: 0.14, tint: [0.72, 0.64, 0.56] });
++export const GILT = like(PLATES, { a: 0.05, b: 0.95, tint: [1.12, 1.02, 0.82] });
++const HOLLOW = { kind: KIND.pipe, a: 0.05, b: 0, c: 0, tint: [0.42, 0.44, 0.4], ao: 0.7 };
++
++// The shape between the golden plates, from its foot (0) to its top (1): how far each
++// plate's inner edge is from the middle, as a share of half the inside.
++const KEYHOLE = [[0, 0.8], [0.09, 0.78], [0.2, 0.26], [0.68, 0.24], [0.76, 0.46], [0.9, 0.46], [1, 0.3]];
++
++// The upper half with the keyhole, on a face whose middle is at `at`.
++function buildKeyhole(works, face, half, foot, head) {
++  const high = head - foot;
++  flatOn(works, face, -half, foot, half, head, 0.02, HOLLOW);
++  for (const side of [-1, 1]) {
++    for (let step = 0; step < KEYHOLE.length - 1; step += 1) {
++      const [from, inner] = KEYHOLE[step];
++      const [to, nextInner] = KEYHOLE[step + 1];
++      const outer = half * 0.93;
++      const corners = [[inner * half, foot + from * high], [outer, foot + from * high], [outer, foot + to * high], [nextInner * half, foot + to * high]];
++      let ordered = corners;
++      if (side < 0) {
++        ordered = [corners[1], corners[0], corners[3], corners[2]].map(([along, up]) => {
++          return [-along, up];
++        });
++      }
++      plateOn(works, face, ordered, 0.2, GILT, 0.12);
++    }
++    // A worn groove down each plate.
++    flatOn(works, face, side * half * 0.68 - 0.04, foot + high * 0.24, side * half * 0.68 + 0.04, foot + high * 0.66, 0.212, like(HOLLOW, { tint: [0.6, 0.5, 0.36] }));
++  }
++  // The round knob in its head and the ring round it.
++  const place = (up, out) => {
++    return [0, 1, 2].map((axis) => {
++      return face.at[axis] + face.up[axis] * up + face.out[axis] * out;
++    });
++  };
++  const middle = foot + high * 0.83;
++  works.pole(place(middle, 0.04), place(middle, 0.3), half * 0.34, half * 0.3, 14, like(HOLLOW, { a: 0.3, tint: [0.75, 0.72, 0.62] }));
++  works.pole(place(middle, 0.3), place(middle, 0.36), half * 0.17, half * 0.17, 10, like(GILT, { tint: [0.7, 0.66, 0.5] }));
++}
++
++// The plate with the two round holes.
++function buildMask(works, face, half, foot, high) {
++  const wide = half * 0.72;
++  const look = like(GILT, { b: 0.5, tint: [0.82, 0.72, 0.58] });
++  plateOn(works, face, [[-wide * 0.7, foot], [wide * 0.7, foot], [wide, foot + high * 0.4], [-wide, foot + high * 0.4]], 0.34, look, 0.2);
++  plateOn(works, face, [[-wide, foot + high * 0.4], [wide, foot + high * 0.4], [wide * 0.86, foot + high], [-wide * 0.86, foot + high]], 0.34, look, 0.2);
++  for (const side of [-1, 1]) {
++    const spot = [0, 1, 2].map((axis) => {
++      return face.at[axis] + face.right[axis] * side * wide * 0.42 + face.up[axis] * (foot + high * 0.46);
++    });
++    const out = (far) => {
++      return spot.map((value, axis) => {
++        return value + face.out[axis] * far;
++      });
++    };
++    works.pole(out(0.2), out(0.37), high * 0.17, high * 0.17, 12, look);
++    works.pole(out(0.37), out(0.385), high * 0.12, high * 0.12, 12, like(HOLLOW, { tint: [0.16, 0.15, 0.14] }));
++  }
++}
++
++// A machine that looks to the south (+z) at yaw 0. `at` is the middle of its foot;
++// `cap` puts a plain box this high on it instead of the cylinders.
++export function buildMachine(works, at, yaw, { high = 10, wide = 4.5, deep = 3, seed = 1, specks = 0, cap = 0, hasPipes = false, tint = [1, 1, 1] } = {}) {
++  const random = seededRandom(seed * 53);
++  const look = like(CASE, { tint: CASE.tint.map((part, axis) => {
++    return part * tint[axis];
++  }) });
++  const half = wide / 2;
++  const front = deep / 2;
++  works.at(at, yaw, () => {
++    // The case is a stack of three, so that its back is stepped like a tower.
++    const parts = [[0, 0.42, 1, 1], [0.42, 0.3, 0.94, 0.9], [0.72, 0.24, 0.98, 1.04]];
++    parts.forEach(([from, part, across, back], index) => {
++      works.at([0, high * from, -(back - 1) * deep * 0.5], 0, () => {
++        vexBlock(works, [wide * across, high * part + 0.02, deep * back], seed * 5 + index, look, { sides: ["back", "right", "left", "top"], smallest: finest(works, 0.95), deepest: 0.24, bare: 0.05, dressing: 0.7 });
++      });
++    });
++    if (specks > 0) {
++      lightDashes(works, faceTo("north", [half, 0, -front]), wide, high * 0.92, specks, seed + 3, 0.27);
++      lightDashes(works, faceTo("east", [half, 0, front]), deep, high * 0.92, Math.ceil(specks * 0.5), seed + 4, 0.27);
++      lightDashes(works, faceTo("west", [-half, 0, -front]), deep, high * 0.92, Math.ceil(specks * 0.5), seed + 5, 0.27);
++    }
++    const face = faceTo("south", [0, 0, front + 0.02]);
++    // Blocks at its foot, the plate with the holes, the keyhole.
++    for (let block = 0; block < 5; block += 1) {
++      const left = -half * 0.94 + (block * wide * 0.94) / 5;
++      const top = high * (0.13 + 0.09 * random());
++      plateOn(works, face, [[left, 0.05], [left + wide * 0.17, 0.05], [left + wide * 0.17, top], [left, top]], 0.24 + 0.3 * random(), like(look, { a: 0.06, b: 0.2, tint: [0.86, 0.72, 0.6] }), 0.1);
++    }
++    buildMask(works, face, half, high * 0.235, high * 0.15);
++    buildKeyhole(works, face, half * 0.86, high * 0.4, high * 0.925);
++    // The frame: a rod up each edge and over the top, with clamps on it.
++    const rod = wide * 0.032;
++    for (const depth of [front + 0.14, front * 0.3]) {
++      const x = half + 0.1;
++      works.tube([[-x, 0, depth], [-x, high * 0.93, depth], [-x + 0.12, high * 0.965, depth], [-x + 0.42, high * 0.985, depth], [x - 0.42, high * 0.985, depth], [x - 0.12, high * 0.965, depth], [x, high * 0.93, depth], [x, 0, depth]], rod, 7, GILT);
++    }
++    for (const side of [-1, 1]) {
++      for (const up of [0.03, 0.4, 0.66, 0.9]) {
++        works.at([side * (half + 0.1), high * up, front * 0.65], 0, () => {
++          works.block([0.34, 0.28, front * 0.7 + 0.5], like(look, { a: 0.03, b: 0.4, tint: [0.8, 0.72, 0.6] }), { bevel: 0.04 });
++        });
++      }
++      // A box at its foot.
++      works.at([side * (half + 0.42), 0, front * 0.5], 0, () => {
++        works.block([0.7, high * 0.11, deep * 0.5], like(look, { a: 0.05, b: 0.25 }), { bevel: 0.07 });
++      });
++      if (hasPipes) {
++        works.pole([side * (half + 0.75), 0, front + 0.35], [side * (half + 0.75), high * 1.06, front + 0.35], 0.2, 0.2, 9, like(GILT, { b: 0.5, tint: [0.82, 0.72, 0.56] }));
++        works.pole([side * (half + 0.75), high * 1.06, front + 0.35], [side * (half + 0.75), high * 1.09, front + 0.35], 0.28, 0.2, 9, GILT);
++      }
++    }
++    if (cap > 0) {
++      buildCap(works, wide, deep, high, cap, look);
++      return;
++    }
++    // On its top: small gilded cylinders, the middle one with a domed cap.
++    for (const [x, tall, thick] of [[-0.42, 0.62, 0.22], [0.42, 0.62, 0.22], [0, 0.8, 0.27]]) {
++      works.at([x * wide * 0.4, high * 0.96, front * 0.4], 0, () => {
++        works.lathe([[thick, 0], [thick, tall], [thick * 1.12, tall + 0.03], [thick * 0.9, tall + 0.18], [thick * 0.45, tall + 0.3], [0.02, tall + 0.34]], 12, GILT);
++      });
++    }
++    works.at([0, high * 0.96, front * 0.4], 0, () => {
++      works.block([wide * 0.62, 0.2, deep * 0.42], like(look, { a: 0.05, b: 0.4 }), { bevel: 0.05 });
++    });
++  });
++}
++
++// The plain box on top of a machine, with a rim, bolts and one golden side that looks
++// to the west.
++function buildCap(works, wide, deep, high, cap, look) {
++  const foot = high * 0.97;
++  works.at([0, foot, 0], 0, () => {
++    works.block([wide + 0.5, cap, deep + 0.5], like(look, { a: 0.16, b: 0.12, tint: [0.86, 0.72, 0.6] }), { bevel: 0.1 });
++  });
++  const [x, z] = [(wide + 0.5) / 2, (deep + 0.5) / 2];
++  const west = faceTo("west", [-x, foot, -z]);
++  plateOn(works, west, [[0.22, 0.2], [z * 2 - 0.22, 0.2], [z * 2 - 0.22, cap - 0.22], [0.22, cap - 0.22]], 0.07, like(GILT, { a: 0.1, b: 0.8, tint: [1.2, 1.02, 0.78] }), 0.2);
++  plateOn(works, west, [[0.5, cap - 0.62], [1.5, cap - 0.62], [1.5, cap - 0.4], [0.5, cap - 0.4]], 0.14, like(look, { a: 0.03, tint: [0.7, 0.66, 0.6] }), 0.1);
++  // The rim round its top, bright where hands and feet have worn it.
++  const top = foot + cap;
++  for (const [size, place] of [[[wide + 0.3, 0.09, 0.16], [0, top, z - 0.18]], [[wide + 0.3, 0.09, 0.16], [0, top, -z + 0.18]], [[0.16, 0.09, deep + 0.3], [x - 0.18, top, 0]], [[0.16, 0.09, deep + 0.3], [-x + 0.18, top, 0]]]) {
++    works.at(place, 0, () => {
++      works.block(size, like(GILT, { b: 0.6, tint: [1, 0.84, 0.64] }), { bevel: 0.03 });
++    });
++  }
++  // An upright pipe with a small domed cap at its edge.
++  works.at([wide * 0.5 + 0.55, 0, deep * 0.5 + 0.2], 0, () => {
++    works.lathe([[0.3, 0], [0.3, top - 0.7], [0.44, top - 0.66], [0.44, top - 0.3], [0.36, top - 0.26], [0.4, top - 0.1], [0.3, top + 0.16], [0.12, top + 0.28], [0.02, top + 0.3]], 12, like(GILT, { b: 0.7, tint: [0.96, 0.84, 0.64] }));
++  });
++}
++
++// One tall rib: a thin board that stands on its edge and bends backwards (-z) on its
++// way up. Both its broad sides have a long dark slot between gilded edges.
++function buildRib(works, at, yaw, { high = 7.6, deep = 1.35, lean = 2 } = {}) {
++  const rows = [7, 10, 16][works.detail];
++  const half = 0.19;
++  const board = like(PLATES, { a: 0.08, tint: [0.62, 0.53, 0.44] });
++  // A place on it: `share` of the way up, `aside` from its middle, `back` from its
++  // front edge as a share of its depth.
++  const placeAt = (share, aside, back) => {
++    const up = (high * Math.sin(share * 0.95)) / Math.sin(0.95);
++    const own = deep * (0.86 + 0.34 * Math.sin(share * 2.6));
++    return [aside, up + back * own * 0.42 * share, -lean * share * share - back * own];
++  };
++  // A band that runs up one of its sides, or up its edges where from and to are alike.
++  const band = (side, low, top, from, to, out, look, steps) => {
++    for (let step = 0; step < steps; step += 1) {
++      const [one, two] = [low + ((top - low) * step) / steps, low + ((top - low) * (step + 1)) / steps];
++      const aside = side * (half + out);
++      let [near, far] = [from, to];
++      if (side < 0) {
++        [near, far] = [to, from];
++      }
++      works.face([placeAt(one, aside, near), placeAt(one, aside, far), placeAt(two, aside, far), placeAt(two, aside, near)], look, [[near * deep, one * high], [far * deep, one * high], [far * deep, two * high], [near * deep, two * high]]);
++    }
++  };
++  works.at(at, yaw, () => {
++    const dark = like(HOLLOW, { tint: [0.3, 0.27, 0.24] });
++    for (const side of [-1, 1]) {
++      band(side, 0, 1, 0, 1, 0, board, rows);
++      band(side, 0.2, 0.9, 0.34, 0.68, 0.012, dark, rows);
++      band(side, 0.18, 0.92, 0.25, 0.34, 0.05, GILT, rows);
++      band(side, 0.18, 0.92, 0.68, 0.77, 0.05, GILT, rows);
++      band(side, 0.9, 0.945, 0.27, 0.75, 0.05, GILT, 1);
++      band(side, 0.17, 0.2, 0.27, 0.75, 0.05, GILT, 1);
++      band(side, 0.02, 0.99, 0.01, 0.055, 0.02, like(GILT, { b: 0.7 }), Math.ceil(rows / 2));
++    }
++    // Its front and back edges and its top.
++    for (let step = 0; step < rows; step += 1) {
++      const [one, two] = [step / rows, (step + 1) / rows];
++      const spots = [[0, one * high], [half * 2, one * high], [half * 2, two * high], [0, two * high]];
++      works.face([placeAt(one, -half, 0), placeAt(one, half, 0), placeAt(two, half, 0), placeAt(two, -half, 0)], like(GILT, { a: 0.12, b: 0.45, tint: [0.9, 0.78, 0.6] }), spots);
++      works.face([placeAt(one, half, 1), placeAt(one, -half, 1), placeAt(two, -half, 1), placeAt(two, half, 1)], board, spots);
++    }
++    works.face([placeAt(1, -half, 0), placeAt(1, half, 0), placeAt(1, half, 1), placeAt(1, -half, 1)], board);
++    works.at([0, -0.1, -deep * 0.5], 0, () => {
++      works.block([half * 3, 0.7, deep * 1.25], like(board, { tint: [0.7, 0.62, 0.52] }), { bevel: 0.08 });
++    });
++  });
++}
++
++// A row of ribs side by side, `gap` metres apart, along the row's own x.
++export function buildRibs(works, at, yaw, count, gap, options = {}) {
++  works.at(at, yaw, () => {
++    for (let rib = 0; rib < count; rib += 1) {
++      const aside = (rib - (count - 1) / 2) * gap;
++      let high = 7.7;
++      if (options.high !== undefined) {
++        high = options.high;
++      }
++      buildRib(works, [aside, 0, 0], 0, Object.assign({}, options, { high: high * (1 - 0.05 * (rib % 3)) }));
++    }
++    // The rail they stand on, with light under it.
++    const long = count * gap;
++    boxAt(works, [-long / 2, long / 2, -1.9, 0.5, -0.4, 0.16], 9, like(PLATES, { a: 0.06, tint: [0.6, 0.54, 0.48] }), { sides: ["front", "top"], smallest: 0.9, deepest: 0.08 });
++    flatOn(works, faceTo("south", [0, 0, 0.5]), -long / 2, 0.02, long / 2, 0.07, 0.12, CREAM_LIGHT);
++  });
++}
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-plan.js b/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
+index b90868f..95e7f29 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-plan.js
+@@ -15,9 +15,9 @@ export const MIDDLE = { x: 0, z: -28 };
+ // The foot of the cavern's wall: [x, z, how high the wall goes before it bends into
+ // the roof].
+ const WALL = [
+-  [0, 88, 27], [16, 87, 27], [30, 80, 28], [40, 66, 30], [45, 48, 32], [53, 30, 36], [66, 10, 41], [78, -16, 45], [86, -46, 48], [86, -78, 50],
++  [2.5, 101, 34], [14, 100, 34], [30, 97, 35], [44, 88, 36], [50, 70, 37], [51, 48, 37], [54, 30, 38], [66, 10, 41], [78, -16, 45], [86, -46, 48], [86, -78, 50],
+   [74, -108, 50], [50, -130, 50], [18, -142, 50], [-16, -142, 50], [-50, -128, 50], [-76, -104, 50], [-88, -74, 49], [-86, -42, 47], [-76, -14, 44],
+-  [-63, 10, 40], [-52, 30, 36], [-44, 48, 32], [-40, 66, 30], [-28, 80, 28], [-14, 87, 27],
++  [-63, 10, 40], [-53, 30, 38], [-46, 48, 36], [-43, 68, 35], [-37, 86, 34], [-24, 98, 34], [-10, 101, 34],
+ ];
+ // The top of the roof over the lake.
+ export const ROOF_TOP = 88;
+@@ -77,12 +77,45 @@ export function roofAt(bend, share) {
+ /* The way out                                                          */
+ /* ------------------------------------------------------------------ */
+ 
+-// The passage through the ice behind the hall: [x, height of its floor, z, radius].
++// The cave in the ice and the canyon behind it were first measured on the hall's own
++// level. This is how much further back and higher up they really lie: one comes out
++// high over the chasm behind the hall and drops down into it.
++export const ICE_BACK = 54;
++export const ICE_UP = 13.65;
++
++// The passage through the ice: [x, height of its floor, z, radius]. It begins as a
++// round mouth in the chasm's wall.
+ export const PASSAGE = [
+-  [3, 0.35, 80, 8.4], [3, 0.5, 89, 7.6], [2, 1.0, 97, 6.4], [-2, 1.9, 107, 8.6], [-5, 2.8, 118, 13.5], [-3, 3.8, 130, 11.5], [2, 4.6, 140, 7.6], [4, 5.2, 149, 7.2], [4.4, 5.4, 154, 7.8],
++  [3, 14, 133.4, 5.4], [3, 14.05, 142, 5.6], [2, 14.65, 151, 6.2], [-2, 15.55, 161, 8.6], [-5, 16.45, 172, 13.5], [-3, 17.45, 184, 11.5], [2, 18.25, 194, 7.6], [4, 18.85, 203, 7.2], [4.4, 19.05, 208, 7.8],
+ ];
+ // Where the canyon outside begins and ends, how wide it is and where its floor lies.
+-export const CANYON = { x: 5, from: 150, to: 206, half: 9, floor: 5.4 };
++export const CANYON = { x: 5, from: 204, to: 260, half: 9, floor: 19.05 };
++
++// The chasm between the hall and the ice: a deep pit in the rock with milk at its
++// bottom. Its middle, half its width and depth, and where its roof lies.
++export const CHASM = { x: 2, z: 121.5, wide: 14, deep: 13.4, wall: 27, top: 37 };
++// The cleft that leads from it into the hall: a crack between two leaning rocks.
++export const CLEFT = { x: 2.5, half: 2.6, from: 96, to: 110, top: 25 };
++
++// How far the chasm's wall is from its middle, on the way `turn`.
++export function chasmReach(turn) {
++  const across = Math.pow(Math.abs(Math.sin(turn)) / CHASM.wide, 3);
++  const back = Math.pow(Math.abs(Math.cos(turn)) / CHASM.deep, 3);
++  return Math.pow(across + back, -1 / 3);
++}
++
++// How far inside the chasm a place is, in metres; below 0 it is in the rock.
++export function inChasmBy(x, y, z) {
++  const [across, back] = [x - CHASM.x, z - CHASM.z];
++  const side = chasmReach(Math.atan2(across, back)) - Math.hypot(across, back);
++  return Math.min(side, CHASM.top - y);
++}
++
++// The same for the cleft, which leans a little to the left on its way up.
++export function inCleftBy(x, y, z) {
++  const lean = CLEFT.x - 0.05 * Math.max(0, y);
++  return Math.min(CLEFT.half - Math.abs(x - lean), CLEFT.top - y, z - CLEFT.from, CLEFT.to - z);
++}
+ 
+ // The passage at a z: { x, floor, radius }.
+ export function passageAt(z) {
+@@ -124,12 +157,12 @@ export function hillAt(x, z) {
+   height += (0.5 - ridge) * 24 + (0.5 - small) * 9 + (noise(x * 0.13, 2, z * 0.13) - 0.5) * 4;
+   // Behind the hall it stands high over the passage, and ends in a cliff there.
+   const aside = Math.abs(x - CANYON.x);
+-  const over = smooth(48, 26, aside) * smooth(84, 104, z);
+-  height = mix(height, Math.max(height, 27 + (0.5 - small) * 8), over * smooth(188, 150, z));
++  const over = smooth(52, 30, aside) * smooth(96, 112, z);
++  height = mix(height, Math.max(height, 48 + (0.5 - small) * 8), over * smooth(188 + ICE_BACK, 150 + ICE_BACK, z));
+   // The canyon runs out from it, between two walls that sink away.
+   const along = smooth(CANYON.from - 1, CANYON.from + 2.5, z);
+   if (along > 0) {
+-    const wallHigh = mix(25, 3, smooth(CANYON.from + 6, CANYON.to + 6, z)) + (0.5 - small) * 9;
++    const wallHigh = ICE_UP + mix(25, 3, smooth(CANYON.from + 6, CANYON.to + 6, z)) + (0.5 - small) * 9;
+     const beside = smooth(40, 20, aside) * smooth(CANYON.to + 26, CANYON.to - 6, z);
+     height = mix(height, Math.max(height, wallHigh), beside * along);
+     const floor = mix(CANYON.floor - 0.3 + (noise(x * 0.4, 6, z * 0.4) - 0.5) * 0.7, -40, smooth(CANYON.to - 3, CANYON.to + 34, z));
+@@ -144,15 +177,36 @@ export function hillAt(x, z) {
+ 
+ // Where the floor ends at the milk, as in Fishing: it steps back in the middle.
+ export const EDGE = { left: -9.6, middle: -5.2, right: -10.2, from: -5, to: 5.7 };
++// The milk runs in behind the platform's middle, right up to the gateway.
++export const INLET = { from: -7, to: 7, far: 12, near: 30 };
+ // The parts of the floor: [least x, most x, least z, most z].
+ export const FLOORS = {
+-  left: [-44, EDGE.from, EDGE.left, 32],
+-  middle: [EDGE.from, EDGE.to, EDGE.middle, 32],
+-  right: [EDGE.to, 27, EDGE.right, 32],
+-  hall: [-28, 25, 32, 79],
++  left: [-44, EDGE.from, EDGE.left, INLET.far],
++  middle: [EDGE.from, EDGE.to, EDGE.middle, INLET.far],
++  right: [EDGE.to, 27, EDGE.right, INLET.far],
++  leftBack: [-44, INLET.from, INLET.far, 32],
++  rightBack: [INLET.to, 27, INLET.far, 32],
++  sill: [INLET.from, INLET.to, INLET.near, 38],
++  // The hall behind the wall. Its floor ends at the milk in the west and at the rock
++  // in the east; a causeway leads on to the south.
++  hall: [-12, 40, 38, 82],
++  back: [18.5, 40, 82, 95],
++  causeway: [-4, 3.2, 82, 100],
++  cleft: [-0.6, 5.8, 100, 110],
++  chasm: [-2, 7, 110, 131.5],
+ };
+ // The gateway in the tall wall.
+-export const GATE = { x: 0, wide: 5.4, from: 31, to: 38 };
++export const GATE = { x: 0, wide: 4, from: 31, to: 38 };
++
++// Whether the milk can be seen at a place: not where a floor lies over it.
++export function isMilkAt(x, z) {
++  for (const [left, right, far, near] of Object.values(FLOORS)) {
++    if (x > left && x < right && z > far && z < near) {
++      return false;
++    }
++  }
++  return insideBy(x, z) > -6 || inChasmBy(x, 0, z) > -2;
++}
+ 
+ // The prow: a pyramid of plates that stands on its corner. `corner` is its foot
+ // nearest to the platform.
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-prow.js b/main-site/js/explore/ponds/well-of-infinitude-around-prow.js
+index c58113e..fdcace5 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around-prow.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around-prow.js
+@@ -236,7 +236,7 @@ const CURTAINS = [
+ 
+ // One curtain: lines that stand in the milk, highest in the middle, and turn square
+ // corners on their way up. Each is a thin three-sided rod.
+-function buildCurtain(works, row, seed) {
++export function buildCurtain(works, row, seed) {
+   const [x, y, z, wide, tall, most, yaw] = row;
+   const random = seededRandom(seed * 57 + 3);
+   const count = Math.round(most * [0.8, 1.3, 1.9][works.detail]);
+diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
+index 6c65430..6e2a0f2 100644
+--- a/main-site/js/explore/ponds/well-of-infinitude-around.js
++++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
+@@ -3,9 +3,11 @@
+ // crown of blocky arms rising out of it.
+ //
+ // One stands on the edge of a floor of Vex plates, with curved bases and heaps of
+-// blocks on both sides. Behind it a tall wall with a gateway leads into a golden hall
+-// full of machines, and behind that a passage through the ice comes out in a blue
+-// canyon. From outside the place is a hill of ice and dark rock in a sea of mist.
++// blocks on both sides. Behind it the milk runs in to a narrow gateway in a tall wall.
++// That leads into a wide dark hall between milk and bare rock, with golden light by
++// the gate. A cleft in the rock and a deep chasm follow, and high up in its far wall a
++// tunnel through the ice that comes out in a blue canyon. From outside the place is a
++// hill of ice and dark rock in a sea of mist.
+ //
+ // The pond (js/fishing/ponds/well-of-infinitude.js) paints most of that flat for one
+ // who stands still. Here only its water, its sky and its light stay; everything else
+@@ -18,16 +20,19 @@ import { addSparks } from "../../fishing/scene-sparks.js";
+ import { seededRandom } from "../../fishing/fish-models.js";
+ import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
+ import { ROCK, buildBanks, buildCavern, buildFarHills, buildHill, buildIcicles, buildOutside, buildPassage, rockDepthAt } from "./well-of-infinitude-around-cavern.js";
+-import { buildFloor, buildHall, buildTallWall } from "./well-of-infinitude-around-floor.js";
++import { buildChasm } from "./well-of-infinitude-around-chasm.js";
++import { buildFloor, buildTallWall } from "./well-of-infinitude-around-floor.js";
++import { buildGate } from "./well-of-infinitude-around-gate.js";
+ import { makeGroundAt } from "./well-of-infinitude-around-ground.js";
++import { buildHall } from "./well-of-infinitude-around-hall.js";
+ import { AIR_GLSL, makeAir, makeSolidMaterial, makeSurfaces } from "./well-of-infinitude-around-look.js";
+-import { LAKE_LEVEL, hillAt, inPassageBy, insideBy, mix, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
++import { ICE_BACK, ICE_UP, LAKE_LEVEL, hillAt, inChasmBy, inCleftBy, inPassageBy, insideBy, isMilkAt, mix, roofAt, smooth, turnOf, wallAt } from "./well-of-infinitude-around-plan.js";
+ import { buildArms, buildLakeThings, buildProw } from "./well-of-infinitude-around-prow.js";
+ import { makeTilingNoise } from "./sunken-lair-around-look.js";
+ import { makeWorks } from "./sunken-lair-around-shapes.js";
+ 
+ // The hill stands in the mist, which lies this far below the lake.
+-export const MIST_SEA = { level: 38, halfWidth: 215, halfDepth: 235, middleZ: -10, white: "#8fa0b2", gap: "#5d7086", paintClouds };
++export const MIST_SEA = { level: 38, halfWidth: 230, halfDepth: 300, middleZ: 20, white: "#8fa0b2", gap: "#5d7086", paintClouds };
+ // How far there is anything to stand on.
+ const LAND_REACH = 330;
+ 
+@@ -109,7 +114,7 @@ function makeLake(THREE, quality, air, milkMap) {
+   const cell = countFor(quality, 3, 4.2, 7);
+   const [left, far] = [-96, -148];
+   const across = Math.ceil(192 / cell);
+-  const back = Math.ceil(236 / cell);
++  const back = Math.ceil(284 / cell);
+   const positions = [];
+   const indices = [];
+   for (let row = 0; row <= back; row += 1) {
+@@ -120,9 +125,12 @@ function makeLake(THREE, quality, air, milkMap) {
+   for (let row = 0; row < back; row += 1) {
+     for (let column = 0; column < across; column += 1) {
+       const [x, z] = [left + (column + 0.5) * cell, far + (row + 0.5) * cell];
+-      // Not under the floor, and not in the rock.
+-      const isUnderFloor = z > -4 && z < 78 && x > -26 && x < 24;
+-      if (insideBy(x, z) < -4 - cell || isUnderFloor) {
++      // Not where a floor lies over all of it, and not in the rock.
++      const half = cell / 2 + 0.6;
++      const isSeen = [[0, 0], [-half, -half], [half, -half], [-half, half], [half, half]].some(([aside, along]) => {
++        return isMilkAt(x + aside, z + along);
++      });
++      if (!isSeen) {
+         continue;
+       }
+       const here = row * (across + 1) + column;
+@@ -187,7 +195,10 @@ function makeLake(THREE, quality, air, milkMap) {
+ const LAMPS = [
+   [-14.5, 18.5, -56.2, 4, 0.22, 0.56, 0.47], [-17, 12, -57, 19, 0.035, 0.10, 0.075], [-19, 6.5, -57.5, 17, 0.035, 0.09, 0.07], [-14.5, 18.5, -56.2, 1.0, 0.8, 1.6, 1.5],
+   [-42.5, 27.9, -78, 1.9, 0.4, 0.9, 1.0], [-12.6, 44, -78, 1.9, 0.4, 0.9, 1.0], [6.4, 33.1, -72, 1.7, 0.4, 0.9, 1.0], [26.2, 33.8, -76, 1.9, 0.4, 0.9, 1.0], [34.1, 38, -76, 2, 0.4, 0.9, 1.0], [14.8, 23.2, -62, 1.9, 0.4, 0.9, 1.0], [34.4, 34.5, -76, 1.2, 0.4, 0.9, 1.0], [-27.1, 27.3, -74, 1.3, 0.4, 0.9, 1.0], [44.7, 54.8, -82, 1.4, 0.4, 0.9, 1.0],
+-  [0, 21.4, 34, 1.4, 0.5, 0.95, 1.0], [-28, 18, 35, 1.3, 0.5, 0.95, 1.0], [19, 22.4, 35, 1.3, 0.5, 0.95, 1.0],
++  // On the tall wall, by the canopy, and the blue one in the chasm.
++  [-13, 21.6, 32.6, 1.3, 0.5, 0.95, 1.0], [-28, 19.4, 32.8, 1.3, 0.5, 0.95, 1.0], [40.6, 16.2, 33, 1.3, 0.5, 0.95, 1.0],
++  [6.35, 9.7, 39.5, 6, 0.42, 0.25, 0.09], [13.3, 14.8, 38, 1.2, 0.9, 0.42, 0.12], [7.1, 14.8, 38.5, 1.2, 0.9, 0.42, 0.12],
++  [-4.05, 8.1, 112.9, 4.4, 0.05, 0.15, 0.36],
+ ];
+ 
+ const LAMP_VERTEX = `
+@@ -250,10 +261,10 @@ function makeLamps(THREE, air) {
+ 
+ // Light that comes down through the dust: [from, to, how wide at both, colour]. The
+ // first falls into the ice cave from its right (as SHAFT_FROM in -look.js has it),
+-// the others into the hall.
++// other into the hall, on the base with the pipes and the pillar beside it.
+ const SHAFTS = [
+-  [[-18, 19, 123], [1.6, 1.6, 110.5], [5.2, 8.5], [0.46, 0.70, 0.78]], [[-15.6, 20, 119], [2.8, 2.6, 106.5], [2.2, 3.6], [0.34, 0.54, 0.60]],
+-  [[16, 37, 60], [2, -1, 55], [6, 12], [0.66, 0.46, 0.20]], [[22, 36, 50], [8, -1, 48], [4, 8], [0.52, 0.36, 0.16]], [[4, 38, 68], [-10, -1, 60], [5, 10], [0.46, 0.33, 0.15]],
++  [[-18, 19 + ICE_UP, 123 + ICE_BACK], [1.6, 1.6 + ICE_UP, 110.5 + ICE_BACK], [5.2, 8.5], [0.46, 0.62, 0.86]], [[-15.6, 20 + ICE_UP, 119 + ICE_BACK], [2.8, 2.6 + ICE_UP, 106.5 + ICE_BACK], [2.2, 3.6], [0.34, 0.46, 0.66]],
++  [[20, 33, 58], [6, -1, 48], [6, 12], [0.34, 0.24, 0.10]],
+ ];
+ 
+ const SHAFT_VERTEX = `
+@@ -339,10 +350,13 @@ function outsideAt(place) {
+     return 0;
+   }
+   // The end of the passage is half in the open.
+-  const mouth = smooth(140, 156, place.z);
++  const mouth = smooth(194, 210, place.z);
+   if (inPassageBy(place.x, place.y, place.z) > -4) {
+     return mouth;
+   }
++  if (Math.max(inChasmBy(place.x, place.y, place.z), inCleftBy(place.x, place.y, place.z)) > -4) {
++    return 0;
++  }
+   return over;
+ }
+ 
+@@ -392,7 +406,7 @@ export async function buildAround(THREE, options) {
+   const air = makeAir(THREE);
+   const solid = makeSolidMaterial(THREE, surfaces, air, quality);
+   const works = makeWorks(THREE, countFor(quality, 2, 1, 0));
+-  const steps = [buildCavern, buildIcicles, buildBanks, buildPassage, buildHill, buildOutside, buildFarHills, buildProw, buildArms, buildLakeThings, buildFloor, buildTallWall, buildHall];
++  const steps = [buildCavern, buildIcicles, buildBanks, buildPassage, buildHill, buildOutside, buildFarHills, buildProw, buildArms, buildLakeThings, buildFloor, buildTallWall, buildGate, buildHall, buildChasm];
+   for (let index = 0; index < steps.length; index += 1) {
+     steps[index](works);
+     await breathe();
+@@ -404,10 +418,13 @@ export async function buildAround(THREE, options) {
+   group.add(stone);
+   const outer = [];
+   const inner = [];
++  const caves = [];
+   for (const mesh of works.build(solid)) {
+     if (mesh.name.includes("-hill")) {
+       outer.push(mesh);
+-    } else if (!mesh.name.includes("passage")) {
++    } else if (mesh.name.includes("passage")) {
++      caves.push(mesh);
++    } else {
+       inner.push(mesh);
+     }
+     group.add(mesh);
+@@ -469,14 +486,20 @@ export async function buildAround(THREE, options) {
+       air.uCameraOut.value = outside;
+       air.uAir.value = Math.min(1.35, Math.max(0.5, pond.fog.density / Math.max(0.0001, plainDensity)));
+       // Nobody in the cavern sees the hill, and nobody outside sees the cavern.
+-      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 76;
++      const isFarIn = insideBy(eye.x, eye.z) > 6 && eye.y < roofAt(wallAt(turnOf(eye.x, eye.z)).bend, 0.3) - 6 && eye.z < 96;
++      // Of the ice cave nothing is seen from the lake, nor of the lake from the cave.
++      const isInIce = eye.z > 146;
++      const isAtLake = eye.z < 60 && isFarIn;
+       for (const mesh of outer) {
+         mesh.visible = !isFarIn;
+       }
+       for (const mesh of inner) {
+-        mesh.visible = outside < 0.98;
++        mesh.visible = outside < 0.98 && !(isInIce && !mesh.name.includes("chasm") && !mesh.name.includes("shafts"));
++      }
++      for (const mesh of caves) {
++        mesh.visible = !isAtLake;
+       }
+-      lake.mesh.visible = outside < 0.98;
++      lake.mesh.visible = outside < 0.98 && !isInIce;
+       pond.sky.mesh.visible = !isFarIn;
+       pond.fog.color.copy(cavernAir).lerp(outsideAir, outside);
+       sky.zenithColour.value.copy(nightTop);
