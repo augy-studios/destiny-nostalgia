@@ -1,6 +1,10 @@
 {
   "smallVersions": [],
   "versions": [
+    { "number": 201, "name": "v201", "changes": [
+      [{"text":"Info Base:","isBold":true},{"text":" names don't break in the middle of a word on phones anymore. The buttons at the top of an entry have their own line now, so the name gets the full width."}],
+      [{"text":"Explore and Fishing:","isBold":true},{"text":" the cards you pick a place from fit small phones properly."}]
+    ] },
     { "number": 200, "name": "v200", "changes": [
       [{"text":"Mothyards","isBold":true},{"text":" is rebuilt in Explore, with a cracked road between rocky banks, a cave through the hill, the station stepping down the cliff, launch towers and more wrecked planes. The planes in the distance look better in Fishing too."}],
       [{"text":"The Chambers","isBold":true},{"text":" is rebuilt in Explore, with the towers where they really stand, the great ring and its hourglass, and new paths through the roots. The towers are moved in "},{"text":"Iatros [Epic]","isBold":true},{"text":" too."}]

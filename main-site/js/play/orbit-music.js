@@ -32,6 +32,9 @@ export const FETCH_AHEAD_SECONDS = 20;
 // last one goes for every try after that.
 export const RETRY_MILLISECONDS = [2000, 5000, 15000, 30000, 60000];
 
+// How long a place without any music isn't asked for it again.
+export const EMPTY_MILLISECONDS = 300000;
+
 // A request that takes longer than this is given up.
 const LIST_LIMIT_MILLISECONDS = 20000;
 const PART_LIMIT_MILLISECONDS = 120000;
@@ -264,6 +267,8 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts, option
   let isGapOver = true;
   let isLoading = false;
   let isRetrying = false;
+  // Whether the place turned out to have no music a little while ago.
+  let isKnownEmpty = false;
   // How long the track in the element is, in seconds.
   let trackSeconds = 0;
 
@@ -316,7 +321,7 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts, option
   // already, or while music is off. When it won't load, it tries another one a
   // little later, for as long as music is wanted.
   async function loadNext() {
-    if (isLoading || nextTrack !== null || !isPlaying || isDisposed || isFinishing) {
+    if (isLoading || isKnownEmpty || nextTrack !== null || !isPlaying || isDisposed || isFinishing) {
       return;
     }
     isLoading = true;
@@ -329,8 +334,13 @@ export function createOrbitMusic(context, output, onFirstPlay, testParts, option
       }
       track = pickTrack(turn, tracks);
       if (track === null) {
-        // Nothing is uploaded. Asked again when it is told to play.
+        // Nothing is uploaded. Asked again when it is told to play, but not at
+        // once: it is told so each time the player looks at the page.
         tracks = null;
+        isKnownEmpty = true;
+        parts.wait(() => {
+          isKnownEmpty = false;
+        }, EMPTY_MILLISECONDS);
         isLoading = false;
         if (stage !== "track") {
           stage = "idle";

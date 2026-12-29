@@ -3,6 +3,10 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v201
+- **Info Base:** names don't break in the middle of a word on phones anymore. The buttons at the top of an entry have their own line now, so the name gets the full width.
+- **Explore and Fishing:** the cards you pick a place from fit small phones properly.
+
 ### v200
 - **Mothyards** is rebuilt in Explore, with a cracked road between rocky banks, a cave through the hill, the station stepping down the cliff, launch towers and more wrecked planes. The planes in the distance look better in Fishing too.
 - **The Chambers** is rebuilt in Explore, with the towers where they really stand, the great ring and its hourglass, and new paths through the roots. The towers are moved in **Iatros [Epic]** too.

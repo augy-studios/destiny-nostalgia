@@ -485,6 +485,13 @@
 /* The detail panel's header buttons: Share, then Close. */
 .ib-modal .modal-head h2 { flex: 1 1 auto; min-width: 0; }
 .ib-modal-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-left: 8px; }
+/* On a phone the buttons get a line of their own, so the name has the whole width
+   and doesn't break in the middle of a word. */
+@media (max-width: 560px) {
+  .ib-modal .modal-head { flex-wrap: wrap; row-gap: 6px; }
+  .ib-modal .modal-head h2 { order: 1; flex-basis: 100%; }
+  .ib-modal-actions { margin-left: auto; }
+}
 /* Previous and Next, with "3 of 24" between them. */
 .ib-stepper { display: flex; align-items: center; gap: 4px; margin-right: 4px; }
 .ib-stepper[hidden] { display: none; }

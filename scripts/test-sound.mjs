@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createSoundLoop } from "../main-site/js/play/sound-loop.js";
 import { createSoundPlayer, SOUND_LEVELS } from "../main-site/js/sound.js";
 import { createJourneyAudio, LAYERS, layerFiles } from "../main-site/js/play/destinillion-audio.js";
-import { createOrbitMusic, RETRY_MILLISECONDS } from "../main-site/js/play/orbit-music.js";
+import { createOrbitMusic, EMPTY_MILLISECONDS, RETRY_MILLISECONDS } from "../main-site/js/play/orbit-music.js";
 
 const created = [];
 // Fake audio element that records what is done to it.
@@ -537,10 +537,23 @@ assert.ok(musicCalls.includes("dispose"));
   player.dispose();
   player.setPlaying(true);
   assert.ok(element.paused, "a game that was left stays quiet");
-  // Nothing uploaded: no music and no error.
-  const silent = createOrbitMusic(context, {}, () => { assert.fail("nothing to play"); }, { ...parts, loadTracks: async () => { return []; } });
+  // Nothing uploaded: no music and no error, and it isn't asked for again each time
+  // the player looks at the page, only after a while.
+  let listsAsked = 0;
+  const silent = createOrbitMusic(context, {}, () => { assert.fail("nothing to play"); }, { ...parts, loadTracks: async () => { listsAsked += 1; return []; } });
   silent.setPlaying(true);
   await settle();
+  silent.setPlaying(true);
+  await settle();
+  assert.equal(listsAsked, 1);
+  const pause = waits.at(-1);
+  assert.equal(pause.milliseconds, EMPTY_MILLISECONDS);
+  pause.run();
+  await settle();
+  assert.equal(listsAsked, 1, "only when it is told to play");
+  silent.setPlaying(true);
+  await settle();
+  assert.equal(listsAsked, 2);
   silent.dispose();
 
   // During an event its songs play now and then, never two in a row, and each has
