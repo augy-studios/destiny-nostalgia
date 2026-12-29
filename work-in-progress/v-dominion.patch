@@ -1,3 +1,155 @@
+diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
+index 6c1a2f5..fc95c13 100644
+--- a/main-site/js/explore/places.js
++++ b/main-site/js/explore/places.js
+@@ -938,20 +938,22 @@ export const EXPLORE_MAPS = [
+     centre: [0, -40, -10],
+     reach: 235,
+     backdropReach: 235,
+-    // On the low floor before the round plate, with the split block ahead.
++    // On the low floor before the sunk basin, with the split block ahead.
+     starts: startRows([
+-      [0, 1.7, 41, 0, 0.13], [-1.8, 1.7, 42.2, -0.02, 0.13], [1.8, 1.7, 42.2, 0.02, 0.13], [0, 1.7, 43.4, 0, 0.13],
+-      [-1.8, 1.7, 44.6, -0.02, 0.13], [1.8, 1.7, 44.6, 0.02, 0.13], [0, 1.7, 45.8, 0, 0.13], [-1.8, 1.7, 47, -0.02, 0.13],
++      [0, 1.1, 44.4, 0, 0.13], [-1.8, 1.1, 44.9, -0.02, 0.13], [1.8, 1.1, 44.9, 0.02, 0.13], [-3.6, 1.1, 45.4, -0.04, 0.13],
++      [3.6, 1.1, 45.4, 0.04, 0.13], [0, 1.1, 46.4, 0, 0.13], [-1.9, 1.1, 47, -0.02, 0.13], [1.9, 1.1, 47, 0.02, 0.13],
+     ]),
+     spots: [
+-      spot("arena", "The floating arena", [0, 1.7, 41], 0, 0.13),
+-      spot("over", "High over the arena", [-13, 25, 45], -0.3, -0.36),
+-      spot("altar", "Under the split block", [9.5, 20.2, -57.5], 0.33, 0),
+-      spot("way-in", "The way in", [0, 34, 218], 0, -0.16),
+-      spot("upended", "Face to face with the Upended", [-74, -92, 112], -0.6, -0.12),
+-      spot("inside", "Inside the Upended", [0, -96, 34], 0, -0.1),
+-      spot("worm", "Above Xita, the worm", [66, -168, 128], 0.46, -0.16),
+-      spot("city", "The city in the mist", [43, 26, -66], -0.6, -0.1),
++      spot("arena", "The floating arena", [0, 1.1, 44.4], 0, 0.13),
++      spot("over", "High over the arena", [-3.4, 35, 71], -0.2, -0.42),
++      spot("blocks", "Between the glass blocks", [0.6, 2.9, 22.5], 0.03, 0.09),
++      spot("altar", "Under the split block", [8.5, 11.2, -34.6], 0.3, 0.02),
++      spot("way-in", "The way in", [-2.4, 31, 212], -0.05, -0.32),
++      spot("walkway", "The walkway between the walls", [12.4, 23, 186], 0.12, -0.16),
++      spot("upended", "Face to face with the Upended", [-60, -78, 142], -0.42, -0.1),
++      spot("inside", "Inside the Upended", [0, -96, 42], 0, -0.1),
++      spot("worm", "Above Xita, the worm", [-150, -150, 190], -0.72, -0.14),
++      spot("city", "The city in the mist", [30, 13, -20], -0.62, -0.06),
+       spot("far", "All of it from far away", [-190, 12, 95], -1.07, -0.2),
+     ],
+     isOpen: true,
+diff --git a/main-site/js/explore/rooms/upended-air.js b/main-site/js/explore/rooms/upended-air.js
+index d7db638..0d7339a 100644
+--- a/main-site/js/explore/rooms/upended-air.js
++++ b/main-site/js/explore/rooms/upended-air.js
+@@ -1,7 +1,7 @@
+ // Explore: the air of Dominion, as a piece of shader text that every surface and
+ // every cloud there ends in: the sky behind everything, the haze, and the glows
+ // that hang in it.
+-import { CLOUDS, GIANT, SUN, UPPER } from "./upended-plan.js";
++import { CLOUDS, GIANT, SHAFT_Z, SUN, UPPER } from "./upended-plan.js";
+ 
+ // A number as GLSL wants it, always with a point.
+ export function real(value) {
+@@ -20,7 +20,7 @@ function unit(values) {
+ }
+ 
+ // The way to the light that throws the shadows.
+-export const KEY_LIGHT = unit([0.66, 0.62, -0.42]);
++export const KEY_LIGHT = unit([0.75, 0.62, -0.22]);
+ 
+ export const CHANCE = `
+   float chance(vec2 cell) {
+@@ -37,29 +37,45 @@ export const AIR = `
+   const vec3 SUN = ${vector(unit(SUN))};
+   const float MIDDLE_Z = ${real(GIANT.z)};
+ 
++  // How much the eye looks at the place from its side, 0 to 1. Out there, and from
++  // far away, the air is a light mauve mist; between the walls and round the arena
++  // it is dark above and red below.
++  float sideShare() {
++    float beside = smoothstep(105.0, 185.0, abs(cameraPosition.x));
++    return max(beside, smoothstep(330.0, 480.0, length(cameraPosition.xz)));
++  }
++
+   // sunShare: how much of the pale glow, for thin haze has little of it.
+   vec3 skyLight(vec3 way, float sunShare) {
+-    float sun = max(dot(way, SUN), 0.0);
+-    vec3 pale = vec3(0.0);
+-    float flat_ = exp(-abs(way.y + 0.02) * 4.2);
+-    vec3 light = mix(vec3(0.0035, 0.0032, 0.0055), vec3(0.021, 0.017, 0.024), flat_);
+-    // The pale glow, green at its rim and nearly white in its heart.
+-    float sun2 = sun * sun;
+-    float sun8 = sun2 * sun2 * sun2 * sun2;
+-    float sun64 = sun8 * sun8 * sun8 * sun8 * sun8 * sun8 * sun8 * sun8;
+-    pale += vec3(0.095, 0.165, 0.190) * sun8 * 0.34;
+-    pale += vec3(0.36, 0.53, 0.47) * sun64 * 0.62;
+-    pale += vec3(0.13, 0.15, 0.08) * sun64 * sun64;
+-    light += pale * sunShare;
++    float sun = dot(way, SUN);
++    float flatSize = max(length(way.xz), 0.0001);
++    float toSun = 0.5 + 0.5 * dot(way.xz / flatSize, normalize(SUN.xz));
+     // Banks of mist along the horizon.
+     float around = atan(way.x, -way.z) * 0.15915494;
+     float mist = texture2D(uSkin, vec2(around * 3.0, way.y * 0.9 + 0.31)).r;
+     float bank = texture2D(uSkin, vec2(around * 7.0 + uSeconds * 0.0006, way.y * 2.6 + 0.7)).r;
+-    light *= 0.72 + 0.62 * mist * (0.6 + 0.7 * bank);
+-    // Down below everything is red.
+-    float below = 1.0 - smoothstep(-0.34, -0.05, way.y);
+-    vec3 deep = vec3(0.030, 0.0060, 0.0072) * (0.4 + 1.1 * mist);
+-    return mix(light, deep, below * 0.9);
++    float cloudy = 0.70 + 0.42 * mist + 0.28 * bank;
++    // Above: nearly black, with a mauve band over the horizon.
++    vec3 light = vec3(0.0014, 0.0009, 0.0026) + vec3(0.056, 0.027, 0.041) * exp(-max(way.y, 0.0) * 6.5) * (0.22 + 0.9 * toSun * toSun);
++    // The pale glow, wide and yellow-green, in a colder rim.
++    vec3 pale = vec3(0.265, 0.318, 0.222) * exp((sun - 1.0) * 17.0) + vec3(0.10, 0.10, 0.065) * exp((sun - 1.0) * 70.0) + vec3(0.024, 0.036, 0.040) * exp((sun - 1.0) * 5.0);
++    light += pale * sunShare * smoothstep(-0.19, 0.0, way.y);
++    light *= cloudy;
++    // Below lies an even red haze, darker far off.
++    vec3 deep = mix(vec3(0.078, 0.021, 0.036), vec3(0.262, 0.0100, 0.0195), smoothstep(0.10, 0.44, -way.y));
++    deep *= (0.42 + 0.58 * max(toSun, smoothstep(0.2, 0.5, -way.y))) * (0.86 + 0.22 * mist);
++    light = mix(light, deep, smoothstep(0.03, 0.26, -way.y));
++    // From the side: light mist, brightest behind the arena.
++    float side = sideShare();
++    if (side > 0.0) {
++      vec3 toArena = normalize(vec3(0.0, -14.0, 0.0) - cameraPosition);
++      float behind = max(dot(way, toArena), 0.0);
++      vec3 beside = mix(vec3(0.215, 0.168, 0.158), vec3(0.096, 0.044, 0.058), smoothstep(0.04, 0.55, -way.y));
++      beside = mix(beside, vec3(0.030, 0.022, 0.028), smoothstep(0.12, 0.75, way.y));
++      beside += vec3(0.42, 0.375, 0.31) * exp((behind - 1.0) * 16.0) * smoothstep(-0.42, 0.02, way.y);
++      light = mix(light, beside * (0.62 + 0.45 * mist + 0.32 * bank), side);
++    }
++    return light;
+   }
+ 
+   // Light gathered on the way past an upright shaft: wide is how far it reaches.
+@@ -87,9 +103,9 @@ export const AIR = `
+ 
+   vec3 glows(vec3 eye, vec3 way, float far) {
+     vec3 light = vec3(0.0);
+-    float shaft = shaftGlow(eye, way, far, -62.0, ${real(UPPER.height + 1)}, 190.0, 6.0, 5.0);
+-    light += vec3(0.55, 0.085, 0.050) * shaft * shaft * 0.5 + vec3(0.7, 0.36, 0.25) * shaft * shaft * shaft * shaft * 0.4;
+-    light += vec3(0.42, 0.040, 0.026) * shaftGlow(eye, way, far, -62.0, 6.0, 230.0, 15.0, 14.0) * 0.10;
++    float shaft = shaftGlow(eye, way, far, ${real(SHAFT_Z)}, ${real(UPPER.height + 1)}, 180.0, 5.0, 4.0);
++    light += vec3(0.30, 0.034, 0.040) * shaft * shaft * 0.75 + vec3(0.34, 0.19, 0.13) * shaft * shaft * shaft * shaft * 0.35;
++    light += vec3(0.32, 0.028, 0.030) * shaftGlow(eye, way, far, ${real(SHAFT_Z)}, 2.0, 220.0, 14.0, 12.0) * 0.10;
+     float low = shaftGlow(eye, way, far, MIDDLE_Z, -46.0, -8.0, 6.0, 3.0);
+     light += vec3(0.95, 0.32, 0.08) * low * 0.26;
+     light += vec3(0.95, 0.24, 0.045) * ballGlow(eye, way, far, vec3(0.0, ${real(GIANT.top + 3)}, MIDDLE_Z), 24.0) * 0.085;
+@@ -101,10 +117,12 @@ export const AIR = `
+ 
+   // What is left of a colour after this much air, and what the air adds to it.
+   vec3 air(vec3 colour, vec3 eye, vec3 way, float far) {
+-    float low = clamp((-30.0 - (eye.y + way.y * far)) / 170.0, 0.0, 1.0);
++    float low = clamp((-24.0 - (eye.y + way.y * far)) / 150.0, 0.0, 1.0);
+     // Seen from far outside, the haze thins, so that the whole place stays in sight.
+     float outside = max(length(eye - vec3(0.0, -40.0, 0.0)) - 330.0, 0.0);
+-    float haze = 1.0 - exp(-max(far - 40.0, 0.0) * (0.00155 + 0.0011 * low) / (1.0 + outside / 170.0));
+-    return mix(colour, skyLight(way, haze * haze), haze) + glows(eye, way, far);
++    float side = sideShare();
++    float thick = mix(0.0017 + 0.0050 * low, 0.0013 + 0.0004 * low, side);
++    float haze = 1.0 - exp(-max(far - 40.0, 0.0) * thick / (1.0 + outside / 170.0));
++    return mix(colour, skyLight(way, haze * haze), haze) + glows(eye, way, far) * (1.0 - 0.35 * side);
+   }
+ `;
 diff --git a/main-site/js/explore/rooms/upended-arena.js b/main-site/js/explore/rooms/upended-arena.js
 index b44baa9..3489a37 100644
 --- a/main-site/js/explore/rooms/upended-arena.js
@@ -1025,6 +1177,149 @@ index 0000000..109d443
 +    addPillar(builder, pillar[0], pillar[1], floor, pillar[2], pillar[3]);
 +  }
 +}
+diff --git a/main-site/js/explore/rooms/upended-far.js b/main-site/js/explore/rooms/upended-far.js
+index b7afcf3..f93494c 100644
+--- a/main-site/js/explore/rooms/upended-far.js
++++ b/main-site/js/explore/rooms/upended-far.js
+@@ -1,6 +1,6 @@
+-// Explore: what lies far round Dominion inside the Sunken Pyramid. A dark city of
+-// terraces, blunt pyramids and columns in the mist, and the thin lit seams of the
+-// pyramid's own walls high above it.
++// Explore: what lies far round Dominion inside the Sunken Pyramid. A low dark city
++// in the mist with long lit streets and one blunt dome, and the thin lit seams of
++// the pyramid's own walls high above it.
+ import { SUN } from "./upended-plan.js";
+ import { KINDS, chanceAt, rectangle } from "./upended-shape.js";
+ 
+@@ -33,7 +33,7 @@ function addTerrace(builder, index, angle, away, aside, wide, long, top, detail)
+   builder.solid(shrink(ground, 1.4), ground, foot, top - 7, KINDS.plate, { bevel: 0, topShade: 0.9, footShade: 0.3 });
+   const upper = placed(angle, away, aside, wide * 0.86, long * 0.94);
+   builder.solid(upper, upper, top - 7, top, KINDS.plate, { bevel: 0.4, footShade: 0.4 });
+-  const count = Math.round(3 + 3 * detail);
++  const count = Math.round(2 + 2 * detail);
+   for (let piece = 0; piece < count; piece += 1) {
+     const chance = chanceAt(index, piece, 41);
+     const along = (chanceAt(index, piece, 42) - 0.5) * long * 0.8;
+@@ -42,40 +42,107 @@ function addTerrace(builder, index, angle, away, aside, wide, long, top, detail)
+     if (chance < 0.38) {
+       // A thin column with a flat head.
+       const column = placed(angle, away + along, aside + across, 3.2, 3.2);
+-      builder.solid(column, shrink(column, 0.8), top, top + 26 * size, KINDS.plate, { bevel: 0 });
++      builder.solid(column, shrink(column, 0.8), top, top + 15 * size, KINDS.plate, { bevel: 0 });
+       const head = shrink(column, 1.9);
+-      builder.solid(head, head, top + 26 * size, top + 26 * size + 1.6, KINDS.plate, { bevel: 0, hasUnderside: true });
++      builder.solid(head, head, top + 15 * size, top + 15 * size + 1.6, KINDS.plate, { bevel: 0, hasUnderside: true });
+     } else if (chance < 0.86) {
+       // A long house with leaning walls.
+       const house = placed(angle, away + along, aside + across, 18 * size, 46 * size);
+-      builder.solid(house, shrink(house, 0.86), top, top + 11 * size, KINDS.plate, { bevel: 0.3 });
++      builder.solid(house, shrink(house, 0.86), top, top + 7 * size, KINDS.plate, { bevel: 0.3 });
+     } else {
+       // A blunt pyramid on a block.
+       const block = placed(angle, away + along, aside + across, 26 * size, 26 * size);
+       builder.solid(block, shrink(block, 0.92), top, top + 9 * size, KINDS.plate, { bevel: 0.3 });
+-      builder.solid(shrink(block, 0.88), shrink(block, 0.42), top + 9 * size, top + 26 * size, KINDS.plate, { bevel: 0.3 });
++      builder.solid(shrink(block, 0.88), shrink(block, 0.42), top + 9 * size, top + 15 * size, KINDS.plate, { bevel: 0.3 });
+     }
+   }
+ }
+ 
+-// The city. Toward the pale light its terraces run away from the arena in long
+-// rows; everywhere else they lie as they like.
++// Long straight streets that run to the pale light, [x, z] to [x, z], and where
++// the blunt dome stands beside it.
++const STREETS = [[[118, -455], [560, -756]], [[196, -96], [404, -570]], [[-60, -470], [330, -900]], [[330, -250], [560, -700]]];
++const STREET_HEIGHT = -97;
++const DOME = { x: 377, z: -340, low: -72, high: -16, wide: 38 };
++
++// One street: a raised causeway with low houses along it and tiny lights.
++function addStreet(builder, index, [from, to], detail) {
++  const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
++  const along = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
++  // A place `far` metres along the street and `side` metres beside it.
++  function at(far, side) {
++    return [from[0] + along[0] * far - along[1] * side, from[1] + along[1] * far + along[0] * side];
++  }
++  function strip(near, far, left, right) {
++    return [at(near, left), at(near, right), at(far, right), at(far, left)];
++  }
++  builder.solid(strip(0, long, -13, 13), strip(0, long, -8, 8), -260, STREET_HEIGHT, KINDS.plate, { bevel: 0, footShade: 0.3 });
++  const houses = Math.round(7 + 4 * detail);
++  for (let house = 0; house < houses; house += 1) {
++    const side = 1 - 2 * (house % 2);
++    const near = (long * (house + chanceAt(house, index, 171) * 0.6)) / houses;
++    const deep = 14 + 30 * chanceAt(house, index, 172);
++    const tall = 3 + 11 * chanceAt(house, index, 173) ** 2;
++    const outline = strip(near, near + 24 + 40 * chanceAt(house, index, 174), side * 10, side * (10 + deep));
++    builder.solid(outline, shrink(outline, 0.9), -200, STREET_HEIGHT + tall, KINDS.plate, { bevel: 0, footShade: 0.3 });
++  }
++  const lamps = Math.round(long / 21);
++  for (let lamp = 0; lamp < lamps; lamp += 1) {
++    if (chanceAt(lamp, index, 175) < 0.3) {
++      continue;
++    }
++    const [x, z] = at((lamp + 0.5) * 21, 7.2 * (1 - 2 * (lamp % 2)));
++    const size = 0.5 + 0.6 * chanceAt(lamp, index, 176);
++    builder.box(x - size, x + size, STREET_HEIGHT, STREET_HEIGHT + 1.6, z - size, z + size, KINDS.lamp, { bevel: 0 });
++  }
++}
++
++// The blunt dome on its drum, with a few thin posts beside it.
++function addDome(builder) {
++  const { x, z, low, high, wide } = DOME;
++  const sides = 14;
++  const rings = [[1.16, 0], [1.12, 0.16], [1, 0.18], [0.97, 0.36], [0.88, 0.6], [0.68, 0.82], [0.4, 0.95], [0.16, 1]];
++  function ringAt(share) {
++    const outline = [];
++    for (let side = 0; side < sides; side += 1) {
++      const angle = (side / sides) * Math.PI * 2;
++      outline.push([x + Math.sin(angle) * wide * share, z + Math.cos(angle) * wide * share]);
++    }
++    return outline;
++  }
++  builder.solid(ringAt(1.3), ringAt(1.2), -230, low, KINDS.plate, { bevel: 0, footShade: 0.3 });
++  for (let ring = 0; ring < rings.length - 1; ring += 1) {
++    const [lower, upper] = [rings[ring], rings[ring + 1]];
++    builder.solid(ringAt(lower[0]), ringAt(upper[0]), low + (high - low) * lower[1], low + (high - low) * upper[1], KINDS.plate, { bevel: 0, hasTop: ring === rings.length - 2 });
++  }
++  for (const [aside, tall] of [[-1.5, 0.62], [1.38, 0.8], [1.62, 0.5]]) {
++    const middle = [x + aside * wide * 0.75, z + aside * wide * 0.67];
++    const post = rectangle(middle[0] - 2.4, middle[0] + 2.4, middle[1] - 2.4, middle[1] + 2.4);
++    builder.solid(post, shrink(post, 0.4), -200, low + (high - low) * tall, KINDS.plate, { bevel: 0 });
++  }
++}
++
++// The city, low and far, only its tops over the mist. Toward the pale light its
++// streets run away from the arena; everywhere else the terraces lie as they like.
+ export function buildCity(builder, detail) {
+   const sunAngle = Math.atan2(SUN[0], SUN[2]);
++  STREETS.forEach((street, index) => {
++    addStreet(builder, index, street, detail);
++  });
++  addDome(builder);
+   let index = 0;
+-  for (const [turn, near, aside] of [[-0.13, 520, -40], [0.12, 480, 46], [-0.34, 560, -30], [0.36, 590, 20], [0.02, 900, 0]]) {
+-    for (let row = 0; row < 3; row += 1) {
++  for (const [turn, near, aside] of [[-0.3, 690, -40], [0.34, 760, 20], [0.04, 980, 0]]) {
++    for (let row = 0; row < 2; row += 1) {
+       index += 1;
+-      addTerrace(builder, index, sunAngle + turn, near + row * 176, aside * (1 + row * 0.5), 84 + 40 * chanceAt(index, 45), 164, -96 + row * 14 - 10 * chanceAt(index, 46), detail);
++      addTerrace(builder, index, sunAngle + turn, near + row * 190, aside * (1 + row * 0.5), 84 + 40 * chanceAt(index, 45), 164, -112 + row * 8 - 10 * chanceAt(index, 46), detail);
+     }
+   }
+-  const others = 13 + 6 * detail;
++  const others = 9 + 4 * detail;
+   for (let place = 0; place < others; place += 1) {
+     index += 1;
+     const share = place / others;
+     const angle = sunAngle + 0.62 + share * (Math.PI * 2 - 1.24);
+-    const away = 540 + chanceAt(index, 47) * 420;
+-    addTerrace(builder, index, angle, away, 0, 80 + 90 * chanceAt(index, 48), 80 + 90 * chanceAt(index, 49), -120 + (away - 540) * 0.1 + 20 * chanceAt(index, 50), detail);
++    const away = 640 + chanceAt(index, 47) * 420;
++    addTerrace(builder, index, angle, away, 0, 80 + 90 * chanceAt(index, 48), 80 + 90 * chanceAt(index, 49), -140 + (away - 640) * 0.06 + 10 * chanceAt(index, 50), detail);
+   }
+ }
+ 
 diff --git a/main-site/js/explore/rooms/upended-gallery.js b/main-site/js/explore/rooms/upended-gallery.js
 new file mode 100644
 index 0000000..9ea7200
@@ -1474,6 +1769,77 @@ index 1bab394..9ffcdf8 100644
      }
    }
  }
+diff --git a/main-site/js/explore/rooms/upended-glow.js b/main-site/js/explore/rooms/upended-glow.js
+index 693c52c..994368f 100644
+--- a/main-site/js/explore/rooms/upended-glow.js
++++ b/main-site/js/explore/rooms/upended-glow.js
+@@ -2,7 +2,7 @@
+ // painted. Only the shader texts; upended-shades.js makes materials of them, and
+ // upended-light.js their shapes.
+ import { AIR, real } from "./upended-air.js";
+-import { GIANT } from "./upended-plan.js";
++import { GIANT, RING } from "./upended-plan.js";
+ 
+ // The red clouds: flat layers with holes, lit by the fire in their middle.
+ export const CLOUD_VERTEX = `
+@@ -44,10 +44,22 @@ export const CLOUD_FRAGMENT = `
+     }
+     cover *= smoothstep(0.0, 0.05, abs(way.y)) * (1.0 - smoothstep(620.0, 900.0, out_));
+     float heart = 1.0 / (1.0 + out_ * out_ / 3400.0);
+-    float round = 1.0 / (1.0 + out_ * out_ / 15000.0);
+-    vec3 light = vec3(0.95, 0.20, 0.035) * heart * 0.20 + vec3(0.46, 0.028, 0.019) * round * 0.30 + vec3(0.026, 0.017, 0.020);
++    // Inside the ring of the worm the clouds are red, outside pale mauve.
++    vec2 fromRing = at - vec2(${real(RING.x)}, ${real(RING.z)});
++    float ringOut = length(fromRing);
++    float inRing = 1.0 - smoothstep(168.0, 214.0, ringOut + (fine - 0.5) * 34.0);
++    vec3 light = vec3(0.95, 0.20, 0.035) * heart * 0.22 + mix(vec3(0.105, 0.052, 0.064), vec3(0.330, 0.020, 0.024), inRing);
++    // Two sunken bowls, darker than the rest.
++    float bowls = smoothstep(66.0, 34.0, length((at - vec2(-80.0, 58.0)) * vec2(1.0, 0.9)) + (fine - 0.5) * 22.0);
++    bowls = max(bowls, smoothstep(72.0, 36.0, length((at - vec2(118.0, 34.0)) * vec2(0.9, 1.0)) + (fine - 0.5) * 22.0));
++    light *= 1.0 - 0.62 * bowls;
+     // The tops are lighter, the hollows darker.
+-    light *= (0.08 + 1.7 * thick * thick) * (0.25 + 1.6 * relief);
++    light *= (0.30 + 1.25 * thick * thick) * (0.42 + 1.25 * relief);
++    // The near side of the ring is only an edge, with orange sparks in it.
++    float nearSide = smoothstep(-0.2, 0.6, dot(fromRing / max(ringOut, 0.01), vec2(-0.53, 0.85)));
++    float edge = exp(-pow(max(abs(ringOut - ${real(RING.radius)} + (fine - 0.5) * 26.0), 0.01) / 7.0, 2.0));
++    float sparks = smoothstep(0.70, 0.84, texture2D(uSkin, wound * 0.09).r * (0.65 + 0.7 * tiny));
++    light += (vec3(0.115, 0.062, 0.058) + vec3(1.5, 0.42, 0.10) * sparks) * edge * nearSide * step(vLayer, 2.5);
+     vec3 seen = air(light, cameraPosition, way, far);
+     gl_FragColor = vec4(max(seen, vec3(0.0)), clamp(cover * (0.94 - 0.13 * vLayer), 0.0, 1.0));
+   }
+@@ -93,7 +105,7 @@ export const PUFF_FRAGMENT = `
+     float upper = texture2D(uSkin, at + drift + vec2(0.0, 0.035)).r;
+     float relief = clamp(0.62 + (wide - upper) * 2.2 + vPuff.y * 0.26, 0.0, 1.4);
+     float away = length(vMiddle.xz - vec2(0.0, MIDDLE_Z));
+-    vec3 light = vec3(0.95, 0.17, 0.03) * 0.30 / (1.0 + away * away / 2600.0) + vec3(0.46, 0.028, 0.019) * 0.34 / (1.0 + away * away / 15000.0) + vec3(0.026, 0.018, 0.021);
++    vec3 light = vec3(0.95, 0.17, 0.03) * 0.30 / (1.0 + away * away / 2600.0) + mix(vec3(0.105, 0.055, 0.064), vec3(0.26, 0.018, 0.021), 1.0 - smoothstep(150.0, 230.0, away));
+     light *= relief * (0.6 + 0.6 * thick);
+     // Nothing to hide behind when one floats right through it.
+     cover *= smoothstep(12.0, 70.0, far) * 0.46;
+@@ -125,14 +137,19 @@ export const BEAM_FRAGMENT = `
+     vec3 facing = normalize(vFacing);
+     float flat_ = length(way - facing * dot(way, facing));
+     float inner = clamp(abs(dot(way, facing)), 0.0, 1.0);
+-    float angle = atan(vPlace.x, vPlace.z - 4.0) * 0.15915494;
++    float angle = atan(vPlace.x, vPlace.z - ${real(GIANT.z)}) * 0.15915494;
+     float streak = texture2D(uSkin, vec2(angle * 6.0, vPlace.y * 0.0035 + uSeconds * 0.05)).r;
+     float light = inner * inner * vAim.x * (0.55 + 0.9 * streak);
+-    if (vAim.y > 1.5) {
++    if (vAim.y > 1.5 && vAim.y < 2.5) {
+       // The skirt is hollow: brightest where one looks along it.
+       light = (1.0 - inner) * (1.0 - inner) * smoothstep(0.0, 0.16, inner) * vAim.x * (0.35 + 1.3 * streak);
+     }
+-    vec3 colour = mix(vec3(1.0, 0.46, 0.31), mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.70, 0.32), inner), min(vAim.y, 1.0));
++    vec3 colour = mix(vec3(1.0, 0.24, 0.17), mix(vec3(1.0, 0.36, 0.08), vec3(1.0, 0.70, 0.32), inner), min(vAim.y, 1.0));
++    if (vAim.y > 2.5) {
++      // The cream heart of the shaft in the split block.
++      colour = vec3(1.0, 0.68, 0.45);
++      light = smoothstep(0.0, 0.55, inner) * vAim.x * (0.86 + 0.28 * streak);
++    }
+     gl_FragColor = vec4(colour * light * smoothstep(0.0, 3.0, length(vPlace - cameraPosition)) * (0.6 + 0.4 * flat_), 1.0);
+   }
+ `;
 diff --git a/main-site/js/explore/rooms/upended-light.js b/main-site/js/explore/rooms/upended-light.js
 index 7ed2e8b..a684e31 100644
 --- a/main-site/js/explore/rooms/upended-light.js
@@ -2012,6 +2378,412 @@ index e757dae..9a321c5 100644
  };
  
  // A number from 0 to 1 that is always the same for the same key.
+diff --git a/main-site/js/explore/rooms/upended-solid.js b/main-site/js/explore/rooms/upended-solid.js
+index 19f94ab..f79808e 100644
+--- a/main-site/js/explore/rooms/upended-solid.js
++++ b/main-site/js/explore/rooms/upended-solid.js
+@@ -6,7 +6,7 @@
+ // and the fire over and under the Upended.
+ import { AIR, CHANCE, KEY_LIGHT, real, vector } from "./upended-air.js";
+ import { BLOCK_PICTURE, FLOOR_PICTURE } from "./upended-paint.js";
+-import { GIANT, LANDING, LONG_STAIRS, PATH_HALF, UPPER } from "./upended-plan.js";
++import { BASIN, GIANT, LANDING, LONG_STAIRS, PATH_HALF, PLATE, SHAFT_Z, UPPER, WAY_IN } from "./upended-plan.js";
+ 
+ export const SOLID_VERTEX = `
+   attribute vec4 look;
+@@ -60,14 +60,14 @@ export const SOLID_FRAGMENT = `
+ 
+   // The red shaft as a light: a long lamp in the slit.
+   vec3 shaftLight(vec3 place, vec3 facing) {
+-    vec3 lamp = vec3(0.0, clamp(place.y + 9.0, 24.0, 90.0), -57.0);
+-    if (place.z < -56.0) {
+-      lamp.z = clamp(place.z, -80.0, -57.0);
++    vec3 lamp = vec3(0.0, clamp(place.y + 9.0, 15.0, 90.0), ${real(SHAFT_Z + 4)});
++    if (place.z < ${real(SHAFT_Z + 5)}) {
++      lamp.z = clamp(place.z, -60.0, ${real(SHAFT_Z + 4)});
+     }
+     vec3 toLamp = lamp - place;
+     float distance2 = dot(toLamp, toLamp) + 1.0;
+     float slant = max(dot(facing, toLamp) / sqrt(distance2) + 0.25, 0.0) / 1.25;
+-    return vec3(1.0, 0.30, 0.20) * slant / (1.0 + distance2 / 420.0);
++    return vec3(1.0, 0.30, 0.22) * slant / (1.0 + distance2 / 420.0);
+   }
+ 
+   // The fire between the arena and the Upended, and the one over the worm.
+@@ -86,13 +86,13 @@ export const SOLID_FRAGMENT = `
+   vec3 mirrored(vec3 place, vec3 way) {
+     vec3 light = skyLight(way, 1.0) * 1.3;
+     // The bright slit, as a streak.
+-    vec2 aside = vec2(place.x, place.z + 60.0);
++    vec2 aside = vec2(place.x, place.z - ${real(SHAFT_Z)});
+     float size = max(dot(way.xz, way.xz), 0.0001);
+     float along = max(-dot(aside, way.xz) / size, 0.0);
+     vec2 nearest = aside + way.xz * along;
+     float height = place.y + way.y * along;
+-    float lit = smoothstep(18.0, 26.0, height) * (1.0 - smoothstep(110.0, 180.0, height));
+-    light += vec3(1.25, 0.66, 0.46) * lit * exp(-dot(nearest, nearest) * 0.09);
++    float lit = smoothstep(10.0, 18.0, height) * (1.0 - smoothstep(110.0, 180.0, height));
++    light += vec3(1.0, 0.62, 0.42) * lit * exp(-dot(nearest, nearest) * 0.09);
+     light += vec3(0.28, 0.04, 0.024) * lit * exp(-dot(nearest, nearest) * 0.006);
+     return light;
+   }
+@@ -129,43 +129,109 @@ export const SOLID_FRAGMENT = `
+     vec3 skinWide = texture2D(uSkin, skin * 0.031).rgb;
+     vec3 skinFine = texture2D(uSkin, skin * 0.27).rgb;
+ 
+-    if (kind == 0 || kind == 13 || kind == 14) {
+-      // Pale polished stone with faint clouds and thin veins.
++    if (kind == 0 || kind == 13 || kind == 14 || kind == 15) {
++      // Pale polished stone, grey-green, with faint clouds and thin veins.
+       float vein = 1.0 - smoothstep(0.0, 0.07, abs(skinWide.r - 0.5 + (skinFine.r - 0.5) * 0.12));
+-      colour = vec3(0.172, 0.196, 0.206) * (0.76 + 0.26 * skinWide.r + 0.24 * skinFine.r) * (1.0 - 0.14 * vein);
++      float hair = 1.0 - smoothstep(0.0, 0.035, abs(texture2D(uSkin, skin * vec2(0.071, 0.047) + 0.33).r - 0.5));
++      colour = vec3(0.228, 0.262, 0.222) * (0.80 + 0.20 * skinWide.r + 0.20 * skinFine.r) * (1.0 - 0.10 * vein) * (1.0 - 0.20 * hair * skinFine.g);
++      // Rubbed darker where people and water have gone.
++      float worn = smoothstep(0.52, 0.78, texture2D(uSkin, skin * 0.043 + 0.57).r);
++      colour *= 1.0 - 0.13 * worn;
+       // Uneven like hewn marble, so the shine breaks up.
+       vec2 hewn = vec2(texture2D(uSkin, skin * 0.115 + vec2(0.006, 0.0)).r, texture2D(uSkin, skin * 0.115 + vec2(0.0, 0.006)).r) - texture2D(uSkin, skin * 0.115).r;
+-      facing = normalize(facing + (across * hewn.x + along * hewn.y) * 0.75);
++      facing = normalize(facing + (across * hewn.x + along * hewn.y) * 0.62);
+       shine = 0.10;
+-      glaze = 0.55 + 0.45 * smoothstep(0.45, 0.62, texture2D(uSkin, skin * 0.083).r);
++      glaze = 0.50 + 0.45 * smoothstep(0.45, 0.62, texture2D(uSkin, skin * 0.083).r);
++      if (size.y < 0.6) {
++        // Upright stone: thin courses, and streaks that have run down it.
++        float course = 1.0 - smoothstep(0.0, 0.035, abs(fract(skin.y * 0.92 + 0.2) - 0.5) - 0.0);
++        float streak = texture2D(uSkin, vec2(skin.x * 0.55, skin.y * 0.05)).r;
++        colour *= (1.0 - 0.16 * course) * (0.84 + 0.28 * streak);
++      }
+       if (kind == 14) {
+-        colour *= vec3(1.0, 0.86, 0.80);
++        // The dark black-red floor under the block.
++        colour *= vec3(0.62, 0.42, 0.40);
++        glaze = 0.8;
++      }
++      if (kind == 15) {
++        colour = vec3(0.112, 0.082, 0.092) * (0.8 + 0.5 * skinFine.b);
+       }
+-      if (kind == 13 && facing.y > 0.9 && vPlace.y < ${real(UPPER.height + 1)}) {
+-        vec2 at = vec2((vPlace.x - ${real(FLOOR_PICTURE.west)}) / ${real(FLOOR_PICTURE.east - FLOOR_PICTURE.west)}, (vPlace.z - ${real(FLOOR_PICTURE.back)}) / ${real(FLOOR_PICTURE.front - FLOOR_PICTURE.back)});
+-        if (at.y < 1.0 && (vPlace.y < 10.0 || abs(vPlace.x) < 1.0)) {
++      if (kind == 13) {
++        // Large slabs with fine joints, hardly to be seen.
++        vec2 slab = vPlace.xz / vec2(3.1, 4.3) + vec2(0.13, 0.21);
++        vec2 joint = abs(fract(slab) - 0.5);
++        float line = smoothstep(0.4955, 0.4995, max(joint.x, joint.y));
++        colour *= (1.0 - 0.17 * line) * (0.965 + 0.07 * chance(floor(slab)));
++      }
++      if (kind == 13 && vPlace.y < ${real(UPPER.height + 1)} && vPlace.y > ${real(LANDING.height - 0.03)}) {
++        vec2 span = vec2(${real(FLOOR_PICTURE.east - FLOOR_PICTURE.west)}, ${real(FLOOR_PICTURE.front - FLOOR_PICTURE.back)});
++        vec2 at = (vPlace.xz - vec2(${real(FLOOR_PICTURE.west)}, ${real(FLOOR_PICTURE.back)})) / span;
++        if (at.y < 1.0 && at.y > 0.0 && at.x > 0.0 && at.x < 1.0 && (vPlace.y < 6.0 || abs(vPlace.x) < 1.0)) {
+           vec2 path = texture2D(uFloor, at).rg;
+           float inPath = smoothstep(0.35, 0.65, path.r);
+           // The floor of a path lies deeper: looked at aslant, its near side hides it.
+-          vec2 slip = way.xz / max(-way.y, 0.12) * 0.2;
+-          float deeper = smoothstep(0.35, 0.65, texture2D(uFloor, at + slip / vec2(${real(FLOOR_PICTURE.east - FLOOR_PICTURE.west)}, ${real(FLOOR_PICTURE.front - FLOOR_PICTURE.back)})).r);
+-          if (way.y > -0.02) {
++          vec2 slip = way.xz / max(-way.y, 0.12) * 0.25;
++          float deeper = smoothstep(0.35, 0.65, texture2D(uFloor, at + slip / span).r);
++          if (way.y > -0.02 || facing.y < 0.6) {
+             deeper = 1.0;
+           }
+-          vec3 sunk = mix(vec3(0.20, 0.21, 0.215), vec3(0.112, 0.082, 0.092) * (0.8 + 0.5 * skinFine.b), deeper);
+-          colour = mix(colour * (1.0 - 0.22 * path.g * (1.0 - inPath)), sunk, inPath);
+-          shade *= 1.0 - 0.45 * inPath * (1.0 - path.g * 0.55);
++          // Long narrow boards run along the main path.
++          vec2 board = vec2(vPlace.x * 9.0, vPlace.z * 0.35 + chance(vec2(floor(vPlace.x * 9.0), 3.0)));
++          float seam = smoothstep(0.42, 0.5, abs(fract(board.x) - 0.5)) * 0.5 + smoothstep(0.48, 0.5, abs(fract(board.y) - 0.5));
++          vec3 floor_ = vec3(0.185, 0.135, 0.142) * (0.72 + 0.4 * skinFine.b + 0.18 * chance(floor(board))) * (1.0 - 0.35 * seam);
++          vec3 sunk = mix(vec3(0.052, 0.040, 0.050), floor_, deeper);
++          colour = mix(colour * (1.0 - 0.18 * path.g * (1.0 - inPath)), sunk, inPath);
++          shade *= 1.0 - 0.32 * inPath * (1.0 - path.g * 0.55);
+           glaze *= 1.0 - 0.45 * inPath;
+         }
+       }
+-      if (kind == 0 && facing.y > 0.5 && abs(vPlace.x) < ${real(PATH_HALF)} && vPlace.z < ${real(LANDING.back + 9)}) {
++      if (kind == 13 && vPlace.y < ${real(LANDING.height - 0.3)} && facing.y > 0.6) {
++        // The lowest floor is wet and darker, and one corner of it is broken into
++        // large flakes that shine like mirrors.
++        colour *= vec3(0.66, 0.66, 0.78);
++        glaze = 1.0;
++        vec2 cell = vPlace.xz * vec2(0.42, 0.52);
++        vec2 middle = floor(cell);
++        float nearest = 9.0;
++        float second = 9.0;
++        vec2 which = middle;
++        for (int down = -1; down <= 1; down++) {
++          for (int aside = -1; aside <= 1; aside++) {
++            vec2 other = middle + vec2(float(aside), float(down));
++            vec2 gap = other + 0.15 + 0.7 * vec2(chance(other), chance(other + 31.0)) - cell;
++            float away = dot(gap, gap);
++            if (away < nearest) {
++              second = nearest;
++              nearest = away;
++              which = other;
++            } else if (away < second) {
++              second = away;
++            }
++          }
++        }
++        float corner = smoothstep(9.0, 3.5, length((vPlace.xz - vec2(16.0, 41.5)) * vec2(0.85, 1.1)));
++        corner = max(corner, 0.55 * smoothstep(4.0, 1.2, length(vPlace.xz - vec2(-2.4, 41.6))));
++        float flake = corner * smoothstep(0.02, 0.10, second - nearest);
++        float tone = chance(which + 5.0);
++        colour = mix(colour, vec3(0.20, 0.23, 0.19) * (0.35 + 1.5 * tone * tone), flake);
++        facing = normalize(facing + vec3(chance(which + 9.0) - 0.5, 0.0, chance(which + 17.0) - 0.5) * 0.26 * flake);
++        shine += 0.30 * flake;
++        // Its front edge is scratched and splintered.
++        float edge = smoothstep(44.6, 48.0, vPlace.z + 1.6 * (skinWide.r - 0.5));
++        float scratch = smoothstep(0.55, 0.8, texture2D(uSkin, vPlace.xz * vec2(0.09, 0.9)).b);
++        colour *= 1.0 - 0.45 * edge * scratch;
++        shine += 0.14 * edge * scratch;
++      }
++      if (kind == 0 && abs(vPlace.x) < ${real(PATH_HALF)} && vPlace.z < ${real(LANDING.back + 0.1)} && vPlace.z > ${real(LONG_STAIRS.front)} && facing.y > -0.1) {
+         // The path carries on down the stairs.
+-        colour = vec3(0.17, 0.092, 0.092) * (0.7 + 0.6 * skinFine.b);
++        colour = vec3(0.150, 0.100, 0.106) * (0.7 + 0.6 * skinFine.b);
+         shine = 0.2;
+       }
+-      if (vPlace.z < ${real(LONG_STAIRS.front)} && vPlace.z > ${real(LONG_STAIRS.back - 6)} && abs(vPlace.x) < ${real(PATH_HALF)} && vPlace.y > 4.2 && facing.y > -0.1) {
+-        colour = vec3(0.42, 0.10, 0.075) * (0.6 + 0.8 * skinFine.b);
+-        own = vec3(0.30, 0.055, 0.03) * skinFine.b * smoothstep(4.0, 17.0, vPlace.y);
++      if (vPlace.z < ${real(LONG_STAIRS.front)} && vPlace.z > ${real(LONG_STAIRS.back - 0.4)} && abs(vPlace.x) < ${real(PATH_HALF)} && vPlace.y > ${real(LONG_STAIRS.from + 0.02)} && facing.y > -0.1) {
++        // On the long stair it is red and glows more towards the top.
++        float boards = texture2D(uSkin, vec2(vPlace.x * 0.9, vPlace.z * 0.09)).b;
++        colour = vec3(0.42, 0.10, 0.075) * (0.5 + 0.9 * boards);
++        own = vec3(0.55, 0.115, 0.052) * boards * boards * (0.35 + 1.1 * smoothstep(${real(LONG_STAIRS.from)}, ${real(LONG_STAIRS.to)}, vPlace.y));
+       }
+     } else if (kind == 1) {
+       // The hanging block: dark hammered metal.
+@@ -213,17 +279,37 @@ export const SOLID_FRAGMENT = `
+       vec2 layer = vec2(dot(vPlace.xz, vec2(0.7071, -0.7071) * sign(vPlace.x * (vPlace.z - MIDDLE_Z) + 0.0001)), vPlace.y);
+       float layers = texture2D(uSkin, layer * vec2(0.012, 0.055)).b;
+       float thin = texture2D(uSkin, layer * vec2(0.02, 0.21)).b;
+-      colour = vec3(0.150, 0.082, 0.080) * (0.30 + 0.6 * layers + 0.55 * thin) * (0.75 + 0.5 * skinWide.r);
++      colour = vec3(0.135, 0.058, 0.060) * (0.30 + 0.6 * layers + 0.55 * thin) * (0.75 + 0.5 * skinWide.r);
+       shine = 0.3;
+       if (vLook.z > 0.0) {
+         vec2 at = vec2(clamp(vLook.z, 0.002, 0.996) * 0.5, clamp(vLook.w, 0.002, 0.998));
+         vec2 line = texture2D(uLines, at).rg;
+-        float inLine = smoothstep(0.32, 0.62, line.r);
++        float mouth = smoothstep(0.32, 0.62, line.r);
++        // The lines are cut in: looked at from the side, the near wall of a cut
++        // hides the fire at its bottom.
++        vec2 out_ = sign(vec2(vPlace.x, vPlace.z - MIDDLE_Z)) * 0.7071;
++        vec2 flatWay = vec2(way.x, way.z);
++        float into = max(-dot(flatWay, out_), 0.10);
++        float aside = dot(flatWay, vec2(-out_.x, out_.y) * 1.0);
++        float wide = mix(66.0, 106.0, clamp((vPlace.y - ${real(GIANT.bottom)}) / ${real(GIANT.top - GIANT.bottom)}, 0.0, 1.0));
++        vec2 slip = vec2(aside / wide * 0.5, -way.y / ${real(GIANT.top - 6 - GIANT.bottom)}) * 1.6 / into;
++        float bottom_ = smoothstep(0.32, 0.62, texture2D(uLines, clamp(at + slip, vec2(0.001), vec2(0.499, 0.999))).r);
++        float inLine = mouth * bottom_;
+         float live = 0.85 + 0.3 * texture2D(uSkin, vec2(vLook.z * 0.3, vLook.w * 0.8 + uSeconds * 0.012)).r;
+-        own = vec3(1.55, 0.50, 0.125) * inLine * live + vec3(0.30, 0.032, 0.008) * line.g * line.g * (1.0 - inLine);
++        float lower = smoothstep(0.0, 0.75, vLook.w);
++        own = mix(vec3(0.62, 0.135, 0.060), vec3(1.10, 0.58, 0.26), lower) * inLine * live;
++        own += vec3(0.30, 0.050, 0.018) * mouth * (1.0 - bottom_) + vec3(0.17, 0.016, 0.006) * line.g * line.g * (1.0 - mouth);
++        colour *= 1.0 - 0.6 * mouth;
++        // Thin level hairlines on the half towards the split.
++        float row = vLook.w * 74.0;
++        float number = floor(row);
++        float hairline = smoothstep(0.40, 0.46, abs(fract(row) - 0.5)) * step(0.42, chance(vec2(number, 5.0)));
++        float reach = 0.50 + 0.32 * chance(vec2(number, 9.0));
++        float dashes = step(0.36, chance(vec2(number, floor(vLook.z * 13.0 + chance(vec2(number, 2.0)) * 5.0))));
++        own += vec3(0.52, 0.105, 0.032) * hairline * dashes * smoothstep(reach, reach + 0.02, vLook.z) * (1.0 - smoothstep(0.93, 0.97, vLook.z)) * smoothstep(0.10, 0.4, vLook.w) * 0.8;
+         // The foot of the block burns.
+-        float foot = smoothstep(0.7, 1.05, vLook.w + 0.12 * (texture2D(uSkin, vec2(vLook.z * 0.9, vLook.w * 0.7 + uSeconds * 0.02)).r - 0.5) * 2.0);
+-        own += vec3(0.75, 0.11, 0.022) * foot * 0.34;
++        float foot = smoothstep(0.76, 1.02, vLook.w + 0.16 * (texture2D(uSkin, vec2(vLook.z * 0.9, vLook.w * 0.7 + uSeconds * 0.02)).r - 0.5) * 2.0);
++        own += vec3(0.95, 0.24, 0.055) * foot * 0.62;
+         // The lips of the slit glow.
+         own += vec3(0.5, 0.09, 0.016) * smoothstep(0.985, 1.0, vLook.z) * (1.0 - smoothstep(0.0, 0.35, vLook.w));
+       } else {
+@@ -231,7 +317,10 @@ export const SOLID_FRAGMENT = `
+         float inside = clamp(vLook.w, 0.0, 1.0);
+         float veins = smoothstep(0.55, 0.9, layers) * 0.6 + 0.2;
+         own = vec3(0.42, 0.085, 0.016) * inside * inside * veins * (0.3 + 0.7 * thin);
+-        float slit = step(abs(vPlace.x), ${real(GIANT.slit + 0.3)}) * step(size.y, 0.5);
++        float slit = step(abs(vPlace.x), ${real(GIANT.slitTop + 0.3)}) * step(size.y, 0.5);
++        // The funnel burns in thin level layers.
++        float funnel = step(0.9, inside) * smoothstep(${real(GIANT.funnelBottom - 30)}, ${real(GIANT.top - 4)}, vPlace.y);
++        own += mix(vec3(0.85, 0.20, 0.045), vec3(1.25, 0.72, 0.30), smoothstep(${real(GIANT.top)}, ${real(GIANT.funnelBottom)}, vPlace.y)) * funnel * (0.35 + 0.9 * thin * thin + 0.4 * layers);
+         own += vec3(0.75, 0.17, 0.032) * slit * (0.02 + 0.7 * inside * inside * inside) * (0.2 + 0.8 * layers * thin);
+       }
+     } else if (kind == 5) {
+@@ -254,8 +343,8 @@ export const SOLID_FRAGMENT = `
+       shine = 0.12;
+       glaze = 0.25;
+       if (vPlace.y > ${real(UPPER.height + 4.6)}) {
+-        own = vec3(0.62, 0.115, 0.040) * (0.35 + 0.65 * smoothstep(20.0, 75.0, vPlace.y)) * (0.8 + 0.4 * bands);
+-        own += vec3(0.75, 0.32, 0.19) * smoothstep(34.0, 88.0, vPlace.y);
++        own = vec3(0.46, 0.105, 0.055) * (0.45 + 0.55 * smoothstep(12.0, 60.0, vPlace.y)) * (0.8 + 0.4 * bands);
++        own += vec3(0.42, 0.24, 0.15) * smoothstep(26.0, 80.0, vPlace.y);
+       }
+       if (vLook.z > 0.0 && vLook.w > 0.0 && vLook.z < 1.0 && vLook.w < 1.0 && facing.z > 0.9 && vPlace.y < ${real(UPPER.height + 4.6)}) {
+         // The picture on the wall: old weapons, cut into the stone.
+@@ -289,26 +378,83 @@ export const SOLID_FRAGMENT = `
+       shine = 0.35;
+       // Neighbouring plates lean a little, so that some catch the light.
+       glint = 13.0 * smoothstep(0.45, 0.85, tiny) * smoothstep(0.3, 0.9, partTone) * smoothstep(0.34, 0.6, texture2D(uSkin, skin * 0.016 + 0.4).r);
+-      if (vPlace.z > 150.0 && abs(vPlace.x) < 11.0) {
+-        // The two arms are smoother and catch more light.
+-        colour = vec3(0.150, 0.105, 0.105) * (0.8 + 0.3 * plates.b);
+-      }
+       vec2 lean = vec2(chance(floor(at * vec2(9.0, 32.0))), chance(floor(at * vec2(7.0, 32.0)) + 17.0)) - 0.5;
+       facing = normalize(facing + (across * lean.x + along * lean.y) * 0.12 + across * (partTone - 0.5) * 0.12);
+-      if (kind == 12 && size.y < 0.6) {
+-        // Rows of tall round-headed slots.
+-        float slot = vLook.z / 3.6;
+-        vec2 inSlot = vec2((fract(slot) - 0.5) * 3.6, max(abs(vPlace.y - 14.2) - 4.6, 0.0));
+-        float hole = 1.0 - smoothstep(0.55, 0.62, length(inSlot));
+-        float group = step(0.24, fract(floor(slot) / 4.0));
+-        hole *= group;
+-        float rim = (1.0 - smoothstep(0.62, 0.74, length(inSlot))) * group - hole;
+-        colour = mix(colour, vec3(0.008), hole);
+-        colour += vec3(0.10, 0.03, 0.02) * rim;
++      float mouthShare = 1.0 - smoothstep(152.0, 206.0, vPlace.z);
++      bool isWayIn = vPlace.z > ${real(WAY_IN.front - 0.5)} && abs(vPlace.x) < 26.0;
++      if (isWayIn && size.y < 0.6 && vPlace.y > 30.0) {
++        // Over the slots the red light of the shaft grazes whole panels of rows and
++        // ribs, strongest near the mouth.
++        vec2 field = floor(vec2(skin.x / 9.4, (skin.y - 30.0) / 13.0));
++        float fieldTone = chance(field + vec2(3.0, step(0.0, vPlace.x) * 40.0));
++        float ribs = texture2D(uSkin, skin * vec2(0.075, 0.23)).b;
++        if (fieldTone > 0.62) {
++          ribs = texture2D(uSkin, skin.yx * vec2(0.012, 0.19)).b;
++        }
++        float bright = smoothstep(0.22, 0.95, ribs) * (0.18 + 0.95 * fieldTone * fieldTone);
++        own += vec3(0.46, 0.155, 0.125) * bright * mouthShare * mouthShare * (1.0 - 0.75 * smoothstep(52.0, 95.0, vPlace.y)) * (0.5 + 0.9 * skinWide.r);
++      }
++      if (isWayIn && size.y >= 0.6 && vPlace.y < 21.5) {
++        // The walkway: long plates with thin joints, dark red in the light.
++        vec2 lane = vec2(vPlace.x * 1.9, vPlace.z * 0.16 + 0.37 * floor(vPlace.x * 1.9));
++        float joint = max(smoothstep(0.45, 0.5, abs(fract(lane.x) - 0.5)), smoothstep(0.488, 0.5, abs(fract(lane.y) - 0.5)));
++        float slots = smoothstep(0.55, 0.8, texture2D(uSkin, vPlace.xz * vec2(0.21, 0.045) + 0.4).b);
++        colour = vec3(0.165, 0.078, 0.076) * (0.62 + 0.5 * chance(floor(lane)) + 0.35 * skinFine.r) * (1.0 - 0.65 * joint) * (1.0 - 0.35 * slots);
++        glaze = 0.6;
++        shine = 0.16;
++        glint = 1.0 + 3.0 * tiny * tiny;
++      }
++      if (kind == 7 && vPlace.z > 138.0 && vPlace.z < ${real(WAY_IN.front)} && facing.z < -0.4 && abs(vPlace.x) > 12.0) {
++        // The ends of the walls, as the arena sees them, lighter at the foot.
++        colour *= 1.0 + 1.6 * (1.0 - smoothstep(24.0, 34.0, vPlace.y));
++        own += vec3(0.030, 0.016, 0.024) * (0.35 + 0.9 * plates.b) * (1.0 - smoothstep(26.0, 44.0, vPlace.y));
++        float open_ = step(2.4, vPlace.y) * step(vPlace.y, 9.6) * step(27.0, abs(vPlace.x)) * step(abs(vPlace.x), 66.0) * step(${real(WAY_IN.front - 7.6)}, vPlace.z);
++        own += vec3(0.62, 0.17, 0.075) * open_ * step(0.35, chance(floor(vPlace.xy * vec2(0.55, 0.8)))) * (0.25 + 0.75 * texture2D(uSkin, vPlace.xy * 0.13).r) * 0.75;
++      }
++      if (kind == 12 && size.y < 0.6 && vPlace.y > 20.9 && vPlace.y < 30.3) {
++        // The band with the slots: pairs of tall ones with round ends, and under
++        // each a small hole with a round foot.
++        float pair = (vPlace.z - 173.0) / 6.4 + 0.5;
++        float inPair = (fract(pair) - 0.5) * 6.4;
++        float aside = abs(inPair) - 1.15;
++        float slot = length(vec2(aside, max(abs(vPlace.y - 25.35) - 2.6, 0.0)));
++        float small = length(vec2(aside, max(21.72 - vPlace.y, 0.0)));
++        small = max(small, (vPlace.y - 22.02) * 1.6);
++        float gap = min(slot, small);
++        float door = 0.0;
++        if (vPlace.x < 0.0 && abs(vPlace.z - 173.0) < 3.2) {
++          // The black doorway opposite the plank takes the place of one pair.
++          door = step(abs(vPlace.z - 173.0), 1.55);
++          gap = 9.0;
++        }
++        float hole = max(1.0 - smoothstep(0.42, 0.46, gap), door);
++        // The far side of each hole still shows a little of its depth.
++        float cheek = (1.0 - smoothstep(0.30, 0.42, abs(aside + 0.24 * sign(way.z)))) * hole * (1.0 - door);
++        float rim = (1.0 - smoothstep(0.46, 0.55, gap)) * (1.0 - hole);
++        colour = mix(colour * vec3(1.05, 0.86, 0.95), vec3(0.006, 0.004, 0.006), hole);
++        colour += vec3(0.02, 0.008, 0.010) * cheek;
++        colour += vec3(0.10, 0.050, 0.046) * rim;
++        own += vec3(0.055, 0.012, 0.010) * rim * mouthShare;
+         shine *= 1.0 - hole;
+-        // Upright seams.
+-        float seam = 1.0 - smoothstep(0.03, 0.16, abs(fract(slot / 4.0) - 0.12) * 14.4);
+-        colour *= 1.0 - 0.7 * seam * step(abs(vPlace.y - 14.0), 8.6);
++        glint *= 1.0 - hole;
++        // A cold streak of light from behind in the two slots beside the door.
++        if (vPlace.x < 0.0 && slot < 0.42 && abs(abs(vPlace.z - 173.0) - 5.25) < 0.6) {
++          own += vec3(0.75, 0.80, 0.84) * exp(-pow(max(abs(aside + 0.12), 0.001) * 11.0, 2.0)) * smoothstep(22.6, 25.6, vPlace.y);
++        }
++        // Thin upright seams between the pairs, and fine broken level lines.
++        float seam = 1.0 - smoothstep(0.02, 0.07, 3.2 - abs(inPair));
++        colour *= 1.0 - 0.75 * seam * (1.0 - hole);
++        own += vec3(0.050, 0.010, 0.008) * seam * mouthShare * (1.0 - hole);
++        float level = vPlace.y * 5.3;
++        float broken = step(0.80, chance(vec2(floor(level), floor(vPlace.z * 0.62 + 3.0 * chance(vec2(floor(level), 8.0))))));
++        own += vec3(0.26, 0.050, 0.040) * broken * smoothstep(0.36, 0.46, abs(fract(level) - 0.5)) * (0.15 + 0.85 * mouthShare) * (1.0 - hole) * smoothstep(0.5, 0.75, gap) * 0.6;
++      }
++      if (kind == 12 && size.y < 0.6 && vPlace.y <= 20.9) {
++        // The plain lower wall: smoother, scratched along its length.
++        float scratch = texture2D(uSkin, skin * vec2(0.035, 0.42)).b;
++        colour = vec3(0.066, 0.046, 0.062) * (0.6 + 0.35 * skinWide.r + 0.3 * skinFine.r + 0.35 * scratch * scratch);
++        glint = 0.6 + 2.0 * scratch * scratch;
++        shine = 0.22;
+       }
+     } else if (kind == 8) {
+       // Black gloss with a dark red heart.
+@@ -317,14 +463,22 @@ export const SOLID_FRAGMENT = `
+       glaze = 1.0;
+       own = vec3(0.017, 0.0014, 0.0022) * (0.5 + 0.9 * skinWide.r) * shade;
+       if (vLook.z > 0.5 && facing.y > 0.9) {
+-        // The ring on the round plate.
+-        vec2 at = vec2(vPlace.x, vPlace.z - 31.7);
++        // The dark disc on the plate, with a dull violet ring.
++        vec2 at = vPlace.xz - vec2(${real(PLATE.x)}, ${real(PLATE.z)});
+         float out_ = length(at);
+-        float ring = smoothstep(1.12, 1.18, out_) * (1.0 - smoothstep(1.86, 1.92, out_));
+-        ring += (1.0 - smoothstep(0.03, 0.07, abs(out_ - 2.3))) * 0.5;
+-        colour = mix(colour, vec3(0.19, 0.185, 0.215) * (0.6 + 0.6 * skinFine.r), ring);
+-        own *= 1.0 - ring;
+-        glaze = 0.7;
++        float ring = smoothstep(0.62, 0.74, out_) * (1.0 - smoothstep(1.18, 1.30, out_));
++        ring += (1.0 - smoothstep(0.02, 0.05, abs(out_ - 1.62))) * 0.35;
++        colour = mix(vec3(0.030, 0.026, 0.040), vec3(0.082, 0.070, 0.112) * (0.6 + 0.6 * skinFine.r), ring);
++        // A frame of fine lines inside its edge.
++        vec2 edge = abs(at) - vec2(${real(PLATE.half * 0.86)}, 1.75);
++        colour += vec3(0.05, 0.045, 0.055) * (1.0 - smoothstep(0.015, 0.04, abs(max(edge.x, edge.y))));
++        own *= 0.3;
++        glaze = 0.6;
++      } else if (size.y < 0.9 && vPlace.y < 0.1 && vPlace.y > ${real(LANDING.height - 1)} && vPlace.z > ${real(BASIN.neckBack - 0.2)} && vPlace.z < ${real(BASIN.tongueFront + 0.2)} && abs(vPlace.x) < ${real(BASIN.ears + 0.1)}) {
++        // The inner walls of the basin have a soft copper sheen.
++        colour = vec3(0.150, 0.080, 0.088) * (0.7 + 0.5 * skinFine.r);
++        own = vec3(0.052, 0.022, 0.024) * (0.4 + 0.9 * texture2D(uSkin, vPlace.xz * 0.11).r);
++        glaze = 0.5;
+       }
+     } else if (kind == 9) {
+       // The worm: ridged hide with embers between the ridges.
+@@ -334,6 +488,10 @@ export const SOLID_FRAGMENT = `
+       shine = 0.35;
+       float ember = smoothstep(0.62, 0.86, texture2D(uSkin, vec2(vLook.w * 13.0, vLook.z * 2.6) + 0.3).r * (0.6 + 0.7 * skinWide.r));
+       own = vec3(0.75, 0.10, 0.018) * ember * (0.2 + 0.8 * scales) * 0.42 * (1.0 - smoothstep(60.0, 170.0, length(vPlace.xz)));
++      // Her body in the ring is pale where the mist lights it from above.
++      float ringShare = smoothstep(95.0, 160.0, length(vPlace.xz - vec2(0.0, MIDDLE_Z)));
++      colour = mix(colour, vec3(0.30, 0.235, 0.245) * (0.5 + 0.5 * scales) * (0.7 + 0.5 * ridge), ringShare);
++      own += vec3(0.10, 0.070, 0.074) * ringShare * max(facing.y, 0.0) * (0.4 + 0.8 * ridge);
+     } else if (kind == 10) {
+       // The four signs of a pillar: raised plates with six sides.
+       vec2 at = vec2(vLook.z, vLook.w * 4.0);
+@@ -365,6 +523,9 @@ export const SOLID_FRAGMENT = `
+       if (vPlace.y < -30.0) {
+         own = vec3(2.0, 1.0, 0.42);
+       }
++      if (vPlace.z > 150.0) {
++        own = vec3(1.5, 0.95, 0.25);
++      }
+       if (vPlace.y > 60.0) {
+         own = vec3(0.85, 0.34, 0.14) * (0.3 + 0.9 * step(0.45, skinFine.b));
+       }
+@@ -432,7 +593,7 @@ export const SOLID_FRAGMENT = `
+     sunSpot *= sunSpot;
+     sunSpot *= sunSpot;
+     seen += vec3(0.42, 0.56, 0.52) * sunSpot * shine * 0.9 * open * free;
+-    vec3 toShaft = vec3(0.0, clamp(vPlace.y * 0.5 + cameraPosition.y * 0.5, 20.0, 120.0), -57.0) - vPlace;
++    vec3 toShaft = vec3(0.0, clamp(vPlace.y * 0.5 + cameraPosition.y * 0.5, 12.0, 120.0), ${real(SHAFT_Z + 4)}) - vPlace;
+     vec3 shaftHalf = normalize(toShaft / max(length(toShaft), 0.01) - way + vec3(0.0, 0.0001, 0.0));
+     float shaftSpot = max(dot(facing, shaftHalf), 0.0);
+     shaftSpot *= shaftSpot;
 diff --git a/main-site/js/explore/rooms/upended-way-in.js b/main-site/js/explore/rooms/upended-way-in.js
 new file mode 100644
 index 0000000..1267b83

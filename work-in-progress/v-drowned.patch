@@ -2228,7 +2228,7 @@ index f8f4ed7..fbe632f 100644
 +  };
  }
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around-land.js b/main-site/js/explore/ponds/drowned-wishes-around-land.js
-index 8858196..90a7964 100644
+index 8858196..07cf000 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around-land.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around-land.js
 @@ -43,7 +43,7 @@ export async function makeGround(THREE, quality, breathe) {
@@ -2254,7 +2254,7 @@ index 8858196..90a7964 100644
  
    const tufts = [];
 -  const wanted = countFor(quality, 7600, 4000, 1100);
-+  const wanted = countFor(quality, 8600, 4000, 1500);
++  const wanted = countFor(quality, 7200, 3200, 1500);
    for (let index = 0; index < wanted * 5 && tufts.length < wanted; index += 1) {
      const pointX = 18 + random() * 68;
 -    const pointZ = 26 - random() * 188;
@@ -3079,7 +3079,7 @@ index 43d13bd..79fedb8 100644
        own.mirrorShare.value = 0;
        return;
 diff --git a/main-site/js/explore/ponds/drowned-wishes-around.js b/main-site/js/explore/ponds/drowned-wishes-around.js
-index 6152703..66e2e95 100644
+index 6152703..2c57bd0 100644
 --- a/main-site/js/explore/ponds/drowned-wishes-around.js
 +++ b/main-site/js/explore/ponds/drowned-wishes-around.js
 @@ -1,9 +1,11 @@
@@ -3170,6 +3170,15 @@ index 6152703..66e2e95 100644
      materials[kind] = makeBayMaterial(THREE, kind, shared);
    }
    onProgress(0.15);
+@@ -170,7 +188,7 @@ export async function buildAround(THREE, options) {
+   function keep(heap, isSolid, name, isMirrored) {
+     stones.push({ geometry: heap.finish(THREE, isSolid), isSolid, name, isMirrored });
+   }
+-  const detail = countFor(quality, 29, 22, 13);
++  const detail = countFor(quality, 28, 20, 13);
+   const great = makeHeap(bodies);
+   addGreatBoulders(great, detail);
+   addPinnacle(great, detail);
 @@ -186,21 +204,28 @@ export async function buildAround(THREE, options) {
    await breathe();
    for (let index = 1; index < CLIFF_STRETCHES.length; index += 1) {
