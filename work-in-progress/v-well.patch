@@ -83,10 +83,10 @@ index 6c1a2f5..9c57297 100644
    },
 diff --git a/main-site/js/explore/pond-snow.js b/main-site/js/explore/pond-snow.js
 new file mode 100644
-index 0000000..1ef2f16
+index 0000000..bdc92d0
 --- /dev/null
 +++ b/main-site/js/explore/pond-snow.js
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,120 @@
 +// Explore: snow at a pond that has an outside where it snows while something else falls
 +// at the water, as at the Well of Infinitude: milk drips in its cavern, and out on the
 +// ice of Europa it snows.
@@ -99,12 +99,16 @@ index 0000000..1ef2f16
 +import { seededRandom } from "../fishing/fish-models.js";
 +import { createStrands } from "./rooms/crypt-security-grain.js";
 +import { createStormDrive } from "./room-weather.js";
-+import { FLAKES, GUSTS_FROM, GUST_RINGS, STORM_FLAKES, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts, snowShaders } from "./snow-flakes.js";
++import { GUSTS_FROM, GUST_RINGS, STORM_FLAKES, VEIL_SHARES, flyFlakes, makeFlakes, makeGusts, snowShaders } from "./snow-flakes.js";
 +
 +// Moving on this far from one picture to the next is a jump to another spot.
 +const JUMP_METRES = 8;
 +// No picture moves the snow on by more than this, in seconds.
 +const LONGEST_STEP = 0.25;
++// Calm snow has to be seen from far off here, out of a dark cave: more flakes fall than
++// at Restricted, and each is this much bigger until a storm drives them.
++const CALM_FLAKES = { low: 520, medium: 1600, high: 3000 };
++const CALM_SIZE = 1.9;
 +// The side of the picture that the veils of driven snow are read from.
 +const STRANDS_SIZE = 256;
 +
@@ -162,13 +166,13 @@ index 0000000..1ef2f16
 +    return new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 +  }
 +
-+  const flakes = makeFlakes(THREE, makeMaterial(shaders.flakes), FLAKES[quality], STORM_FLAKES[quality], seededRandom(12));
++  const flakes = makeFlakes(THREE, makeMaterial(shaders.flakes), CALM_FLAKES[quality], STORM_FLAKES[quality], seededRandom(12));
 +  const gusts = makeGusts(THREE, makeMaterial(shaders.gusts), GUST_RINGS[quality]);
 +  flakes.name = "around-snow-flakes";
 +  gusts.name = "around-snow-gusts";
 +  // A flake is as many pixels wide as it should be, however sharp the picture is.
 +  flakes.onBeforeRender = function measurePicture(renderer) {
-+    uniforms.uPixels.value = renderer.domElement.height;
++    uniforms.uPixels.value = renderer.domElement.height * (CALM_SIZE + (1 - CALM_SIZE) * uniforms.uFlakeShare.value);
 +  };
 +  const storm = createStormDrive();
 +  const lastEye = new THREE.Vector3(Infinity, 0, 0);
@@ -187,7 +191,7 @@ index 0000000..1ef2f16
 +        uniforms.uSeconds.value = seconds;
 +      }
 +      const stormShare = flyFlakes(uniforms, drive, delta, isStill);
-+      flakes.geometry.setDrawRange(0, FLAKES[quality] + Math.ceil((STORM_FLAKES[quality] - FLAKES[quality]) * stormShare));
++      flakes.geometry.setDrawRange(0, CALM_FLAKES[quality] + Math.ceil((STORM_FLAKES[quality] - CALM_FLAKES[quality]) * stormShare));
 +      uniforms.uSnowfall.value = Math.min(1, drive.thick * (1 + 0.12 * drive.gust));
 +      uniforms.uSnowBlow.value = drive.blow;
 +      uniforms.uSnowDrift.value.set(drive.driftX, drive.driftZ);
@@ -712,10 +716,10 @@ index 4dbdb3f..3b293fd 100644
    }
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
 new file mode 100644
-index 0000000..413ea93
+index 0000000..e5600b5
 --- /dev/null
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around-chasm.js
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,309 @@
 +// Explore: the way from the hall of the Well of Infinitude to the ice (see
 +// well-of-infinitude-around.js): a path between two huge walls of ice, and behind it a
 +// deep chasm with a torn floor of plates over the milk. High up in the chasm's far
@@ -864,10 +868,12 @@ index 0000000..413ea93
 +      return like(CLIFF, { a: rocky, b: 0.7 * smooth(4, 0, place[1]) * smooth(0.35, 0.6, patch), ao: 0.7 + 0.3 * smooth(-0.6, 0.5, normal[1] + patch) });
 +    }, { isTurned: side < 0, spotAt: noSpot });
 +  }
-+  // The mist high up over the path, from the hall's roof to the chasm's.
-+  works.skin(10, 6, (column, row) => {
-+    const share = row / 6;
-+    return [CLEFT.x - 17 + 3.4 * column, mix(34.6, CHASM.top - 0.6, Math.sin(share * Math.PI * 0.5)), mix(97, 114, share)];
++  // The mist high up over the path: it begins over the hall's roof and ends under the
++  // chasm's, so that no sky shows between them. [z, y] of its rows.
++  const ceiling = [[93, 41.5], [97, 37.6], [101, 36.4], [105, 36.8], [109, 37.8], [113, 38.8], [117, 39.6]];
++  works.skin(10, ceiling.length - 1, (column, row) => {
++    const [z, y] = ceiling[row];
++    return [CLEFT.x - 17 + 3.4 * column, y, z];
 +  }, () => {
 +    return CLIFF;
 +  }, { spotAt: noSpot });

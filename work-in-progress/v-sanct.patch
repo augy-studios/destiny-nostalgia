@@ -33,7 +33,7 @@ index 6c1a2f5..e5bd198 100644
        spot("above", "High above it all", [0, 50, 40], 0, -0.6),
      ],
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around-arena.js b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
-index d0d28dd..cfc54c8 100644
+index d0d28dd..dd53c9b 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around-arena.js
 @@ -1,11 +1,12 @@
@@ -428,7 +428,7 @@ index d0d28dd..cfc54c8 100644
  
  // The height the pale stone is broken away to, `across` metres along a face.
  function blockEdgeAt(across) {
-@@ -508,47 +462,78 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
+@@ -508,47 +462,84 @@ export function addFloatingBlock(THREE, heap, broken, drips, random, quality) {
      const edge = blockEdgeAt(x * smoothStep(-3, 4, z) - z * 0.5 * smoothStep(5, 7, Math.abs(x)) + (1 - smoothStep(-3, 4, z)) * (2 - x));
      return 0.54 + 0.3 * (edge - y);
    }
@@ -437,7 +437,8 @@ index d0d28dd..cfc54c8 100644
 -  function addPiece(x, y, z, size, corner, share, shade) {
 +  // One huge flat plate of its hull, through four corners [x, y, z]: left foot,
 +  // right foot, right top, left top, seen from outside. It stands out by `out`
-+  // metres, so that no two plates lie quite level; `shade` is how light it is.
++  // metres, so that no two plates lie quite level; `shade` is how light it is, and
++  // `isWhole` leaves it without a broken edge.
 +  function addPlate(corners, out, shade, isWhole) {
 +    const [leftFoot, rightFoot, rightTop, leftTop] = corners.map(function toVector(corner) { return new THREE.Vector3(corner[0], corner[1], corner[2]); });
 +    const across = new THREE.Vector3().addVectors(rightFoot, rightTop).sub(leftFoot).sub(leftTop).multiplyScalar(0.5);
@@ -455,9 +456,14 @@ index d0d28dd..cfc54c8 100644
 +      place.lerpVectors(low, place, (spot[1] / high) * (1 - (2 * SEAM) / high) + 0.5).addScaledVector(outward, spot[2] + out - 0.35);
 +      return [place.x, place.y, place.z];
 +    }
++    // Only a plate with a broken edge has to be cut finely.
++    let cuts = [Math.max(2, Math.round((detail * wide) / 13)), Math.max(2, Math.round((detail * high) / 9)), 1];
++    if (isWhole) {
++      cuts = [3, 3, 1];
++    }
      addBlock(THREE, broken, parent, {
 -      size, cuts: [Math.max(2, Math.round((detail * size[0]) / 13)), Math.max(2, Math.round((detail * size[1]) / 9)), Math.max(1, Math.round(detail * share))], wear: 0.16, taper: 1, surface: PALE, moss: 0.24, colour: PALE_STONE.map((part) => { return part * shade; }), tile: 4, random,
-+      size: [wide, high, 0.7], cuts: [Math.max(2, Math.round((detail * wide) / 13)), Math.max(2, Math.round((detail * high) / 9)), 1], wear: 0.12, taper: 1, surface: PALE, moss: 0.12, colour: PALE_STONE.map((part) => { return part * shade; }), tile: 4, random,
++      size: [wide, high, 0.7], cuts, wear: 0.12, taper: 1, surface: PALE, moss: 0.12, colour: PALE_STONE.map((part) => { return part * shade; }), tile: 4, random,
        damage(spot) {
 -        return brokenAt(spot[0] + x, spot[1] + y, spot[2] + z);
 -      },
@@ -1920,7 +1926,7 @@ index 0000000..53e579c
 +  ].join("\n"));
 +}
 diff --git a/main-site/js/explore/ponds/sanctified-mind-around.js b/main-site/js/explore/ponds/sanctified-mind-around.js
-index e1a6923..cf62650 100644
+index e1a6923..ef9f702 100644
 --- a/main-site/js/explore/ponds/sanctified-mind-around.js
 +++ b/main-site/js/explore/ponds/sanctified-mind-around.js
 @@ -1,21 +1,25 @@
@@ -2222,7 +2228,7 @@ index e1a6923..cf62650 100644
    group.add(leafMesh);
    await breathe();
 -  const tufts = pickTufts(random, { floor: countFor(quality, 800, 560, 300), ledge: countFor(quality, 1400, 1000, 480), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
-+  const tufts = pickTufts(random, { floor: countFor(quality, 130, 130, 120), ledge: countFor(quality, 760, 620, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
++  const tufts = pickTufts(random, { floor: countFor(quality, 110, 60, 120), ledge: countFor(quality, 700, 420, 420), islands: countFor(quality, 900, 440, 100) }, ledgeTops, islandTops);
    await breathe();
    const tuftGeometry = makeTuftCards(THREE, countFor(quality, 3, 2, 2));
    const grassPicture = paintGrass(THREE, quality, random);
@@ -2297,7 +2303,7 @@ index e1a6923..cf62650 100644
    // Ivy over the ledge's rim, and broad plants among its grass.
    const ivyMaterial = keepCardNormals(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 -  const ivy = placeMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 1200, 620, 330)));
-+  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 720, 380, 320)));
++  const ivy = plantMany(THREE, group, makeIvyLeaf(THREE), ivyMaterial, pickIvy(random, countFor(quality, 620, 300, 320)));
    ivy.name = "around-ivy";
    const broad = tufts.ledge.filter(function someTufts(tuft, index) { return index % 9 === 0; }).map(function plant(tuft) {
      return { x: tuft.x + 0.4, y: tuft.y + 0.02, z: tuft.z + 0.2, scale: 0.5 + tuft.sy * 0.5, rotation: tuft.rotation, colour: [0.8, 0.8, 0.8] };
@@ -2305,7 +2311,7 @@ index e1a6923..cf62650 100644
 -  placeMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
 +  plantMany(THREE, group, makeBroadPlant(THREE), ivyMaterial, broad).name = "around-broad-plants";
 +  // Dense tufts over the whole grown half of the floor.
-+  const lawn = plantMany(THREE, group, makeTuftCards(THREE, 2), grassMaterial, pickLawn(random, countFor(quality, 3000, 1300, 520)));
++  const lawn = plantMany(THREE, group, makeTuftCards(THREE, 2), grassMaterial, pickLawn(random, countFor(quality, 2800, 900, 520)));
 +  lawn.name = "around-lawn";
 +  grasses.push(lawn);
    onProgress(0.92);

@@ -640,7 +640,7 @@ index 0000000..d326d3a
 +  }
 +}
 diff --git a/main-site/js/explore/rooms/galaxy-pools-shades.js b/main-site/js/explore/rooms/galaxy-pools-shades.js
-index 4c76cef..78ca5b2 100644
+index 4c76cef..440c838 100644
 --- a/main-site/js/explore/rooms/galaxy-pools-shades.js
 +++ b/main-site/js/explore/rooms/galaxy-pools-shades.js
 @@ -5,7 +5,9 @@
@@ -816,7 +816,7 @@ index 4c76cef..78ca5b2 100644
 +    vec3 light = vec3(0.92, 0.31, 1.20) * slant * reach * 1.5 * mix(0.05, 1.0, isHigh) * looksIn;
 +    light += mix(vec3(0.10, 0.032, 0.27), vec3(0.34, 0.13, 0.55), smoothstep(-0.6, 0.2, toward + 0.25 * dot(facing, vec3(0.6, 0.0, -0.8)))) * isBlade * mix(1.15, 0.55, clamp((vPlace.y - ${real(DAIS_HEIGHT)}) / ${real(BLADE.height)}, 0.0, 1.0));
 +    float glowReach = exp(-max(away - 9.0, 0.0) / 13.0);
-+    light += vec3(0.27, 0.09, 0.95) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
++    light += vec3(0.28, 0.12, 1.35) * glowReach * (0.38 + 0.42 * max(facing.y, 0.0)) * mix(0.05, 1.0, isHigh) * looksIn;
 +    // Each blade throws a long shadow outward, over the dais and the prow.
 +    float behind = (1.0 - isStraight) * smoothstep(8.3, 8.8, place.x) * smoothstep(17.0, 10.0, place.x) * smoothstep(${real(DAIS_HEIGHT + 0.3)}, ${real(DAIS_HEIGHT + 0.1)}, vPlace.y);
 +    light *= 1.0 - 0.8 * behind * smoothstep(0.35, -0.35, abs(place.z) - 0.17 * place.x);

@@ -297,7 +297,7 @@ index 1c4428f..7151d12 100644
    const body = plot(middle[0], middle[1], 15, 13, turn);
 diff --git a/main-site/js/explore/ponds/midtown-around-fronts.js b/main-site/js/explore/ponds/midtown-around-fronts.js
 new file mode 100644
-index 0000000..018ac0e
+index 0000000..118e08b
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-fronts.js
 @@ -0,0 +1,1155 @@
@@ -408,8 +408,8 @@ index 0000000..018ac0e
 +  house(town, {
 +    outline: BIG_HOUSE, base, roof: "none", ivy: 0, things: 0,
 +    floors: [
-+      { high: 4.1, wall: LOOKS.navy, painted: [{ at: alley.concat(low), wall: LOOKS.darkGreen }], row: ROWS.doors, bare: alley.concat(low), frieze: LOOKS.frieze },
-+      { high: 2.7, wall: LOOKS.white, painted: [{ at: low, wall: LOOKS.darkGreen }], row: Object.assign({}, ROWS.wood, { every: 2.6, wide: 1.4, high: 1.6, foot: 0.5 }), ledge: LOOKS.wood },
++      { high: 4.1, wall: look(paint.PLASTER, "#434e88", 6), painted: [{ at: alley.concat(low), wall: LOOKS.darkGreen }], row: ROWS.doors, bare: alley.concat(low), frieze: LOOKS.frieze },
++      { high: 2.7, wall: LOOKS.duskWhite, painted: [{ at: low, wall: LOOKS.darkGreen }], row: Object.assign({}, ROWS.wood, { every: 2.6, wide: 1.4, high: 1.6, foot: 0.5 }), ledge: LOOKS.wood },
 +    ],
 +  });
 +  skirtRoof(town, BIG_HOUSE, base + 7.7, 1.5, 1.4, 1.1);
@@ -418,13 +418,13 @@ index 0000000..018ac0e
 +  house(town, {
 +    outline: second, base: base + 7.2, roof: "none", ivy: 0.2, things: 0, isFootless: true,
 +    floors: [
-+      { high: 3.5, wall: LOOKS.white, row: Object.assign({}, ROWS.wood, { every: 2.5, foot: 0.55, high: 1.6 }) },
++      { high: 3.5, wall: LOOKS.duskWhite, row: Object.assign({}, ROWS.wood, { every: 2.5, foot: 0.55, high: 1.6 }) },
 +    ],
 +  });
 +  skirtRoof(town, second, base + 11.7, 1.4, 1.3, 1);
 +  yard.level(widened(second, -0.9), base + 11.66, LOOKS.roofFloor);
 +  const third = planPath([[846, 232], [986, 186], [1016, 234], [936, 286], [866, 300]]);
-+  house(town, { outline: third, base: base + 11.3, roof: "none", ivy: 0, things: 0, isFootless: true, floors: [{ high: 3.2, wall: LOOKS.white, row: Object.assign({}, ROWS.wood, { every: 2.4, foot: 0.4, high: 1.5 }) }] });
++  house(town, { outline: third, base: base + 11.3, roof: "none", ivy: 0, things: 0, isFootless: true, floors: [{ high: 3.2, wall: LOOKS.duskWhite, row: Object.assign({}, ROWS.wood, { every: 2.4, foot: 0.4, high: 1.5 }) }] });
 +  skirtRoof(town, third, base + 15.4, 1.5, 1.3, 1.6);
 +  yard.level(widened(third, -1.5), base + 15.36, LOOKS.roofFloor);
 +  const top = planPath([[884, 232], [956, 208], [976, 240], [898, 270]]);
@@ -1350,7 +1350,7 @@ index 0000000..018ac0e
 +  for (const share of [0.12, 0.88]) {
 +    const spot = onSide(doorSide)(doorSide.long * share, COURT + 2.3, 0.6);
 +    yard.bar(onSide(doorSide)(doorSide.long * share, COURT + 3, 0), onSide(doorSide)(doorSide.long * share, COURT + 3, 0.7), 0.07, 0.07, LOOKS.darkMetal);
-+    yard.box([spot[0], spot[1], spot[2]], 0.34, 0.6, 0.34, turnOf(doorSide), look(paint.PLASTER, "#ffb43c", 1, { glow: 1.7 }), 0.04);
++    yard.box([spot[0], spot[1], spot[2]], 0.34, 0.6, 0.34, turnOf(doorSide), look(paint.PLASTER, "#ffa83c", 1, { glow: 1.1 }), 0.04);
 +  }
 +}
 +
@@ -1457,7 +1457,7 @@ index 0000000..018ac0e
 +  }
 +}
 diff --git a/main-site/js/explore/ponds/midtown-around-houses.js b/main-site/js/explore/ponds/midtown-around-houses.js
-index 63b80a1..602c8d8 100644
+index 63b80a1..ea780b2 100644
 --- a/main-site/js/explore/ponds/midtown-around-houses.js
 +++ b/main-site/js/explore/ponds/midtown-around-houses.js
 @@ -1,15 +1,14 @@
@@ -1482,7 +1482,7 @@ index 63b80a1..602c8d8 100644
  
  // Turns a hex colour into the three parts the shader works with.
  export function tone(hex, times = 1) {
-@@ -19,37 +18,59 @@ export function tone(hex, times = 1) {
+@@ -19,37 +18,60 @@ export function tone(hex, times = 1) {
  }
  
  // A look: which sheet, its colour, and how many metres the sheet covers.
@@ -1505,6 +1505,7 @@ index 63b80a1..602c8d8 100644
 +  // Plaster.
 +  cream: look(paint.PLASTER, "#efe2cc", 7),
 +  white: look(paint.PLASTER, "#e9e4e2", 7),
++  duskWhite: look(paint.PLASTER, "#bcb6c2", 7),
 +  pale: look(more.CRACKED, "#ece4de", 8),
 +  pink: look(paint.PLASTER, "#c0a294", 7),
 +  greyViolet: look(paint.PLASTER, "#9b98ac", 7),
@@ -1557,7 +1558,7 @@ index 63b80a1..602c8d8 100644
  
  // Finds places on one side of a house: how far from its left end as you look at it, how
  // high, and how far out from the wall.
-@@ -63,10 +84,7 @@ export function onSide(side) {
+@@ -63,10 +85,7 @@ export function onSide(side) {
  // sill, and sometimes a head stone.
  export function opening(town, place, middle, foot, wide, high, picture, frame, options = {}) {
    const { yard } = town;
@@ -1569,7 +1570,7 @@ index 63b80a1..602c8d8 100644
    const left = middle - wide / 2;
    const right = middle + wide / 2;
    yard.picture([place(left, foot, 0.03), place(right, foot, 0.03), place(right, foot + high, 0.03), place(left, foot + high, 0.03)], picture.look, area);
-@@ -90,10 +108,18 @@ export const PICTURES = {
+@@ -90,10 +109,18 @@ export const PICTURES = {
    grille: { look: DOOR, area: paint.RIGHT_TOP },
    gate: { look: DOOR, area: paint.LEFT_FOOT },
    whiteDoor: { look: DOOR, area: paint.RIGHT_FOOT },
@@ -1589,7 +1590,7 @@ index 63b80a1..602c8d8 100644
    const place = onSide(side);
    const room = side.long - 1.2;
    const count = Math.floor(room / row.every);
-@@ -102,16 +128,24 @@ function openingRow(town, side, foot, row) {
+@@ -102,16 +129,24 @@ function openingRow(town, side, foot, row) {
    }
    const gap = room / count;
    for (let index = 0; index < count; index += 1) {
@@ -1617,7 +1618,7 @@ index 63b80a1..602c8d8 100644
        town.yard.box(place(middle, foot + row.foot - 0.34, 0.3), row.wide, 0.3, 0.32, Math.atan2(side.along[1], side.along[0]), LOOKS.copper, 0.03);
        const at = place(middle, foot + row.foot + 0.05, 0.32);
        town.ivy.push({ at, out: side.out, wide: row.wide * 1.1, high: 0.8, kind: "flowers" });
-@@ -119,8 +153,29 @@ function openingRow(town, side, foot, row) {
+@@ -119,8 +154,29 @@ function openingRow(town, side, foot, row) {
    }
  }
  
@@ -1648,7 +1649,7 @@ index 63b80a1..602c8d8 100644
    const place = onSide(side);
    const step = 1.15 * size;
    for (let along = from; along <= to; along += step) {
-@@ -129,7 +184,7 @@ export function ivyOn(town, side, from, to, top, long, kind = "hanging", size =
+@@ -129,7 +185,7 @@ export function ivyOn(town, side, from, to, top, long, kind = "hanging", size =
      if (kind === "climbing") {
        at = place(along + (town.random() - 0.5) * 0.7, top + deep * 0.5, 0.14 + town.random() * 0.1);
      }
@@ -1657,7 +1658,16 @@ index 63b80a1..602c8d8 100644
    }
  }
  
-@@ -350,32 +405,65 @@ function wallPipes(town, side, bottom, top) {
+@@ -324,7 +380,7 @@ export function wallLamp(town, side, along, height) {
+   const place = onSide(side);
+   yard.bar(place(along, height, 0), place(along, height + 0.12, 0.6), 0.06, 0.06, LOOKS.darkMetal);
+   const at = place(along, height - 0.3, 0.6);
+-  yard.turned([at[0], at[2]], [[0.06, height - 0.42], [0.16, height - 0.3], [0.16, height - 0.02], [0.03, height + 0.12]], 7, look(paint.PLASTER, "#ffd9a0", 2, { glow: 1.6 }));
++  yard.turned([at[0], at[2]], [[0.06, height - 0.42], [0.16, height - 0.3], [0.16, height - 0.02], [0.03, height + 0.12]], 7, look(paint.PLASTER, "#ffb868", 2, { glow: 0.95 }));
+   yard.turned([at[0], at[2]], [[0.24, height], [0.02, height + 0.16]], 7, LOOKS.darkMetal);
+ }
+ 
+@@ -350,32 +406,65 @@ function wallPipes(town, side, bottom, top) {
    }
  }
  
@@ -1734,7 +1744,7 @@ index 63b80a1..602c8d8 100644
        if (floor.ledge !== undefined) {
          const place = onSide(side);
          yard.bar(place(-0.1, top, 0.09), place(side.long + 0.1, top, 0.09), 0.34, 0.24, floor.ledge, 0.05);
-@@ -383,11 +471,14 @@ export function house(town, { outline, base, floors, roof, ivy = 0.35, things =
+@@ -383,11 +472,14 @@ export function house(town, { outline, base, floors, roof, ivy = 0.35, things =
      }
      bottom = top;
    });
@@ -1752,7 +1762,7 @@ index 63b80a1..602c8d8 100644
        wallPipes(town, side, base, bottom);
      }
      if (random() < ivy && side.long > 3) {
-@@ -467,401 +558,27 @@ export function neonSign(town, at, turn, wide, high, area) {
+@@ -467,401 +559,27 @@ export function neonSign(town, at, turn, wide, high, area) {
  }
  
  // Rows of windows that the houses share.
@@ -2271,7 +2281,7 @@ index d19e3ea..9bf0892 100644
        .replace("float fogAmount = fogOver(distanceToCamera);", "float fogAmount = 0.0;");
 diff --git a/main-site/js/explore/ponds/midtown-around-paint-more.js b/main-site/js/explore/ponds/midtown-around-paint-more.js
 new file mode 100644
-index 0000000..8acc6b1
+index 0000000..b63d98a
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-paint-more.js
 @@ -0,0 +1,492 @@
@@ -2368,10 +2378,10 @@ index 0000000..8acc6b1
 +    const first = Math.abs(noiseAt(tile, across * 2 + 31, down * 2 + 9) - 0.5);
 +    const second = Math.abs(noiseAt(tile, across * 4 + 70, down * 3 + 90) - 0.5);
 +    const where = smoothStep(0.44, 0.6, noiseAt(tile, across + 130, down + 71));
-+    const off = smoothStep(0.74, 0.76, noiseAt(tile, across * 2 + 200, down * 2 + 44) * 0.8 + fine * 0.2);
++    const off = smoothStep(0.8, 0.82, noiseAt(tile, across * 2 + 200, down * 2 + 44) * 0.8 + fine * 0.2);
 +    let light = 0.8 + 0.18 * broad + 0.12 * (fine - 0.5) - 0.1 * smoothStep(0.5, 0.85, run);
 +    light *= 1 - 0.55 * where * Math.max(smoothStep(0.012, 0.003, first), 0.7 * smoothStep(0.012, 0.002, second));
-+    return lit(mixed([246, 243, 240], [204, 186, 172], off), light * (1 - 0.12 * off));
++    return lit(mixed([246, 243, 240], [222, 210, 200], off), light * (1 - 0.12 * off));
 +  });
 +}
 +
@@ -2629,11 +2639,11 @@ index 0000000..8acc6b1
 +function paintGoldDisc(pen, size, tile) {
 +  pen.save();
 +  pen.scale(size, size);
-+  fillBox(pen, 0, 0, 1, 1, "#8c4a46");
++  fillBox(pen, 0, 0, 1, 1, "#b4685e");
 +  for (let board = 0; board < 9; board += 1) {
-+    fillBox(pen, board / 9, 0, 0.004, 1, "#6c3634");
++    fillBox(pen, board / 9, 0, 0.004, 1, "#8c4c46");
 +  }
-+  pen.fillStyle = "#7a3e3c";
++  pen.fillStyle = "#a45a52";
 +  pen.beginPath();
 +  pen.arc(0.5, 0.42, 0.4, 0, 6.3);
 +  pen.fill();
@@ -2648,7 +2658,7 @@ index 0000000..8acc6b1
 +  pen.beginPath();
 +  pen.arc(0.5, 0.42, 0.36, 0, 6.3);
 +  pen.clip();
-+  fillBox(pen, 0.1, 0, 0.8, 0.9, "#8e4c44");
++  fillBox(pen, 0.1, 0, 0.8, 0.9, "#b0675a");
 +  pen.strokeStyle = "#e2bb70";
 +  pen.lineWidth = 0.007;
 +  // Short rays at both edges, the net of lines at the foot.
@@ -2768,7 +2778,7 @@ index 0000000..8acc6b1
 +// What paintSheets has to paint after its own layers, in their order.
 +export const MORE_PAINTERS = [paintStarTiles, paintSmallTiles, paintShopDoors, paintTallWindows, paintYardBoards, paintPlazaBoards, paintGoldDisc, paintRoundLights, paintCracked];
 diff --git a/main-site/js/explore/ponds/midtown-around-paint.js b/main-site/js/explore/ponds/midtown-around-paint.js
-index fae78a5..4635b25 100644
+index fae78a5..49435dd 100644
 --- a/main-site/js/explore/ponds/midtown-around-paint.js
 +++ b/main-site/js/explore/ponds/midtown-around-paint.js
 @@ -30,7 +30,8 @@ export const LOUVRES = 17;
@@ -2848,15 +2858,17 @@ index fae78a5..4635b25 100644
    pen.save();
    pen.beginPath();
    pen.rect(left, top, wide, high);
-@@ -715,8 +716,10 @@ function paintAsphalt(pen, size, tile) {
+@@ -714,9 +715,11 @@ function paintAsphalt(pen, size, tile) {
+     const tone = noiseAt(tile, (Math.floor(((across + (row % 2) * 8) % 256) / 16) * 59 + row * 37) % 256, (row * 91) % 256);
      const fine = noiseAt(tile, across * 11, down * 11);
      const broad = noiseAt(tile, across + 40, down + 140);
-     const stone = lit([150, 142, 148], (0.6 + 0.5 * tone) * (0.8 + 0.3 * fine) * (0.35 + 0.65 * smoothStep(0.5, 2.6, joint)));
+-    const stone = lit([150, 142, 148], (0.6 + 0.5 * tone) * (0.8 + 0.3 * fine) * (0.35 + 0.65 * smoothStep(0.5, 2.6, joint)));
 -    const tar = lit([112, 106, 112], 0.62 + 0.4 * fine + 0.3 * (broad - 0.5));
 -    const worn = smoothStep(0.5, 0.57, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
++    const stone = lit([166, 158, 164], (0.64 + 0.5 * tone) * (0.8 + 0.3 * fine) * (0.35 + 0.65 * smoothStep(0.5, 2.6, joint)));
 +    const crack = Math.abs(noiseAt(tile, across * 3 + 77, down * 3 + 19) - 0.5);
 +    const cracked = smoothStep(0.42, 0.6, noiseAt(tile, across + 9, down + 101)) * smoothStep(0.02, 0.004, crack);
-+    const tar = lit([146, 136, 144], (0.66 + 0.4 * fine + 0.34 * (broad - 0.5)) * (1 - 0.5 * cracked));
++    const tar = lit([170, 160, 168], (0.7 + 0.4 * fine + 0.34 * (broad - 0.5)) * (1 - 0.5 * cracked));
 +    const worn = smoothStep(0.72, 0.77, noiseAt(tile, across + 88, down + 12) * 0.8 + 0.2 * noiseAt(tile, across * 4, down * 4));
      return mixed(tar, stone, worn);
    });
@@ -2944,7 +2956,7 @@ index fae78a5..4635b25 100644
    const texture = new THREE.CanvasTexture(canvas);
 diff --git a/main-site/js/explore/ponds/midtown-around-places.js b/main-site/js/explore/ponds/midtown-around-places.js
 new file mode 100644
-index 0000000..032d1e8
+index 0000000..a9d9231
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-places.js
 @@ -0,0 +1,906 @@
@@ -2967,7 +2979,7 @@ index 0000000..032d1e8
 +
 +const WHITE_TILES = look(more.SMALL_TILES, "#e6dccf", 3);
 +const GREEN_TILES = look(more.SMALL_TILES, "#8f9a6e", 2.6);
-+const BLUE_TILES = look(more.STAR_TILES, "#7fa0e0", 2.2);
++const BLUE_TILES = look(more.STAR_TILES, "#a4b8ee", 2.2);
 +const BEAM = look(paint.WOOD, "#4c4340", 2);
 +const TEAL_GREY = look(paint.CONCRETE, "#5c6c72", 6);
 +const WASHED = look(paint.PLASTER, "#b8a49c", 6);
@@ -3138,10 +3150,10 @@ index 0000000..032d1e8
 +  town.shade.push({ outline, top });
 +  yard.bar(place(-0.2, top + 0.1, 0.1), place(wall.long + 0.2, top + 0.1, 0.1), 0.8, 0.4, LOOKS.stone, 0.07);
 +  // Its door: red boards, an iron band, the disc of gold in the middle.
-+  const red = look(paint.WOOD, "#a8463c", 1.8);
++  const red = look(paint.WOOD, "#dc8878", 1.8);
 +  yard.face([place(middle - half - 0.1, STREET - 0.1, -1.28), place(middle + half + 0.1, STREET - 0.1, -1.28), place(middle + half + 0.1, STREET + 5, -1.28), place(middle - half - 0.1, STREET + 5, -1.28)], red);
 +  const disc = STREET + 2.2;
-+  yard.picture([place(middle - 1.45, disc - 1.45, -1.2), place(middle + 1.45, disc - 1.45, -1.2), place(middle + 1.45, disc + 1.45, -1.2), place(middle - 1.45, disc + 1.45, -1.2)], look(more.GOLD_DISC, "#ffffff", 1, { glow: 0.12 }), [0, 0, 1, 1]);
++  yard.picture([place(middle - 1.45, disc - 1.45, -1.2), place(middle + 1.45, disc - 1.45, -1.2), place(middle + 1.45, disc + 1.45, -1.2), place(middle - 1.45, disc + 1.45, -1.2)], look(more.GOLD_DISC, "#ffffff", 1, { glow: 0.34 }), [0.1, 0.18, 0.9, 0.98]);
 +  const rim = [];
 +  for (let step = 0; step <= 20 + level * 8; step += 1) {
 +    const angle = (step / (20 + level * 8)) * Math.PI * 2;
@@ -3169,7 +3181,7 @@ index 0000000..032d1e8
 +    // Small orange lanterns on both sides.
 +    const spot = place(middle + way * 3.5, STREET + 2.9, 0.5);
 +    yard.bar(place(middle + way * 3.5, STREET + 3.4, 0), place(middle + way * 3.5, STREET + 3.4, 0.6), 0.07, 0.07, LOOKS.darkMetal);
-+    yard.box(spot, 0.26, 0.4, 0.26, turnOf(wall), look(paint.PLASTER, "#ffa040", 1, { glow: 1.6 }), 0.04);
++    yard.box(spot, 0.26, 0.4, 0.26, turnOf(wall), look(paint.PLASTER, "#ffa040", 1, { glow: 1.1 }), 0.04);
 +  }
 +  ivyOn(town, wall, 0.1, 1.5, top, 7);
 +  ivyOn(town, wall, wall.long - 1.5, wall.long - 0.1, top, 7);
@@ -3196,14 +3208,14 @@ index 0000000..032d1e8
 +  // The heap in the alley: green sacks and red crates on a pallet.
 +  const heap = planPlace(764, 356);
 +  town.yard.box([heap[0], STREET, heap[1]], 2.6, 0.16, 2, 0.3, LOOKS.wood, 0.02);
-+  pile(town, 758, 350, STREET + 0.16, 0.3, [[0, 0, 0, 0.8], [0.85, 0.1, 0, 0.75], [0.3, 0, 0.67, 0.75], [-0.3, 0.8, 0, 0.7]], LOOKS.redMetal);
++  pile(town, 758, 350, STREET + 0.16, 0.3, [[0, 0, 0, 0.8], [0.85, 0.1, 0, 0.75], [0.3, 0, 0.67, 0.75], [-0.3, 0.8, 0, 0.7]], look(paint.WOOD, "#a86058", 1.4));
 +  sandbags(town, planPlace(772, 364), 0.3, STREET + 0.16, 4);
 +  // Goods along the wall under the lean-to, and in front of the block's bars.
 +  pile(town, 1000, 402, STREET + 0.08, 0.5, [[0, 0, 0, 0.7], [0.8, 0, 0, 0.6]], LOOKS.metal);
 +  // The one low post with a small orange lamp, at the canal by the marina.
 +  const lamp = planPlace(1128, 118);
 +  town.yard.bar([lamp[0], STREET, lamp[1]], [lamp[0], STREET + 1.7, lamp[1]], 0.09, 0.09, LOOKS.darkMetal);
-+  town.yard.box([lamp[0], STREET + 1.7, lamp[1]], 0.2, 0.26, 0.2, 0, look(paint.PLASTER, "#ff9a40", 1, { glow: 1.6 }), 0.03);
++  town.yard.box([lamp[0], STREET + 1.7, lamp[1]], 0.2, 0.26, 0.2, 0, look(paint.PLASTER, "#ff9a40", 1, { glow: 1.1 }), 0.03);
 +}
 +
 +/* ------------------------------------------------------------------ */
@@ -5427,10 +5439,10 @@ index 95d8975..f4acea9 100644
    }
 diff --git a/main-site/js/explore/ponds/midtown-around-walls.js b/main-site/js/explore/ponds/midtown-around-walls.js
 new file mode 100644
-index 0000000..7039472
+index 0000000..6d12c90
 --- /dev/null
 +++ b/main-site/js/explore/ponds/midtown-around-walls.js
-@@ -0,0 +1,570 @@
+@@ -0,0 +1,587 @@
 +// Explore: what Midtown's fronts, rooms and courts are made of besides whole houses:
 +// walls with doors and arches cut through them, rooms you can go into, steps along a
 +// curve, boards of light, strings of lamps, cloth lanterns, shutters, scars in the
@@ -5444,6 +5456,8 @@ index 0000000..7039472
 +import { planPlace } from "./midtown-around-plan.js";
 +import { hangingPath, sidesOf } from "./midtown-around-shapes.js";
 +
++// Plaster where it has just broken off.
++const BROKEN_EDGE = look(paint.CONCRETE, "#c8bbb0", 2);
 +const HOLE = look(paint.CONCRETE, "#5a5054", 3);
 +const WIRE = look(paint.PLASTER, "#1c1a20", 4);
 +
@@ -5812,14 +5826,29 @@ index 0000000..7039472
 +export function barePatch(town, side, middle, height, wide, high, under = LOOKS.rubble) {
 +  const place = onSide(side);
 +  const { random } = town;
-+  const spots = [];
-+  for (let corner = 0; corner < 9; corner += 1) {
-+    const angle = (corner / 9) * Math.PI * 2;
-+    const far = 0.62 + 0.38 * random();
++  const corners = 7 + town.level * 5;
++  const inner = [];
++  const outer = [];
++  // A place of the broken edge: how far round, and how far out.
++  function edgeAt(angle, far, out) {
 +    const along = Math.max(0.05, Math.min(side.long - 0.05, middle + Math.cos(angle) * far * wide / 2));
-+    spots.push(place(along, height + Math.sin(angle) * far * high / 2, 0.025));
++    return place(along, height + Math.sin(angle) * far * high / 2, out);
 +  }
-+  town.yard.face(spots, under);
++  for (let corner = 0; corner < corners; corner += 1) {
++    const angle = ((corner + 0.3 * random()) / corners) * Math.PI * 2;
++    const far = 0.52 + 0.48 * random();
++    inner.push(edgeAt(angle, far, 0.025));
++    outer.push(edgeAt(angle + 0.06, far * (1.05 + 0.12 * random()), 0.05));
++  }
++  const heart = place(middle, height, 0.025);
++  for (let corner = 0; corner < corners; corner += 1) {
++    const next = (corner + 1) % corners;
++    town.yard.face([heart, inner[corner], inner[next]], under);
++    // The thickness of the plaster, pale where it broke.
++    if (town.level > 0) {
++      town.yard.face([inner[corner], outer[corner], outer[next], inner[next]], BROKEN_EDGE);
++    }
++  }
 +}
 +
 +// Broken stones heaped along a line of places [across, down].

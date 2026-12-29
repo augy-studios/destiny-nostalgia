@@ -1,5 +1,5 @@
 diff --git a/main-site/js/explore/places.js b/main-site/js/explore/places.js
-index b20c04e..73377c3 100644
+index b20c04e..7fdc7c9 100644
 --- a/main-site/js/explore/places.js
 +++ b/main-site/js/explore/places.js
 @@ -68,10 +68,12 @@ export const EXPLORE_MAPS = [
@@ -7,7 +7,7 @@ index b20c04e..73377c3 100644
        spot("star", "The star in the tower", [-15, 9, -36], 0.02, 0.36),
        spot("hull", "The big shell", [40, 5, 3], -1.22, 0.14),
 -      spot("second-star", "The other star", [68, 16, 27], -1.88, 0.08),
-+      spot("second-star", "The eye in the wall", [62, 14, 23], -1.94, 0.18),
++      spot("second-star", "The eye in the wall", [60, 13, 22], -1.94, 0.13),
        spot("lookout", "The lookout", [48, 9, 54], 0.42, 0.12),
        spot("red-trees", "The red trees", [58, 20, -66], -0.62, -0.06),
 -      spot("falls", "Where the milk runs out", [-18, -9, 74], 0.08, 0.1),
@@ -600,7 +600,7 @@ index 1e6b2e0..1c25a44 100644
          fall.x + Math.cos(fall.turn) * aside, foot, fall.z - Math.sin(fall.turn) * aside + Math.sin(down * 1.5) * fall.out, down * (fall.top - fall.foot),
 diff --git a/main-site/js/explore/ponds/nessus-around-eye.js b/main-site/js/explore/ponds/nessus-around-eye.js
 new file mode 100644
-index 0000000..7a4535d
+index 0000000..26e18b1
 --- /dev/null
 +++ b/main-site/js/explore/ponds/nessus-around-eye.js
 @@ -0,0 +1,302 @@
@@ -622,7 +622,7 @@ index 0000000..7a4535d
 +const FULL_TURN = Math.PI * 2;
 +const SEED = 877;
 +const SKIN = lookOf({ moss: 0.16, mossColour: 0.3, shade: 0.12 });
-+const RUST_PLATES = lookOf({ picture: PANELS, tint: [0.92, 0.4, 0.24], shade: 0 });
++const RUST_PLATES = lookOf({ picture: PANELS, tint: [1.7, 0.62, 0.36], shade: 0 });
 +// Where the two falls leave the ledge, in the wall's frame: across it, how high,
 +// how far out and how wide.
 +const TWIN_FALLS = [[-11, 25.2, 14.3, 2.3], [-7.8, 25, 14.2, 0.9]];
@@ -700,9 +700,9 @@ index 0000000..7a4535d
 +    },
 +    lookAt(along, up, point, look) {
 +      // Brown and dirty towards the hole.
-+      const near = smoothStep(4.4, 0.4, Math.hypot(point[0], point[1] - middle) - hole);
++      const near = smoothStep(8, 0.4, Math.hypot(point[0], point[1] - middle) - hole);
 +      const dirt = 0.8 + 0.34 * fractalNoise(point[0] * 0.2 + 30, point[1] * 0.2 + 30, SEED + 12, 3);
-+      return Object.assign({}, look, { tint: [(1 - near * 0.44) * dirt, (1 - near * 0.58) * dirt, (0.98 - near * 0.62) * dirt] });
++      return Object.assign({}, look, { tint: [(1 - near * 0.3) * dirt, (1 - near * 0.54) * dirt, (0.98 - near * 0.64) * dirt] });
 +    },
 +  }, SKIN, function onDisc(along, up) {
 +    const step = steps[Math.round(up * (steps.length - 1))];
@@ -751,13 +751,13 @@ index 0000000..7a4535d
 +  // Flat upright sheets left of the eye, small broken plates right of it and
 +  // below.
 +  for (const [pointX, low, wide, tall, light] of [[-6.6, -4, 2, 7.6, 1], [-4.6, -1.4, 1.8, 6.4, 0.8], [-5.4, -7, 2.4, 3.6, 0.6], [-2.4, 4.6, 3.4, 2.6, 0.7]]) {
-+    mason.block({ x: pointX, y: middle + low, z: -4.8, wide, tall, deep: 1.2, looseness: 0.006, isBare: true }, lookOf({ picture: PANELS, tint: [0.86 * light, 0.28 * light, 0.15 * light], shade: 0 }));
++    mason.block({ x: pointX, y: middle + low, z: -4.8, wide, tall, deep: 1.2, looseness: 0.006, isBare: true }, lookOf({ picture: PANELS, tint: [1.7 * light, 0.46 * light, 0.24 * light], shade: 0 }));
 +  }
 +  for (let index = 0; index < countFor(quality, 110, 46, 12); index += 1) {
 +    const angle = 3.5 + random() * 3.6;
 +    const out = 4 + random() * hole * 0.95;
 +    const light = 0.22 + random() * 0.5;
-+    mason.block({ x: Math.cos(angle) * out, y: middle + Math.sin(angle) * out - 0.5, z: -4.9 + random() * 0.8, wide: 0.4 + random() * 1.4, tall: 0.4 + random() * 1.5, deep: 0.8 + random() * 1.1, isBare: true }, lookOf({ picture: PANELS, tint: [light, light * 0.66, light * 0.4], shade: 0 }));
++    mason.block({ x: Math.cos(angle) * out, y: middle + Math.sin(angle) * out - 0.5, z: -4.9 + random() * 0.8, wide: 0.4 + random() * 1.4, tall: 0.4 + random() * 1.5, deep: 0.8 + random() * 1.1, isBare: true }, lookOf({ picture: PANELS, tint: [light * 1.8, light * 0.86, light * 0.5], shade: 0 }));
 +  }
 +  // The rings: thick worn stone outside, then dark metal in steps. [how wide, how
 +  // thick, how far out, look].
