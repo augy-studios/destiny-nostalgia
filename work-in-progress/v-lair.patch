@@ -1154,10 +1154,10 @@ index 2afa173..e08df14 100644
    works.stone([14, -1.4, -30], [6, 3.4, 5], like(ROCK, { b: 0.1 }), 8, 2);
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-huts.js b/main-site/js/explore/ponds/sunken-lair-around-huts.js
 new file mode 100644
-index 0000000..06e1a16
+index 0000000..f2053ca
 --- /dev/null
 +++ b/main-site/js/explore/ponds/sunken-lair-around-huts.js
-@@ -0,0 +1,654 @@
+@@ -0,0 +1,657 @@
 +// Explore: what the Fallen of the Sunken Lair live in and walk over (see
 +// sunken-lair-around.js): the round huts one can walk through, with their arches, the
 +// stepped floor, the heap of crystal under the skylight and the machines on the walls;
@@ -1411,7 +1411,10 @@ index 0000000..06e1a16
 +  };
 +  works.at([hut.x, hut.y, hut.z], 0, () => {
 +    works.into(mainBin, SHARE);
-+    const columns = hutColumns(radius, half, tall, arches, [0.34, 0.24, 0.16][works.detail]);
++    // The holes in the wall are wider than the arches, so that its edge lies within the
++    // thick frame and never shows in the opening.
++    const spare = 0.36 * share;
++    const columns = hutColumns(radius, half + spare, tall + spare, arches, [0.34, 0.24, 0.16][works.detail]);
 +    const rows = [6, 9, 13][works.detail];
 +    const last = 1.36;
 +    // How far up a corner of the wall is. Every column has its corners at the same heights,
@@ -1813,7 +1816,7 @@ index 0000000..06e1a16
 +  });
 +}
 diff --git a/main-site/js/explore/ponds/sunken-lair-around-look.js b/main-site/js/explore/ponds/sunken-lair-around-look.js
-index b7fd36d..11a65f9 100644
+index b7fd36d..9d55524 100644
 --- a/main-site/js/explore/ponds/sunken-lair-around-look.js
 +++ b/main-site/js/explore/ponds/sunken-lair-around-look.js
 @@ -394,23 +394,40 @@ const SUN_PATCHES = [
@@ -1870,7 +1873,7 @@ index b7fd36d..11a65f9 100644
      most += share;
    }
 +  // The high shelf lies in shade, and the rock round it too.
-+  float shaded = 1.0 - smoothstep(0.6, 1.0, length((world.xyz - vec3(-1.0, 31.0, -191.0)) / vec3(37.0, 20.0, 24.0)));
++  float shaded = 1.0 - smoothstep(0.6, 1.0, length((world.xyz - vec3(-6.0, 31.0, -191.0)) / vec3(43.0, 23.0, 24.0)));
    // Out on top of it all there is one plain daylight.
    float outside = 0.0;
    if (kind < 0.5) { outside = mark.y / 255.0; }

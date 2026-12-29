@@ -45,10 +45,10 @@ index 2c1f4a2..da12ded 100644
      isOpen: true,
 diff --git a/main-site/js/explore/ponds/mothyards-around-cliffs.js b/main-site/js/explore/ponds/mothyards-around-cliffs.js
 new file mode 100644
-index 0000000..2dd5ad7
+index 0000000..93586d2
 --- /dev/null
 +++ b/main-site/js/explore/ponds/mothyards-around-cliffs.js
-@@ -0,0 +1,585 @@
+@@ -0,0 +1,589 @@
 +// Explore: the rock of the Mothyards' station hill and of the way in (see
 +// mothyards-around.js): tall faces of many broken beds with ledges between them, the
 +// crown of the hill with the cave through it, low banks beside the road, and the
@@ -564,6 +564,10 @@ index 0000000..2dd5ad7
 +  yard.loft(slope.map(function lay(row, index) {
 +    return ringFor(row[0], row[1], index * 3);
 +  }), { kind: KIND.ground, a: 0.34, b: 0.05, tint: [0.96, 0.92, 0.88] }, { isOpen: true });
++  // Soil over the crest from one slope to the other: the beds cover it in the middle,
++  // and at both ends, where no beds stand, it closes the bank.
++  const front = slope[slope.length - 1];
++  yard.loft([ringFor(front[0], front[1], (slope.length - 1) * 3), ringFor(back[0][0], back[0][1], 60)], { kind: KIND.ground, a: 0.5, b: 0.08, tint: [0.95, 0.93, 0.89] }, { isOpen: true });
 +  // The beds that look out of its crest: a low face like the hill's.
 +  function surfaceAt(pointX, pointZ) {
 +    let away = Infinity;

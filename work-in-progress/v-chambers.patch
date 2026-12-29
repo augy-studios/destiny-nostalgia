@@ -12,7 +12,7 @@ index 6c1a2f5..b91cffb 100644
        spot("plaza", "Up on the white island", [40, 82, -30], 1.1, 0.05),
 diff --git a/main-site/js/explore/rooms/iatros-chest.js b/main-site/js/explore/rooms/iatros-chest.js
 new file mode 100644
-index 0000000..5dd0441
+index 0000000..68cd208
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-chest.js
 @@ -0,0 +1,189 @@
@@ -89,13 +89,13 @@ index 0000000..5dd0441
 +  builder.lathe(PAVING, [[radius + 0.02, -0.4], [radius, 0.13], [radius - 0.08, 0.17], [radius - 0.46, 0.17], [radius - 0.5, 0.03]], { sides: 48, place, tint: [1.4, 1.5, 1.5, 0] });
 +  // The moss creeps right up to the rim, a little over it in places.
 +  const [plateX, plateZ] = placeOnChest(disc.along, 0);
-+  builder.sheet(MOSS, 60, 5, (u, v) => {
++  builder.sheet(MOSS, 84, 5, (u, v) => {
 +    const angle = u * Math.PI * 2;
-+    const uneven = noiseAt(Math.cos(angle) * 4 + 7, 2, Math.sin(angle) * 4);
-+    const far = mixed(radius - 0.06 + (1 - uneven) * 0.16, radius + 2.3, v);
++    const uneven = noiseAt(Math.cos(angle) * 9 + 7, 2, Math.sin(angle) * 9);
++    const far = mixed(radius - 0.05 + (1 - uneven) * 0.12, radius + 2.3, v);
 +    const x = plateX + Math.cos(angle) * far;
 +    const z = plateZ + Math.sin(angle) * far;
-+    const close = moss + 0.1 + uneven * 0.14 + (noiseAt(x / 0.5, 3, z / 0.5) - 0.5) * 0.07;
++    const close = moss + 0.1 + uneven * 0.12 + (noiseAt(x / 0.5, 3, z / 0.5) - 0.5) * 0.07;
 +    return [x, mixed(close, land.heightAt(x, z) + 0.05, ramp(0.05, 0.6, v)) - ramp(0.8, 1, v) * 0.16, z];
 +  }, { isClosed: true, leastDetail: 0.6, tintAt() { return [1.15, 1.25, 1.05, 0]; } });
 +}
@@ -565,7 +565,7 @@ index f90a8a8..761fcb9 100644
    }),
 diff --git a/main-site/js/explore/rooms/iatros-high.js b/main-site/js/explore/rooms/iatros-high.js
 new file mode 100644
-index 0000000..bea31d4
+index 0000000..4c2a487
 --- /dev/null
 +++ b/main-site/js/explore/rooms/iatros-high.js
 @@ -0,0 +1,285 @@
@@ -763,7 +763,7 @@ index 0000000..bea31d4
 +    across: 8, up: 4, thick: 0.62, tint: DARK_ROOT, missing: 0.3, isGrown: true,
 +    placeAt(u, v) {
 +      const x = mixed(21, 38, u);
-+      const place = [x + Math.sin(v * 3 + u * 9) * 0.6, top - 1.6 + v * 11, backAt(Math.min(37, x)) - 0.7 + Math.sin(v * Math.PI) * 1.3 + v * 1.2];
++      const place = [x + Math.sin(v * 3 + u * 9) * 0.6, top - 0.8 + v * 10.2, backAt(Math.min(37, x)) - 1.1 + Math.sin(v * Math.PI) * 1.3 + v * 1.2];
 +      return pullToTrunk(trunks, place, ramp(0.4, 0.94, v));
 +    },
 +  });

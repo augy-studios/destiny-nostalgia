@@ -2696,7 +2696,7 @@ index f06bf1c..ff16a51 100644
  }
  
 diff --git a/main-site/js/explore/ponds/well-of-infinitude-around.js b/main-site/js/explore/ponds/well-of-infinitude-around.js
-index 6c65430..dfb3d68 100644
+index 6c65430..31f4b44 100644
 --- a/main-site/js/explore/ponds/well-of-infinitude-around.js
 +++ b/main-site/js/explore/ponds/well-of-infinitude-around.js
 @@ -3,9 +3,11 @@
@@ -2814,7 +2814,7 @@ index 6c65430..dfb3d68 100644
  // The stone close round someone who flies through the rock itself, so that there is
  // never a hollow shell to look into. The deeper one is, the closer it comes. It is
  // always drawn, tiny where it is not needed, and so it also tells where the eye is.
-@@ -369,6 +391,20 @@ function makeStoneAround(THREE, solid) {
+@@ -369,6 +391,24 @@ function makeStoneAround(THREE, solid) {
    return { mesh, eye };
  }
  
@@ -2824,6 +2824,10 @@ index 6c65430..dfb3d68 100644
 +// What lies too far aside or too deep in the mist to be seen through the cleft from the
 +// tunnel.
 +const LOST_FROM_TUNNEL = ["icicles", "hall-ice", "ribs", "lit-block", "gate-east", "threads", "arms", "prow", "hall-things"];
++
++// What lies low far behind the tall wall, out of sight or lost in the haze for whoever
++// is out over the lake or on the platform.
++const LOST_FROM_LAKE = ["chasm-floor", "hall-ice"];
 +
 +// Whether one of these words is in a mesh's name.
 +function isNamed(mesh, words) {
@@ -2835,7 +2839,7 @@ index 6c65430..dfb3d68 100644
  // A number from the weather, or `other` where it says nothing.
  function numberOr(value, other) {
    if (Number.isFinite(value)) {
-@@ -392,7 +428,7 @@ export async function buildAround(THREE, options) {
+@@ -392,7 +432,7 @@ export async function buildAround(THREE, options) {
    const air = makeAir(THREE);
    const solid = makeSolidMaterial(THREE, surfaces, air, quality);
    const works = makeWorks(THREE, countFor(quality, 2, 1, 0));
@@ -2844,7 +2848,7 @@ index 6c65430..dfb3d68 100644
    for (let index = 0; index < steps.length; index += 1) {
      steps[index](works);
      await breathe();
-@@ -440,8 +476,7 @@ export async function buildAround(THREE, options) {
+@@ -440,8 +480,7 @@ export async function buildAround(THREE, options) {
      sheets: [],
      groundAt,
      groundReach: LAND_REACH,
@@ -2854,7 +2858,7 @@ index 6c65430..dfb3d68 100644
      // Moves the milk and the lights, lets a storm charge them, and changes the air
      // between the cavern and the open ice.
      update(seconds, weather) {
-@@ -469,15 +504,27 @@ export async function buildAround(THREE, options) {
+@@ -469,15 +508,28 @@ export async function buildAround(THREE, options) {
        air.uCameraOut.value = outside;
        air.uAir.value = Math.min(1.35, Math.max(0.5, pond.fog.density / Math.max(0.0001, plainDensity)));
        // Nobody in the cavern sees the hill, and nobody outside sees the cavern.
@@ -2866,6 +2870,7 @@ index 6c65430..dfb3d68 100644
 +      const isInTunnel = eye.z > 146;
 +      const isInIce = eye.z > 196;
 +      const isInChasm = eye.z > 106;
++      const isByLake = eye.z < 14;
 +      // Deep in the chasm or in the tunnel nothing of the hill is seen either.
 +      const isDeepIn = outside === 0 && eye.z >= 96 && eye.z < 156 && Math.max(inChasmBy(eye.x, eye.y, eye.z), inCleftBy(eye.x, eye.y, eye.z), inPassageBy(eye.x, eye.y, eye.z), insideBy(eye.x, eye.z)) > -2;
        for (const mesh of outer) {
@@ -2876,7 +2881,7 @@ index 6c65430..dfb3d68 100644
 -        mesh.visible = outside < 0.98;
 +        const isOfChasm = mesh.name.includes("chasm") || mesh.name.includes("cleft") || mesh.name.includes("shafts") || mesh.name.includes("lamps");
 +        const isLow = isNamed(mesh, LOW_AT_LAKE);
-+        const isLost = isInTunnel && isNamed(mesh, LOST_FROM_TUNNEL);
++        const isLost = (isInTunnel && isNamed(mesh, LOST_FROM_TUNNEL)) || (isByLake && isNamed(mesh, LOST_FROM_LAKE));
 +        mesh.visible = outside < 0.98 && !(isInIce && !isOfChasm) && !(isInChasm && isLow) && !isLost;
        }
 -      lake.mesh.visible = outside < 0.98;

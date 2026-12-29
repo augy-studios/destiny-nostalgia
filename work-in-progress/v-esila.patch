@@ -1362,7 +1362,7 @@ index c550d44..09bfef5 100644
      if (former !== null) {
        joinRows(heap, line, former);
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around-grove.js b/main-site/js/explore/ponds/gardens-of-esila-around-grove.js
-index 6400096..51e7427 100644
+index 6400096..98f712b 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around-grove.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around-grove.js
 @@ -5,7 +5,7 @@ import { fractalNoise } from "../../fishing/scene-terrain.js";
@@ -1413,7 +1413,19 @@ index 6400096..51e7427 100644
  ];
  
  // Plants the trees. `zones`: { name: { wood, leaves } }; topOf(x, z) is the height
-@@ -62,10 +64,14 @@ export async function plantTrees({ zones, random, cards, around, topOf, breathe
+@@ -50,8 +52,10 @@ export async function plantTrees({ zones, random, cards, around, topOf, breathe
+     addTree(zones[zone].wood, zones[zone].leaves, random, { x: treeX, y: foot, z: treeZ, height, reach, crown, lean, turn, limbs: 7 + (number % 3), cards, around, seed: number * 1.37, roots: 3, steps: 6 });
+     await breathe();
+   }
++  // Two or three on each island, by how finely the trees are cut.
++  const onIsland = Math.min(3, Math.floor(around / 2));
+   for (const island of ISLAND_TREES) {
+-    for (let tree = 0; tree < 3; tree += 1) {
++    for (let tree = 0; tree < onIsland; tree += 1) {
+       number += 1;
+       const way = tree * 2.1 + island.x;
+       addTree(zones.far.wood, zones.far.leaves, random, { x: island.x + Math.cos(way) * island.radius * 0.45, y: island.top + 0.6, z: island.z + Math.sin(way) * island.radius * 0.45, height: 9, reach: 7, crown: olive, lean: [Math.cos(way) * 2, Math.sin(way) * 2], turn: way, limbs: 4, cards: Math.max(5, Math.round(cards * 0.5)), around: 4, thick: 0.6, seed: number * 1.3, steps: 4 });
+@@ -62,10 +66,14 @@ export async function plantTrees({ zones, random, cards, around, topOf, breathe
  // Hangs vines from the edges of the cliffs, thickest under the dome.
  export function hangCliffVines({ zones, random, count, topOf }) {
    for (let index = 0; index < count; index += 1) {
@@ -1432,7 +1444,7 @@ index 6400096..51e7427 100644
        continue;
      }
      const share = random();
-@@ -86,7 +92,9 @@ export function hangCliffVines({ zones, random, count, topOf }) {
+@@ -86,7 +94,9 @@ export function hangCliffVines({ zones, random, count, topOf }) {
      const drop = Math.min(height - 0.5, 2 + random() * random() * 12);
      const turn = Math.atan2(-(next.inner[1] - here.inner[1]), next.inner[0] - here.inner[0]);
      let zone = zones.east;
@@ -1443,7 +1455,7 @@ index 6400096..51e7427 100644
        zone = zones.north;
      } else if (innerX < 24) {
        zone = zones.south;
-@@ -107,7 +115,7 @@ export function plantLawns({ zones, random, count }) {
+@@ -107,7 +117,7 @@ export function plantLawns({ zones, random, count }) {
    while (placed < count && tries < count * 9) {
      tries += 1;
      const pointX = -46 + random() * 91;
@@ -1452,7 +1464,7 @@ index 6400096..51e7427 100644
      if (insideTerrace(pointX, pointZ) < 1 || distanceToLoop(INNER_EDGE, pointX, pointZ) > -0.3) {
        continue;
      }
-@@ -116,7 +124,7 @@ export function plantLawns({ zones, random, count }) {
+@@ -116,7 +126,7 @@ export function plantLawns({ zones, random, count }) {
      for (const path of PATH_LINES) {
        walked = Math.min(walked, distanceToLine(path.line, pointX, pointZ) - path.half);
      }
@@ -1461,7 +1473,7 @@ index 6400096..51e7427 100644
        continue;
      }
      placed += 1;
-@@ -132,15 +140,20 @@ export function plantLawns({ zones, random, count }) {
+@@ -132,15 +142,20 @@ export function plantLawns({ zones, random, count }) {
    // Along the pond's rocks and its far banks.
    for (let index = 0; index < count * 0.3; index += 1) {
      const corner = SHORE[Math.floor(random() * SHORE.length)];
@@ -1485,7 +1497,7 @@ index 6400096..51e7427 100644
      let kind = LEAVES.reeds;
      let size = 0.9;
      if (shore > 0.2) {
-@@ -148,6 +161,18 @@ export function plantLawns({ zones, random, count }) {
+@@ -148,6 +163,18 @@ export function plantLawns({ zones, random, count }) {
        size = 0.8;
      }
      size *= 0.7 + 0.6 * random();
@@ -4168,7 +4180,7 @@ index 027105a..6b3a35f 100644
      dropMirror() {
        state.hasMirror = false;
 diff --git a/main-site/js/explore/ponds/gardens-of-esila-around.js b/main-site/js/explore/ponds/gardens-of-esila-around.js
-index abf9319..35756b9 100644
+index abf9319..6d4d2ee 100644
 --- a/main-site/js/explore/ponds/gardens-of-esila-around.js
 +++ b/main-site/js/explore/ponds/gardens-of-esila-around.js
 @@ -1,9 +1,10 @@
@@ -4224,7 +4236,7 @@ index abf9319..35756b9 100644
 +const RIDGE_STRETCHES = [["garden", 0, 0.26], ["garden", 0.26, 0.5], ["garden", 0.5, 0.74], ["garden", 0.74, 1], ["lookout", 0, 1], ["second", 0, 0.5], ["second", 0.5, 1]];
 +// Past this many metres from the middle of a part of the garden, what stands there
 +// is not drawn: rows of [part, x, z, metres].
-+const FAR_PARTS = [["dome", DOME.x, DOME.z, 78], ["lookout", 24, 82, 112], ["second", -4, -114, 84], ["creek", -56, -42, 130]];
++const FAR_PARTS = [["dome", DOME.x, DOME.z, 78], ["lookout", 24, 82, 112], ["second", -4, -114, 84], ["creek", -56, -42, 130], ["terrace", 0, 20, 125]];
  
  // Puts away what the pond painted for one point of view.
  function clearPond(pond) {
@@ -4237,7 +4249,16 @@ index abf9319..35756b9 100644
        answer.height = groundHeight(pointX, pointZ);
      }
      // Rock is solid: whoever comes at it from the side rises over it.
-@@ -165,15 +174,25 @@ export async function buildAround(THREE, options) {
+@@ -135,7 +144,7 @@ export async function buildAround(THREE, options) {
+   clearPond(pond);
+   const lights = findLights(pond);
+   // How finely round things are cut.
+-  const fine = countFor(quality, 1.35, 1, 0.66);
++  const fine = countFor(quality, 1.35, 1, 0.6);
+ 
+   const pictures = await paintGarden(THREE, quality, { paving: countFor(quality, 1024, 768, 512), leaf: countFor(quality, 320, 224, 128), plan: countFor(quality, 2048, 1024, 768) }, breathe);
+   const shared = makeShared(THREE, pictures);
+@@ -165,16 +174,26 @@ export async function buildAround(THREE, options) {
      solids.push({ heap, name, isMirrored });
      return heap;
    }
@@ -4247,7 +4268,7 @@ index abf9319..35756b9 100644
 -    await build("around-cliff", [[(heap) => { addRidge(heap, RIDGE_STRETCHES[index - 1], RIDGE_STRETCHES[index], { cell: countFor(quality, 1.5, 2.1, 3.4), face: countFor(quality, 20, 13, 8), top: countFor(quality, 8, 5, 4), back: countFor(quality, 16, 8, 6) }); }, "floor"]], false);
 +  const grounds = [];
 +  for (const piece of GROUNDS) {
-+    const ground = await makeGround(THREE, piece, countFor(quality, 0.8, 1.36, 1.8), breathe);
++    const ground = await makeGround(THREE, piece, countFor(quality, 0.8, 1.36, 2), breathe);
 +    shade.addSolid(ground.body, "shadow");
 +    grounds.push(ground);
    }
@@ -4261,15 +4282,17 @@ index abf9319..35756b9 100644
 +    }
 +    await build("around-cliff-" + name, [[(heap) => { addRidge(heap, name, from, to, sizes); }, "floor"]], false);
 +  }
-+  const crags = fine * countFor(quality, 1, 0.8, 1);
++  const crags = fine * countFor(quality, 1, 0.8, 0.86);
 +  await build("around-crags", [[(heap) => { addCrags(heap, crags, true); }, "floor"]], true);
 +  await build("around-crags", [[(heap) => { addCrags(heap, crags, false); }, "floor"]], false);
    await build("around-stones", [
 -    [(heap) => { addStones(heap, random, countFor(quality, 22, 13, 10), Math.round(44 * fine)); }, "floor"],
-+    [(heap) => { addStones(heap, random, countFor(quality, 22, 12, 9), Math.round(44 * fine)); }, "floor"],
-     [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 100)); }, "none"],
+-    [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 100)); }, "none"],
++    [(heap) => { addStones(heap, random, countFor(quality, 22, 12, 8), Math.round(44 * fine)); }, "floor"],
++    [(heap) => { addPads(heap, random, countFor(quality, 400, 190, 70)); }, "none"],
      [(heap) => { addBasinStones(heap, random, BASIN, countFor(quality, 130, 80, 34)); }, "none"],
    ], false);
+   onProgress(0.4);
 @@ -188,44 +207,72 @@ export async function buildAround(THREE, options) {
      [(heap) => { addRoots(heap, Math.round(7 * fine), countFor(quality, 4, 3, 2)); }, "shadow"],
      [(heap) => { addDecks(heap, deckSteps); }, "deck"],
@@ -4398,7 +4421,7 @@ index abf9319..35756b9 100644
        if (name === "over" || name === "north") {
          mesh.layers.enable(MIRROR_LAYER);
        }
-@@ -300,11 +359,35 @@ export async function buildAround(THREE, options) {
+@@ -300,11 +359,39 @@ export async function buildAround(THREE, options) {
    for (const mesh of mist.meshes) {
      group.add(mesh);
    }
@@ -4407,7 +4430,7 @@ index abf9319..35756b9 100644
 -    // Little of what stands in the dome shows from far off.
 -    inDome.visible = Math.hypot(eye.x - DOME.x, eye.z - DOME.z) < 150;
 +  // Which meshes belong to a part of the garden that is hidden from far off.
-+  const parts = { dome: [], lookout: [], second: [], creek: [] };
++  const parts = { dome: [], lookout: [], second: [], creek: [], terrace: [] };
 +  group.traverse(function sort(object) {
 +    const { zone } = object.userData;
 +    if (object.name === "around-in-dome" || zone === "inside") {
@@ -4418,6 +4441,10 @@ index abf9319..35756b9 100644
 +    }
 +    if (object.name === "around-second" || object.name === "around-wood-second" || zone === "second") {
 +      parts.second.push(object);
++    }
++    // The cliffs stand between the garden behind the dome and all of these.
++    if (["around-terrace", "around-circle", "around-right", "around-wood-south"].includes(object.name) || zone === "south" || zone === "right") {
++      parts.terrace.push(object);
 +    }
 +    if (zone === "creek" && quality === "low") {
 +      parts.creek.push(object);
