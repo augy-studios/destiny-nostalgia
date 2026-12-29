@@ -20,6 +20,28 @@ export const PLATES = [
   { at: [12, 3.74, -38], radius: 4.6 },
   { at: [-31, -4.86, -4], radius: 4 },
 ];
+// The Vex towers: where they stand and how high and wide they are. Those with a `foot` stand on
+// that many metres of white stone. Three stand round each plate, as in the real place.
+export const TOWERS = [
+  // Upper: one by the bridge, one behind the plate and one towards the tunnel.
+  { at: [26.4, 7, 8.2], height: 7.6, wide: 3, foot: 4.1 },
+  { at: [30.2, 7, 29], height: 8.2, wide: 2.6, foot: 4.9 },
+  { at: [38.6, 7, 17.2], height: 7.8, wide: 2.8, foot: 4.2 },
+  // One close by, that rises out of the drop beside the player.
+  { at: [3.9, -5.4, 20.4], height: 12.4, wide: 2.2, turn: 0.4 },
+  // Middle: left behind the drum, right behind it, and left in front, seen from the bridge.
+  { at: [5.2, 2.2, -43.6], height: 7.4, wide: 2.8, foot: 4.1 },
+  { at: [16.5, 2.2, -51.6], height: 7, wide: 2.6, foot: 4 },
+  { at: [3.9, 2.2, -31.2], height: 6.8, wide: 2.2, foot: 3.9 },
+  // Lower: the three the plate lies among. The last one is the tallest.
+  { at: [-24.8, -5.1, -4.3], height: 6.2, wide: 2.6, foot: 3.3 },
+  { at: [-41.4, -5.1, 3.4], height: 6.4, wide: 2.7, foot: 3.4 },
+  { at: [-22.4, -5.1, 6.7], height: 8.4, wide: 2.4, foot: 4.4 },
+  // On the ruins between them.
+  { at: [-8, -6, 14], height: 5, wide: 2.2 },
+  { at: [40, 2, -30], height: 8, wide: 3.4 },
+  { at: [35, 0, -12], height: 7, wide: 3 },
+];
 const VAULT_MIDDLE = [0, 4, -8];
 
 function mixed(from, to, share) {
@@ -341,36 +363,98 @@ function buildLower(THREE, builder, random) {
 
 // A stump of black boxes with antennas: the Vex towers that stand about everywhere. Returns
 // where its small lamps are.
-export function buildTower(THREE, builder, random, { at, height, wide, collar = null, turn = random() * 3 }) {
+export function buildTower(THREE, builder, random, { at, height, wide, foot = 0, turn = random() * 3 }) {
   const lamps = [];
+  // Its works stand on a foot of stone, where it has one, and are slimmer there.
+  let base = at[1];
+  let tall = height;
+  let slim = 1;
+  let mastShare = 0.42;
+  if (foot > 0) {
+    base += foot - 0.5;
+    tall = height - foot + 0.5;
+    slim = 0.66;
+    mastShare = 0.62;
+  }
   const count = Math.round((16 + wide * 5) * (0.3 + builder.detail * 0.7));
   for (let index = 0; index < count; index += 1) {
     const share = index / count;
     const angle = random() * Math.PI * 2;
-    const far = random() * wide * 0.34;
-    const high = height * (0.42 + random() * 0.58) * (1 - far / (wide * 1.1));
-    const size = [wide * (0.2 + random() * 0.3), high, wide * (0.2 + random() * 0.3)];
+    const far = random() * wide * 0.34 * slim;
+    const high = tall * (0.42 + random() * 0.58) * (1 - far / (wide * 1.1));
+    const size = [wide * slim * (0.2 + random() * 0.3), high, wide * slim * (0.2 + random() * 0.3)];
     const shade = 0.55 + random() * 0.6;
-    builder.block("panel", { at: [at[0] + Math.cos(angle) * far, at[1] + high / 2 - 0.3, at[2] + Math.sin(angle) * far], size, turn: turn + Math.round(random() * 3) * (Math.PI / 2) + (random() - 0.5) * 0.12, taper: 0.86 + random() * 0.14, tint: [shade, shade, shade * 1.05, 0] });
+    builder.block("panel", { at: [at[0] + Math.cos(angle) * far, base + high / 2 - 0.3, at[2] + Math.sin(angle) * far], size, turn: turn + Math.round(random() * 3) * (Math.PI / 2) + (random() - 0.5) * 0.12, taper: 0.86 + random() * 0.14, tint: [shade, shade, shade * 1.05, 0] });
     // Small boxes that stick out of its sides.
     const out = turn + Math.round(random() * 3) * (Math.PI / 2);
     if (builder.detail > 0.4 || index % 3 === 0) {
-      builder.block("panel", { at: [at[0] + Math.cos(out) * wide * 0.4, at[1] + height * (0.1 + random() * 0.6), at[2] + Math.sin(out) * wide * 0.4], size: [0.2 + random() * 0.5, 0.2 + random() * 0.9, 0.2 + random() * 0.5], turn: out, tint: [shade * 0.9, shade * 0.9, shade, 0] });
+      builder.block("panel", { at: [at[0] + Math.cos(out) * wide * slim * 0.4, base + tall * (0.1 + random() * 0.6), at[2] + Math.sin(out) * wide * slim * 0.4], size: [0.2 + random() * 0.5, 0.2 + random() * 0.9, 0.2 + random() * 0.5], turn: out, tint: [shade * 0.9, shade * 0.9, shade, 0] });
     }
     if (share < 0.3) {
-      const mast = 0.6 + random() * height * 0.42;
-      builder.block("panel", { at: [at[0] + Math.cos(angle) * far * 0.8, at[1] + high + mast / 2 - 0.4, at[2] + Math.sin(angle) * far * 0.8], size: [0.07, mast, 0.07], turn, tint: [0.7, 0.7, 0.8, 0] });
+      const mast = 0.6 + random() * tall * mastShare;
+      builder.block("panel", { at: [at[0] + Math.cos(angle) * far * 0.8, base + high + mast / 2 - 0.4, at[2] + Math.sin(angle) * far * 0.8], size: [0.07, mast, 0.07], turn, tint: [0.7, 0.7, 0.8, 0] });
     }
     if (random() < 0.13) {
-      lamps.push([at[0] + Math.cos(out) * wide * 0.56, at[1] + height * (0.2 + random() * 0.55), at[2] + Math.sin(out) * wide * 0.56]);
+      lamps.push([at[0] + Math.cos(out) * wide * slim * 0.56, base + tall * (0.2 + random() * 0.55), at[2] + Math.sin(out) * wide * slim * 0.56]);
     }
   }
-  if (collar !== null) {
-    const place = new THREE.Matrix4().makeTranslation(...at);
-    builder.lathe("slab", [[wide * 0.92, 0], [wide * 0.9, collar], [wide * 0.8, collar + 0.08], [wide * 0.4, collar + 0.1]], { sides: 30, place, tint: [0.7, 0.8, 0.9, 0.1] });
-    builder.lathe("panel", [[wide * 1.2, 0.02], [wide * 1.18, 0.16], [wide * 0.92, 0.18]], { sides: 36, place });
-  }
   return lamps;
+}
+
+// The stone a tower stands on: a flat dark disc of works in the ground, thick white rings that
+// lie a little askew on each other, and a torn, streaky stump of stone.
+function buildFoot(THREE, builder, random, { at, wide, foot }) {
+  const outer = 1.42 + wide * 0.12;
+  const place = new THREE.Matrix4().makeTranslation(at[0], at[1], at[2]);
+  // Smaller devices get it without the grooves.
+  const isPlain = builder.detail < 0.6;
+  let disc = [[outer + 0.8, -0.2], [outer + 0.78, 0.2], [outer + 0.62, 0.26], [outer + 0.6, 0.17], [outer + 0.34, 0.17], [outer + 0.32, 0.27], [outer - 0.2, 0.28]];
+  if (isPlain) {
+    disc = [[outer + 0.8, -0.2], [outer + 0.78, 0.2], [outer - 0.2, 0.28]];
+  }
+  builder.lathe("panel", disc, { sides: 34, place, tint: [1.05, 1.08, 1.2, 0] });
+  // Short works that lie across the disc like the teeth of a wheel. They reach down into the
+  // ground, so that no underside lies level with a slab.
+  const teeth = Math.round(3 + builder.detail * 12);
+  for (let index = 0; index < teeth; index += 1) {
+    const angle = ((index + random() * 0.4) / teeth) * Math.PI * 2;
+    const far = outer + 0.36 + random() * 0.4;
+    builder.block("panel", { at: [at[0] + Math.cos(angle) * far, at[1] + 0.14 + random() * 0.05, at[2] + Math.sin(angle) * far], size: [0.5 + random() * 0.7, 0.36 + random() * 0.14, 0.18 + random() * 0.3], turn: -angle, tint: [1.5, 1.5, 1.65, 0] });
+  }
+  const rings = Math.max(2, Math.round((foot - 1.6) / 0.92));
+  let low = 0.12;
+  for (let ring = 0; ring < rings; ring += 1) {
+    const high = 0.8 + random() * 0.2;
+    const radius = outer - ring * 0.07 + (random() - 0.5) * 0.12;
+    const shifted = new THREE.Matrix4().makeTranslation(at[0] + (random() - 0.5) * 0.2, at[1] + low, at[2] + (random() - 0.5) * 0.2);
+    const shade = 0.95 + random() * 0.16;
+    let outline = [[radius - 0.2, 0], [radius - 0.02, 0.02], [radius + 0.02, 0.1], [radius + 0.02, high * 0.42], [radius - 0.05, high * 0.47], [radius - 0.05, high * 0.56], [radius + 0.03, high * 0.62], [radius + 0.03, high - 0.08], [radius - 0.07, high], [radius - 0.6, high + 0.01]];
+    if (isPlain) {
+      outline = [[radius - 0.12, 0], [radius + 0.02, 0.1], [radius + 0.03, high - 0.08], [radius - 0.07, high], [radius - 0.6, high + 0.01]];
+    }
+    builder.lathe("slab", outline, { sides: 28, place: shifted, tint: [shade, shade * 1.02, shade * 1.06, 0] });
+    low += high + 0.015;
+  }
+  // The stump: deep furrows run up it, and its rim is broken off unevenly.
+  const seed = at[0] * 1.7 + at[2];
+  builder.sheet("slab", 28, 7, (u, v) => {
+    const angle = u * Math.PI * 2;
+    const [side, front] = [Math.cos(angle), Math.sin(angle)];
+    const torn = noiseAt(side * 2.2 + seed, 3, front * 2.2);
+    const furrow = Math.abs(noiseAt(side * 6 + seed, v * 0.7, front * 6) - 0.5);
+    const top = foot + (torn - 0.5) * 1.7;
+    let radius = (outer - 0.22) * (1 - v * 0.2) - furrow * 0.62 * ramp(0, 0.3, v);
+    let y = mixed(low - 0.1, top, Math.min(1, v * 1.17));
+    if (v > 0.99) {
+      // The last row closes it.
+      radius *= 0.35;
+      y = foot - 0.6;
+    }
+    return [at[0] + side * radius, at[1] + y, at[2] + front * radius];
+  }, { isClosed: true, leastDetail: 0.45, tintAt(u, v) {
+    const shade = 0.78 + noiseAt(Math.cos(u * 6.283) * 7 + seed, v * 0.6, Math.sin(u * 6.283) * 7) * 0.45;
+    return [shade, shade * 1.02, shade * 1.08, 0.06];
+  }, uvAt(spot, u, v) { return [u * 2, v * 0.24]; } });
 }
 
 // A broken bridge of dark grating from one point to another, sagging and full of holes.
@@ -432,27 +516,7 @@ function buildWorks(builder, random, { at, size, count, turn }) {
 
 function buildMachines(THREE, builder, random) {
   const lamps = [];
-  const towers = [
-    // Upper: three round the plate, clear of the way to the ring.
-    { at: [33.5, 7, 9], height: 6.4, wide: 3, collar: 0.9 },
-    { at: [21.5, 7, 29], height: 5.4, wide: 2.6, collar: 0.5 },
-    { at: [37, 7, 20], height: 6.8, wide: 2.8, collar: 1 },
-    // One close by, that rises out of the drop beside the player.
-    { at: [3.9, -3, 20.4], height: 12.4, wide: 2.2, turn: 0.4 },
-    // Middle.
-    { at: [1.8, 2.1, -49.4], height: 6.6, wide: 2.8, collar: 0.8 },
-    { at: [22.5, 2.1, -47], height: 5.6, wide: 2.6, collar: 0.7 },
-    { at: [21.6, 2.1, -27.6], height: 4.2, wide: 2.2, collar: 0.5 },
-    // Lower: the three stumps the plate lies among.
-    { at: [-29.6, -5.1, -13.2], height: 5.4, wide: 2.6 },
-    { at: [-41, -5.1, -11.5], height: 5.4, wide: 2.7 },
-    { at: [-29.4, -5.1, 6.6], height: 4.6, wide: 2.4 },
-    // On the ruins between them.
-    { at: [-8, -6, 14], height: 5, wide: 2.2 },
-    { at: [40, 2, -30], height: 8, wide: 3.4 },
-    { at: [35, 0, -12], height: 7, wide: 3 },
-  ];
-  for (const tower of towers) {
+  for (const tower of TOWERS) {
     lamps.push(...buildTower(THREE, builder, random, tower));
   }
   buildBridge(THREE, builder, random, [27, 6.4, 3], [22, 2.4, -22], 5.4);
@@ -571,5 +635,10 @@ export function buildCave(THREE, builder, random) {
   const lamps = buildMachines(THREE, builder, random);
   buildBeams(THREE, builder, random);
   buildGrowth(builder, random);
+  for (const tower of TOWERS) {
+    if (tower.foot !== undefined) {
+      buildFoot(THREE, builder, random, tower);
+    }
+  }
   return { lamps };
 }

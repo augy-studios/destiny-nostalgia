@@ -19,12 +19,14 @@ import { makeSwayUniforms } from "../../fishing/scene-plants.js";
 import { smoothStep } from "../../fishing/scene-terrain.js";
 import { seededRandom } from "../../fishing/fish-models.js";
 import { contentQualityFor, disposeAround, makePacer } from "./around-kit.js";
-import { addHouses, awayFromRoad, isOnHouse } from "./mothyards-around-houses.js";
+import { addCliffRocks } from "./mothyards-around-cliffs.js";
+import { addHouses, isOnHouse } from "./mothyards-around-houses.js";
 import { LAND_REACH, addMountains, addRocks, makeGround } from "./mothyards-around-land.js";
-import { makeSolidMaterial, paintSurfaces } from "./mothyards-around-look.js";
+import { makeSolidMaterial, paintSurfaces, paintWays } from "./mothyards-around-look.js";
+import { CAVE, CROWN, HILL_TOP, awayFromRoad, awayFromTracks, crownTopAt, insideOf, insidePlatform, isOnLowerBlocks } from "./mothyards-around-plan.js";
 import { addWrecks, isOnWreck } from "./mothyards-around-planes.js";
 import { addPlants } from "./mothyards-around-plants.js";
-import { addLaunchPad, isOnPad } from "./mothyards-around-ship.js";
+import { addLaunchPad } from "./mothyards-around-ship.js";
 import { addFallenShips, addPlain, addWall } from "./mothyards-around-wall.js";
 import { makeYard } from "./mothyards-around-yard.js";
 
@@ -52,6 +54,24 @@ function paintNoClouds(THREE) {
 // How far a place is from the rock one starts on, 0 on it.
 function awayFromStart(pointX, pointZ) {
   return Math.hypot(Math.max(0, Math.abs(pointX) - 19), Math.max(0, pointZ - 1.4, -5 - pointZ));
+}
+
+// Names the square of land a place belongs to: what stands in one is drawn together,
+// so that a square behind one's back costs nothing. Far things go by quarters.
+function squareNamer(quality) {
+  let wide = 100;
+  if (quality === "low") {
+    wide = 300;
+  }
+  return function nameOf(pointX, pointZ) {
+    if (pointX > -330 && pointX < 270 && pointZ > -150 && pointZ < 450) {
+      return "near-" + Math.floor((pointX + 330) / wide) + "-" + Math.floor((pointZ + 150) / wide);
+    }
+    if (Math.abs(pointX) > Math.abs(pointZ - 20)) {
+      return "far-" + Math.sign(pointX);
+    }
+    return "far-" + Math.sign(pointZ - 20) * 2;
+  };
 }
 
 // Puts away what the pond only painted, or built small for one point of view.
@@ -165,8 +185,8 @@ function makeLake(THREE, quality, ground) {
         .replace(/float waterNearShore\(vec2 point\) \{/, "float waterNearShore(vec2 point) {\n  return 0.0;");
     }
     const fragment = openWater(material.fragmentShader)
-      // Deep blue from above and near by, paler with the distance (picture 08).
-      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.018, 0.052, 0.112) * clamp(gl_FragColor.g * 9.0, 0.35, 1.1), 0.55 * smoothstep(0.08, 0.5, toCamera.y));\n  float fogAmount =");
+      // Deep blue from above and near by, pale grey-teal with the distance.
+      .replace("float fogAmount =", "gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.018, 0.052, 0.112) * clamp(gl_FragColor.g * 9.0, 0.35, 1.1), 0.55 * smoothstep(0.08, 0.5, toCamera.y));\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.135, 0.235, 0.285) * clamp(0.6 + gl_FragColor.g * 3.0, 0.6, 1.4), 0.72 * smoothstep(40.0, 230.0, distanceToCamera));\n  float fogAmount =");
     mesh.material = new THREE.ShaderMaterial({ uniforms: material.uniforms, vertexShader: openWater(material.vertexShader), fragmentShader: fragment, defines: Object.assign({}, material.defines), side: THREE.DoubleSide });
     old.dispose();
   }
@@ -201,8 +221,11 @@ function makeLake(THREE, quality, ground) {
 /* ------------------------------------------------------------------ */
 
 // The top of one solid thing at a place, or null beside it. `floor` is a flat top
-// (a stone, a roof) or a hull ({ isHull, from, to, radius }).
+// (a stone, a roof), a hull ({ isHull, from, to, radius }) or the hill's crown.
 function topOf(floor, pointX, pointZ) {
+  if (floor.isCrown === true) {
+    return crownTopAt(pointX, pointZ);
+  }
   if (floor.isHull === true) {
     const wayX = floor.to[0] - floor.from[0];
     const wayZ = floor.to[2] - floor.from[2];
@@ -227,6 +250,31 @@ function topOf(floor, pointX, pointZ) {
     return floor.top;
   }
   return null;
+}
+
+// Makes drynessAt(eye), 0 to 1: no rain falls in the hill's cave and in the hulls.
+function makeDrynessAt(floors) {
+  const hulls = floors.filter((floor) => {
+    return floor.isHull === true;
+  });
+  return function drynessAt(eye) {
+    // The cave's mouths hang over a little way in front of the hill's foot.
+    if (eye.y > HILL_TOP - 3 && eye.y < HILL_TOP + 8 && CAVE.near(eye.x, eye.z).away < 5) {
+      return smoothStep(-3.6, -1.4, insideOf(CROWN, eye.x, eye.z));
+    }
+    let dryness = 0;
+    for (const hull of hulls) {
+      const top = topOf(hull, eye.x, eye.z);
+      if (top === null || eye.y > top || eye.y < top - hull.radius * 2.2) {
+        continue;
+      }
+      // Dry from a step or two inside the torn end.
+      const fromStart = Math.hypot(eye.x - hull.from[0], eye.z - hull.from[2]);
+      const fromEnd = Math.hypot(eye.x - hull.to[0], eye.z - hull.to[2]);
+      dryness = Math.max(dryness, smoothStep(0.3, 2.4, Math.min(fromStart, fromEnd)));
+    }
+    return dryness;
+  };
 }
 
 // Makes groundAt(x, z, nearY). A roof or a hull only counts for those above it,
@@ -271,6 +319,10 @@ function makeGroundAt(ground, floors) {
       if (floor.isRound === true) {
         room = 3.6;
       }
+      if (floor.isCrown === true && CAVE.near(pointX, pointZ).away > 8) {
+        // All of the hill's crown is solid but for the cave.
+        room = Infinity;
+      }
       if (top !== null && top > height && top < eyeHeight + room) {
         height = top;
       }
@@ -303,22 +355,24 @@ export async function buildAround(THREE, options) {
 
   const wetness = { value: 0 };
   const surfaces = await paintSurfaces(THREE, quality, breathe);
+  const ways = await paintWays(THREE, awayFromTracks, awayFromRoad, breathe);
   onProgress(0.2);
   const ground = await makeGround(quality, breathe);
   onProgress(0.4);
 
-  const yard = makeYard(THREE);
+  const yard = makeYard(THREE, squareNamer(quality));
   const floors = [];
   // Dark spots on the ground: [x, z, reach, strength].
   const shadows = [];
   function isFree(pointX, pointZ, room) {
-    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && !isOnPad(pointX, pointZ, room) && awayFromRoad(pointX, pointZ) > 4 + room;
+    return !isOnWreck(pointX, pointZ, room) && !isOnHouse(pointX, pointZ, room) && insidePlatform(pointX, pointZ) < -room - 1 && awayFromRoad(pointX, pointZ) > 4 + room && !isOnLowerBlocks(pointX, pointZ, room) && (pointZ < 280 || (CAVE.near(pointX, pointZ).away > 6 + room && insideOf(CROWN, pointX, pointZ) < -2 - room));
   }
   await addWrecks(yard, random, quality, ground, floors, shadows, breathe);
   await addHouses(yard, random, quality, ground, floors, shadows, breathe);
   await addRocks(yard, random, quality, ground, floors, isFree, breathe);
+  await addCliffRocks(yard, random, quality, ground, floors, isFree, breathe);
   onProgress(0.6);
-  await addLaunchPad(yard, random, quality, ground, breathe);
+  await addLaunchPad(yard, random, quality, breathe);
   await addWall(yard, random, quality, ground, breathe);
   await addPlain(yard, random, quality, ground, breathe);
   addMountains(yard, quality);
@@ -342,7 +396,7 @@ export async function buildAround(THREE, options) {
     return light;
   });
   await breathe();
-  for (const mesh of yard.build(makeSolidMaterial(THREE, { surfaces, wetness }))) {
+  for (const mesh of yard.build(makeSolidMaterial(THREE, { surfaces, ways, wetness }))) {
     group.add(mesh);
   }
   onProgress(0.8);
@@ -352,7 +406,7 @@ export async function buildAround(THREE, options) {
   lake.follow(pond.group.parent);
   await breathe();
   const sway = makeSwayUniforms();
-  await addPlants(THREE, { group, random, quality, ground, sway, isFree, awayFromStart, breathe });
+  await addPlants(THREE, { group, random, quality, ground, sway, isFree, awayFromStart, floors, breathe });
   onProgress(1);
 
   const sky = pond.sky.uniforms;
@@ -366,6 +420,7 @@ export async function buildAround(THREE, options) {
     sheets: [],
     groundAt: makeGroundAt(ground, floors),
     groundReach: LAND_REACH,
+    drynessAt: makeDrynessAt(floors),
     // Moves the leaves, wets the stone and heaps the clouds. `weather` is
     // weather.js's snapshot, or null for a clear day.
     update(seconds, weather) {

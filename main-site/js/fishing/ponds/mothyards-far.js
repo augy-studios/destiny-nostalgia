@@ -161,9 +161,8 @@ export function paintMountain(random, tile, scale, step) {
 /* The wall                                                             */
 /* ------------------------------------------------------------------ */
 
-// Where the roof of the wall is, and where its foot is, at places across the drawing: the
-// roof dips in a notch right of the middle and rises again.
-const WALL_TOP = [[-900, 300], [-300, 304], [120, 308], [520, 311], [800, 314], [950, 315], [975, 321], [1012, 327], [1052, 317], [1100, 312], [1300, 314], [1480, 328], [1640, 344], [1800, 356]];
+// Where the roof of the wall is, and where its foot is, at places across the drawing.
+const WALL_TOP = [[-900, 300], [-300, 304], [120, 308], [520, 311], [800, 314], [950, 314], [1100, 313], [1300, 314], [1480, 328], [1640, 344], [1800, 356]];
 const WALL_FOOT = [[-900, 396], [800, 392], [1300, 390], [1640, 387], [1800, 385]];
 
 // How much haze lies in front of the wall at a place across: more at its far right end.
@@ -175,7 +174,7 @@ function wallHazeAt(across) {
 // knee: out from the wall at the top, and back in further down. `lean` is how far.
 function paintPier(pen, random, across, top, foot, wide, lean, haze) {
   const tall = foot - top;
-  const lit = inkOf(blend([228, 220, 210], HAZE, haze * 0.7), 1);
+  const lit = inkOf(blend([244, 238, 230], HAZE, haze * 0.6), 1);
   const shade = inkOf(blend([122, 132, 140], HAZE, haze), 1);
   const knee = top + tall * 0.24;
   const edge = [[across, top - 2], [across + lean, knee], [across + lean * 0.2, foot]];
@@ -201,7 +200,7 @@ function paintLattice(pen, across, top, foot, wide, ink) {
 }
 
 // What is between two piers: a deep recess with rusty plates at its back, lattice towers in
-// some on the left half (`isOpen` is for the right half), and leaning pipes.
+// some on the left half (`isOpen` is for the right half), and thick pipes.
 function paintBay(pen, random, from, to, top, foot, isOpen, haze) {
   const tall = foot - top;
   const back = pen.createLinearGradient(0, top, 0, foot);
@@ -249,17 +248,17 @@ function paintBay(pen, random, from, to, top, foot, isOpen, haze) {
   if (!isOpen && random() < 0.5) {
     paintLattice(pen, from + (to - from) * (0.2 + random() * 0.5), top + tall * 0.18, foot, 5, inkOf(blend([222, 216, 210], HAZE, haze), 0.9));
   }
-  // Thick rusty pipes that lean out from the wall's foot; most of them on the right half.
-  let pipes = 1;
-  if (isOpen) {
-    pipes = 2;
-  }
-  for (let pipe = 0; pipe < pipes; pipe += 1) {
+  // Thick rust-red pipes, two to a bay.
+  for (let pipe = 0; pipe < 2; pipe += 1) {
     const start = from + (to - from) * (0.16 + 0.4 * pipe + 0.12 * random());
-    const slant = (to - from) * 0.17;
+    // They stand upright on the left half and lean on the right one.
+    let slant = 0;
+    if (isOpen) {
+      slant = (to - from) * 0.17;
+    }
     const head = top + tall * 0.24;
-    drawLine(pen, [[start, head], [start + slant, foot]], 4.4, inkOf(blend([92, 54, 50], HAZE, haze), 1));
-    drawLine(pen, [[start + 0.9, head], [start + slant + 0.9, foot]], 2.3, inkOf(blend([204, 128, 100], HAZE, haze), 1));
+    drawLine(pen, [[start, head], [start + slant, foot]], 4.4, inkOf(blend([112, 54, 50], HAZE, haze), 1));
+    drawLine(pen, [[start + 0.9, head], [start + slant + 0.9, foot]], 2.3, inkOf(blend([216, 112, 92], HAZE, haze), 1));
   }
   // The girder under the roof, with its crossed struts.
   const girder = top + tall * 0.13;

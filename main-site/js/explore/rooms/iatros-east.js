@@ -1,9 +1,10 @@
 // Explore: the right side of The Chambers, after the picture of it: a white
 // wall with a round tunnel through it, cream light pouring out over the floor,
 // a pale root with holes in it, and right of the wall a gap with low steps
-// into a garden of huge orange balls under violet haze.
+// into a garden of huge orange balls under violet haze. A rooty passage leads
+// from here to the high island.
 import { noiseAt } from "../../play/iatros-scene-build.js";
-import { LANDS, hallShare, isInHall, landHeightAt, mixed } from "./iatros-ground.js";
+import { LANDS, hallShare, isInHall, landHeightAt, mixed, ramp } from "./iatros-ground.js";
 import { FUNGUS, MOSS, ROOT, SOIL, brokenBlock, buildArchway, buildBall, buildFern, buildGrass, buildLand, buildRoots, buildRootWall, buildStalk, buildVexBox, frameAt } from "./iatros-kit.js";
 
 // The garden behind the cave's old wall: its middle and half its size.
@@ -38,9 +39,9 @@ function buildWall(kit, placeAt) {
   const tunnelAt = frameAt(placeAt(-6, 0.3, 0), turn);
   const [radius, leg, deep] = [4.7, 0.9, 13];
   buildArchway(kit, "slab", tunnelAt, { wide: 13, high: 10.4, deep, radius, leg, tint: STONE, inside: "panel", insideTint: [1.7, 1.6, 1.5, 0] });
-  const tiles = Math.round(12 + detail * 14);
-  for (let ring = 0; ring < 5 + detail * 9; ring += 1) {
-    const z = -0.9 - (ring / (5 + detail * 9)) * (deep - 1.2);
+  const tiles = Math.round(8 + detail * 18);
+  for (let ring = 0; ring < 3 + detail * 11; ring += 1) {
+    const z = -0.9 - (ring / (3 + detail * 11)) * (deep - 1.2);
     for (let tile = 0; tile < tiles; tile += 1) {
       if (random() < 0.12) {
         continue;
@@ -99,7 +100,10 @@ function buildFront(kit, placeAt) {
       // Brown earth before the tunnel, moss in cells away from it.
       const near = Math.exp(-((place[0] - 41) ** 2 + (place[2] + 5) ** 2) / 90);
       const bare = Math.exp(-((place[0] - 39) ** 2 + (place[2] - 2) ** 2) / 190);
-      return [0.4 + near * 2.2, 0.32 + near * 1.05, 0.3 + near * 0.4, -Math.min(1, bare * 1.7)];
+      const earth = [0.4 + near * 2.2, 0.32 + near * 1.05, 0.3 + near * 0.4, -Math.min(1, bare * 1.7)];
+      // In the rooty passage teal moss in cells grows on dark ground.
+      const share = ramp(-5, -1.5, place[2]);
+      return [0.5, 0.74, 0.95, -0.12].map((part, index) => { return mixed(earth[index], part, share); });
     },
   });
   buildLand(kit, LANDS.garden, SOIL, { depth: 9, columns: 56, rows: 16, tintAt() { return [1.6, 0.95, 0.75, 0.1]; } });
@@ -175,6 +179,88 @@ export function buildEastHall({ builder }) {
   }, { isClosed: true, leastDetail: 0.5, tintAt(u, v, place) { return [1.2, 0.95, 1.1, 0.1 + noiseAt(place[0] / 9, place[1] / 9, place[2] / 9) * 0.5]; } });
 }
 
+// The rooty passage between this land and the high island: where it begins and
+// ends, half the width of the way through it, and how high that is.
+const PASSAGE = { from: [44, -1.6], to: [41.6, 7.8], half: 2.65, high: 6.4 };
+const VIOLET_ROCK = [0.2, 0.25, 0.52, 0];
+const PASSAGE_ROOT = [0.4, 0.5, 0.74, 0];
+
+// A natural arch of dark violet rock, wrapped in nets of roots.
+function buildPassage(kit) {
+  const { builder, random, detail } = kit;
+  const { from, to, half, high } = PASSAGE;
+  const wayX = to[0] - from[0];
+  const wayZ = to[1] - from[1];
+  const long = Math.hypot(wayX, wayZ);
+  const turn = Math.atan2(wayX, wayZ);
+  const placeAt = frameAt([from[0], 6.7, from[1]], turn);
+  // The way over the opening at `share` of the arch, from one foot to the other. `out` is 0 at the
+  // opening and 1 on the outside.
+  function spotAt(share, out, along) {
+    const angle = Math.PI * (1.06 - share * 1.12);
+    const inner = [Math.cos(angle) * half * (1.05 + noiseAt(share * 5, along / 2.2, 3) * 0.24), Math.sin(angle) * high * (0.9 + noiseAt(share * 4, along / 2, 8) * 0.2)];
+    const outer = [Math.cos(angle) * (half + 3.3), Math.sin(angle) * (high + 3.6)];
+    return placeAt(mixed(inner[0], outer[0], out), mixed(inner[1], outer[1], out), along);
+  }
+  function rockTint() { return VIOLET_ROCK; }
+  builder.sheet("rock", 22, 9, (u, v) => { return spotAt(u, 0, v * long); }, { leastDetail: 0.55, tintAt: rockTint });
+  builder.sheet("rock", 26, 9, (u, v) => {
+    const bulge = noiseAt(u * 7, v * 4, 6) * 0.4;
+    return spotAt(u, 1 + bulge - 0.2, mixed(-0.4, long + 0.4, v));
+  }, { leastDetail: 0.55, tintAt: rockTint });
+  for (const [end, way] of [[0, -1], [long, 1]]) {
+    builder.sheet("rock", 22, 4, (u, v) => { return spotAt(u, v, end + way * Math.sin(v * Math.PI) * 1.1 + way * 0.4 * v); }, { leastDetail: 0.55, tintAt: rockTint });
+  }
+  // Nets of roots over both ends, along its open side and inside at the right.
+  for (const [end, way] of [[0, -1], [long, 1]]) {
+    buildRootWall(kit, ROOT, { across: 11, up: 3, thick: 0.46, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(u, 0.04 + v * 0.9, end + way * (0.75 + Math.sin(v * Math.PI) * 1.2 + v * 0.4)); } });
+  }
+  buildRootWall(kit, ROOT, { across: 5, up: 4, thick: 0.44, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(0.03 + v * 0.36, 0.97, mixed(0.6, long - 0.6, u)); } });
+  buildRootWall(kit, ROOT, { across: 5, up: 4, thick: 0.28, tint: PASSAGE_ROOT, missing: 0.08, placeAt(u, v) { return spotAt(0.98 - v * 0.34, 0.05, mixed(0.8, long - 0.8, u)); } });
+  // Stalks with round heads, brown balls and ferns at both ends.
+  for (let index = 0; index < 5 + detail * 8; index += 1) {
+    const side = Math.sign(random() - 0.5);
+    const [x, , z] = placeAt(side * (2.2 + random() * 1.4), 0, mixed(-1.6, long + 1.8, Math.round(random())) + (random() - 0.5) * 1.2);
+    const low = groundHeight(x, z);
+    buildStalk(kit, [x, low, z], 0.8 + random() * 1.8, 0.1 + random() * 0.14, [0.8, 0.5, 0.42, 0]);
+    buildFern(kit, [x + random() * 0.6, low, z + random() * 0.6], 0.5 + random() * 0.6, [0.62, 0.78, 0.36, 0]);
+  }
+  for (const [share, out, along, size] of [[0.3, 0.1, long + 0.9, 0.5], [0.25, 0.3, long + 1, 0.42], [0.36, 0.26, long + 1.1, 0.36], [0.78, 0.4, -1, 0.46], [0.72, 0.24, -1.1, 0.34]]) {
+    buildBall(kit, FUNGUS, spotAt(share, out, along), size, [0.62, 0.4, 0.32, 0], { sides: 24 });
+  }
+}
+
+// The big slanting face of Vex works right of the tunnel, over the garden's
+// gap. It leans in over the ground, between two rims of smooth white stone.
+function buildLeaningWall(kit, placeAt) {
+  const { THREE, builder, random, detail } = kit;
+  const [wide, high] = [15, 10];
+  const lean = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, FRAME.turn, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, -0.14)));
+  const middle = new THREE.Vector3(...placeAt(12.4, 18.4, 1.2));
+  const point = new THREE.Vector3();
+  // A place on the wall: across it, up it and out of its face.
+  function spot(x, y, out) {
+    point.set(x, y, out).applyQuaternion(lean).add(middle);
+    return point.toArray();
+  }
+  brokenBlock(kit, "slab", { at: spot(0, 0, -1.3), size: [wide + 2.6, high + 2.4, 2], turn: lean, bite: 0.7, tint: [1.12, 1.02, 1.2, 0], square: 2 });
+  builder.block("panel", { at: spot(0, 0, 0), size: [wide, high, 0.8], turn: lean, tint: [1.7, 1.75, 1.95, 0] });
+  for (let index = 0; index < 26 + detail * 60; index += 1) {
+    const long = 0.6 + random() * random() * 3.6;
+    const tall = 0.5 + random() * random() * 3;
+    // Every piece is a little thicker or thinner than all others, so no two faces lie level.
+    const thick = 0.16 + ((index * 0.618) % 1) * 0.3;
+    const shade = 1.4 + random() * 1.3;
+    const x = (random() - 0.5) * (wide - long);
+    const y = (random() - 0.5) * (high - tall);
+    builder.block("panel", { at: spot(x, y, 0.4 + thick / 2), size: [long, tall, thick], turn: lean, tint: [shade, shade * 1.03, shade * 1.14, 0] });
+    if (index % 3 === 0) {
+      builder.block("panel", { at: spot(x, y, 0.45 + thick), size: [long * 0.7, 0.1, 0.14], turn: lean, tint: [shade * 0.6, shade * 0.62, shade * 0.7, 0] });
+      builder.block("panel", { at: spot(x - long * 0.3, y, 0.46 + thick), size: [0.1, tall * 0.7, 0.14], turn: lean, tint: [shade * 0.6, shade * 0.62, shade * 0.7, 0] });
+    }
+  }
+}
+
 // The orange fungus and the roots behind the wall.
 function buildGarden(kit, placeAt) {
   const { builder, random, detail } = kit;
@@ -201,7 +287,7 @@ function buildGarden(kit, placeAt) {
 // terrace: rock that the green balls grow on.
 function buildFarRoots(kit) {
   buildRootWall(kit, ROOT, {
-    across: 11, up: 8, thick: 0.9, tint: [0.62, 0.72, 0.72, 0], missing: 0.3,
+    across: 11, up: 8, thick: 0.9, tint: [0.62, 0.72, 0.72, 0], missing: 0.3, sides: 5, steps: 4,
     placeAt(u, v) {
       const angle = mixed(-1.3, -0.45, u);
       const far = 55 - v * 6;
@@ -216,13 +302,15 @@ export async function buildEast(kit, rest) {
   buildWall(kit, placeAt);
   await rest();
   buildFront(kit, placeAt);
+  buildPassage(kit);
+  buildLeaningWall(kit, placeAt);
   await rest();
   buildGarden(kit, placeAt);
   buildFarRoots(kit);
   await rest();
-  const cream = [0.4, 0.27, 0.15];
+  const cream = [0.24, 0.145, 0.075];
   return {
-    flares: [{ at: placeAt(-6, 3.8, -17), size: 9, colour: [1.5, 1.15, 0.75] }],
+    flares: [{ at: placeAt(-6, 3.8, -17), size: 8, colour: [0.85, 0.5, 0.27] }],
     streams: [
       { from: placeAt(-6, 4.4, -14), to: placeAt(-9, 0.8, 7), wide: [6, 9], colour: cream, flow: 0.02 },
       { from: placeAt(-5, 3, -14), to: placeAt(-11, 1.2, 9), wide: [4, 6], colour: cream, flow: 0.03 },

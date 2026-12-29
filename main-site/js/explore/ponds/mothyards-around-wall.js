@@ -8,18 +8,18 @@ import { KIND } from "./mothyards-around-look.js";
 
 const SEED = 97;
 const SLIM_PIER = { kind: KIND.concrete, a: 0.6, tint: [1.2, 1.12, 1.08] };
-const PIER = { kind: KIND.concrete, a: 0.35, tint: [1.5, 1.46, 1.42] };
+const PIER = { kind: KIND.concrete, a: 0.2, tint: [1.9, 1.86, 1.82] };
 const SKIN = { kind: KIND.pipes, a: 0.7, tint: [1.4, 1.26, 1.22] };
 const DARK_SKIN = { kind: KIND.pipes, a: 0.9, tint: [0.95, 0.86, 0.84] };
 const TRUSS = { kind: KIND.lattice, a: 0.36, b: 0.3, c: 0.4, tint: [1.2, 1.15, 1.1] };
 const RUST = { kind: KIND.metal, a: 0.8, tint: [0.95, 0.8, 0.74] };
+const PALE_PIPE = { kind: KIND.metal, a: 0.24, c: 0.2, tint: [1.4, 1.26, 1.2] };
+const ROSY = { kind: KIND.metal, a: 0.6, tint: [1.4, 0.92, 0.82] };
 const TEAL = { kind: KIND.metal, a: 0.25, tint: [0.42, 0.72, 0.68] };
 const DECK = { kind: KIND.concrete, a: 0.8, b: 0.4, tint: [0.6, 0.6, 0.58] };
 
-// The wall's own way: [x, z] corners from left to right, and what is missing.
+// The wall's own way: [x, z] corners from left to right.
 const WALL_WAY = [[-2250, -1080], [-1500, -920], [-800, -820], [-100, -780], [560, -800], [1150, -920], [1640, -1130]];
-// Where bays have fallen in: [from, to (metres along), how much is left].
-const GAPS = [[1050, 1110, 0.72], [2380, 2420, 0.9], [2420, 2460, 0.84], [3300, 3350, 0.75]];
 
 // A place on the wall's way, `along` metres from its left end: [x, z, turn].
 function onWay(along) {
@@ -37,11 +37,10 @@ function onWay(along) {
   return [0, 0, 0];
 }
 
-// One bay of the wall, `wide` metres, front to +z. `bay`: { high, share (how much
-// of it stands), isBent (knee piers with rust pipes, or straight ones),
+// One bay of the wall, `wide` metres, front to +z. `bay`: { high, isBent (knee piers with rust pipes, or straight ones),
 // isMain (its pier is one of the broad ones) }.
 function addBay(yard, random, quality, wide, bay) {
-  const high = bay.high * bay.share;
+  const high = bay.high;
   const half = wide / 2;
   // The skin, standing back, the shelf at its foot and the plain back.
   yard.face([[-half, 0, 0], [half, 0, 0], [half, high, 0], [-half, high, 0]], SKIN, [[bay.along, 0], [bay.along + wide, 0], [bay.along + wide, high], [bay.along, high]]);
@@ -61,9 +60,10 @@ function addBay(yard, random, quality, wide, bay) {
     wideHalf = 3.4;
     crown = 7;
   }
-  let profile = [[0, 0], [21, 0], [21, high * 0.8], [9, high + crown], [-4, high + crown]];
+  // It curves back over the top like a rib.
+  let profile = [[0, 0], [22, 0], [22, high * 0.8], [20.6, high * 0.9], [16, high * 0.97 + crown * 0.5], [8, high + crown], [-6, high + crown]];
   if (bay.isBent) {
-    profile = [[0, 0], [37, 0], [36, 9], [19, high * 0.36], [21, high * 0.84], [6, high + crown + 2], [-6, high + crown + 2]];
+    profile = [[0, 0], [37, 0], [36, 9], [19, high * 0.36], [22, high * 0.8], [21, high * 0.92], [14, high + crown], [-6, high + crown + 1]];
   }
   const near = profile.map(function put(place) {
     return [-half - wideHalf, place[1], place[0]];
@@ -78,14 +78,11 @@ function addBay(yard, random, quality, wide, bay) {
       yard.face([side[0], side[index], side[index + 1]], pier);
     }
   }
-  if (bay.share < 0.9) {
-    return;
-  }
   // Under the roof a girder runs from pier to pier; over it lie great pipes.
-  yard.face([[-half + 2, high - 14, 15], [half - 2, high - 14, 15], [half - 2, high - 2, 15], [-half + 2, high - 2, 15]], TRUSS, [[0, 0], [wide - 4, 0], [wide - 4, 12], [0, 12]]);
-  let pipeLook = TEAL;
-  if (random() < 0.45) {
-    pipeLook = RUST;
+  yard.face([[-half + 2, 69, 15], [half - 2, 69, 15], [half - 2, 80, 15], [-half + 2, 80, 15]], TRUSS, [[0, 0], [wide - 4, 0], [wide - 4, 11], [0, 11]]);
+  let pipeLook = PALE_PIPE;
+  if (random() < 0.3) {
+    pipeLook = ROSY;
   }
   let sides = 5;
   if (quality === "low") {
@@ -99,12 +96,17 @@ function addBay(yard, random, quality, wide, bay) {
     for (let pipe = 0; pipe < 2; pipe += 1) {
       if (random() < 0.75) {
         const across = -half + 7 + pipe * 13 + random() * 5;
-        yard.pipe([across, 13, 26], [across + 5 + random() * 5, high * 0.8, 4], 1.9, 1.9, 4, RUST);
+        yard.pipe([across, 13, 26], [across + 5 + random() * 5, high * 0.8, 4], 1.7, 1.7, 4, ROSY);
       }
     }
-    yard.beam([-half + 2, high * 0.36, 17], [half - 2, high - 14, 15], 0.9, PIER);
+    // A pair of open masts between the piers.
+    if (random() < 0.7) {
+      for (const across of [2, 9]) {
+        yard.face([[across, 8, 20], [across + 4.4, 8, 20], [across + 4.4, high * 0.7, 20], [across, high * 0.7, 20]], TRUSS, [[0, 0], [3.7, 0], [3.7, high * 0.6], [0, high * 0.6]]);
+      }
+    }
   } else {
-    yard.box([wide * 0.42, high * 0.62, 7], [random() * 6 - 3, 15, 4], SKIN);
+    yard.box([4 + random() * 5, high * 0.6, 9], [half - 7, 0, 5], SLIM_PIER);
   }
   // What clutters the roof: sheds, vents, plates (picture 05).
   if (random() < 0.7) {
@@ -129,17 +131,11 @@ export async function addWall(yard, random, quality, ground, breathe) {
   for (let index = 0; index < count; index += 1) {
     const along = (index + 0.5) * wide;
     const [pointX, pointZ, turn] = onWay(along);
-    let share = 1;
-    for (const gap of GAPS) {
-      if (along > gap[0] && along < gap[1]) {
-        share = gap[2];
-      }
-    }
-    const high = 106 + fractalNoise(index * 0.11, 5, SEED, 2) * 18;
-    // Straight piers on the left, knees on the right (LAYOUT, front).
+    const high = 106 + fractalNoise(index * 0.05, 5, SEED, 2) * 8;
+    // Straight piers on the left, knees on the right, as in the video.
     const isBent = pointX > -330;
     yard.within([pointX, Math.min(14, ground.heightAt(pointX, pointZ)) - 4, pointZ], [turn, 0, 0], function bay() {
-      addBay(yard, random, quality, wide, { high, share, isBent, along, isMain: index % 3 === 0 || wide > 60 });
+      addBay(yard, random, quality, wide, { high, isBent, along, isMain: index % 3 === 0 || wide > 60 });
     });
     if (index % 8 === 7) {
       await breathe();

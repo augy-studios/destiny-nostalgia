@@ -12,8 +12,10 @@ export const TINT_MOST = 1.5;
 // From this far out (metres) things belong to the far quarters.
 const NEAR_REACH = 250;
 
-// Makes a yard. Its pieces are placed in a frame that within() sets.
-export function makeYard(THREE) {
+// Makes a yard. Its pieces are placed in a frame that within() sets. `nameOf(x, z)`,
+// if given, names the piece of land a place belongs to instead of its quarter; names
+// that begin with "near" throw shadows.
+export function makeYard(THREE, nameOf = null) {
   const bins = new Map();
   let frame = new THREE.Matrix4();
   let bin = null;
@@ -35,6 +37,9 @@ export function makeYard(THREE) {
 
   // The quarter a place is in, by name.
   function quarterOf(pointX, pointZ) {
+    if (nameOf !== null) {
+      return nameOf(pointX, pointZ);
+    }
     let range = "near";
     if (Math.hypot(pointX, pointZ - 30) > NEAR_REACH) {
       range = "far";
@@ -191,12 +196,17 @@ export function makeYard(THREE) {
         const across = index * thick;
         yard.face([corners[index][0], corners[next][0], corners[next][1], corners[index][1]], look, [[across, 0], [across + thick, 0], [across + thick, long], [across, long]]);
       }
+      if (thick < 0.17) {
+        // The ends of rails and struts are too small to see.
+        return;
+      }
       yard.face([corners[0][0], corners[1][0], corners[2][0], corners[3][0]], look);
       yard.face([corners[0][1], corners[1][1], corners[2][1], corners[3][1]], look);
     },
     // A skin over rings of places, all with the same count. `options`: { isOpen
     // (the rings don't close), skips(ring, step) (true leaves a hole), looks(ring,
-    // step) (another look for one cell), startCap, endCap, middle (metres round
+    // step) (another look for one cell), lookAt(ring) (the look of a ring's corners, so
+    // that one ring runs softly into the next; the kind must stay), startCap, endCap, middle (metres round
     // where the picture's 0 lies, as a share of the way round), placeAt(place)
     // (gives the two numbers of the picture itself) }.
     loft(rings, look, options = {}) {
@@ -216,6 +226,10 @@ export function makeYard(THREE) {
         for (let step = 1; step <= cells; step += 1) {
           lengths.push(lengths[step - 1] + distance(rings[ring][step % steps], rings[ring][step - 1]));
         }
+        let ringLook = look;
+        if (options.lookAt !== undefined) {
+          ringLook = options.lookAt(ring);
+        }
         const row = [];
         for (let step = 0; step <= cells; step += 1) {
           const here = rings[ring][step % steps];
@@ -234,7 +248,7 @@ export function makeYard(THREE) {
             first.set(0, 1, 0);
           }
           first.normalize();
-          const entry = { here, normal: [first.x, first.y, first.z], across: lengths[step] - lengths[cells] / 2, along, number: -1 };
+          const entry = { here, normal: [first.x, first.y, first.z], across: lengths[step] - lengths[cells] / 2, along, number: -1, look: ringLook };
           if (options.placeAt !== undefined) {
             [entry.across, entry.along] = options.placeAt(here);
           }
@@ -244,7 +258,7 @@ export function makeYard(THREE) {
       }
       function numberOf(entry) {
         if (entry.number < 0) {
-          entry.number = corner(entry.here, entry.normal, entry.across, entry.along, look);
+          entry.number = corner(entry.here, entry.normal, entry.across, entry.along, entry.look);
         }
         return entry.number;
       }

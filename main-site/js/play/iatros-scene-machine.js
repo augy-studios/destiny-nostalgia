@@ -23,9 +23,9 @@ const CLIMB = { first: 4.2, rise: 3, forward: 4, side: 3.8 };
 // sets off (a turn round the upright, 0 looks to the back). A climb that begins far from the middle
 // heads back to it instead, so that nobody ends up in the rock, whatever the sides are.
 const CLIMB_SPACES = [
-  { middle: [21, 14], turns: [0.92, 2.4, 0.92] },
-  { middle: [16, -44], turns: [1.4, -0.7, 0.3] },
-  { middle: [-25, -2], turns: [-1.42, 1.9, -1.2] },
+  { middle: [21, 14], turns: [1.46, 2.4, 0.92] },
+  { middle: [16, -44], turns: [-0.69, 1.4, 0.3] },
+  { middle: [-25, -2], turns: [0.76, 1.9, -1.2] },
 ];
 const NEAR_MIDDLE = 7;
 const JUMPS_IN_CLIMB = 3;

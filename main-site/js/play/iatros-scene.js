@@ -50,10 +50,10 @@ const CONTEXT_GIVE_UP_MILLISECONDS = 3000;
 const STANDS = [
   { eye: [10, 10.4, 27.5], look: [4.4, 4.6, 0] },
   { eye: [12, 7.2, -37.4], look: [2.8, 4, -4] },
-  { eye: [-42.5, -2.2, 1.6], look: [-4, 4.4, -1.6] },
+  { eye: [-42.5, -2.2, -1], look: [-4, 4.4, -1.6] },
 ];
 // Where the player stands to shoot at the pillar of their area.
-const BUILD_EYES = [[16, 9.4, 21.5], [6.5, 5.6, -31], [-29, -2.6, -7]];
+const BUILD_EYES = [[16, 9.4, 21.5], [8.5, 5.6, -30.5], [-29, -2.6, -7]];
 // Near enough in the fight that Iatros fills the picture, and low, so that he towers over you.
 const DAMAGE_EYES = [[13.2, 8.6, 21.4], [14.4, 4.3, -30.4], [-36, -3.2, 1.2]];
 // How far the platforms you aren't standing on tip over, as angles, and how quickly they level out.

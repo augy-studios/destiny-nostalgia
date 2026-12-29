@@ -1,9 +1,13 @@
 // Explore: puts the new parts of The Chambers into the scene of the game: it
 // takes out what stands in their way (on this copy only), builds the west,
 // the east and the middle, and draws the shadows again with all of it.
+import { TOWERS } from "../../play/iatros-scene-cave.js";
 import { lineGeometry } from "../../play/iatros-scene-light.js";
+import { buildChestLand } from "./iatros-chest.js";
 import { buildEast, buildEastHall, isInEastHall } from "./iatros-east.js";
-import { mixed } from "./iatros-ground.js";
+import { LANDS, mixed } from "./iatros-ground.js";
+import { buildHigh } from "./iatros-high.js";
+import { buildHourglass, calmLights, glassOf } from "./iatros-hourglass.js";
 import { measureShell } from "./iatros-hollow.js";
 import { DUST, FUNGUS, MOSS, PAVING, ROOT, SMOOTH, chiselRock } from "./iatros-kit.js";
 import { BULBS, buildMiddle } from "./iatros-middle.js";
@@ -18,6 +22,9 @@ const TURNS = 72;
 const HEIGHTS = 36;
 // The new halls begin this much before the old wall, so that no gap shows.
 const OVERLAP = 5.5;
+
+// The middle island's drum, and the angles its two stairs start at.
+const DRUM = { x: 12, z: -38, stairs: [0.95, 4.2] };
 
 // The two broken bridges of the game: [from x, from z, to x, to z, half width].
 const OLD_BRIDGES = [[27, 3, 22, -22, 3.6], [13.5, 6, 9.5, -19, 3], [38, 2, 31, -26, 2.8]];
@@ -39,20 +46,23 @@ function isIn([left, right, low, high, back, front], x, y, z) {
   return x > left && x < right && y > low && y < high && z > back && z < front;
 }
 // The game's dark works at the right and behind, and two of its stumps.
-const OLD_WORKS = [[33, 40, 12.5, 27, -6, 17], [39, 64, -9, 26, -38, 16], [31, 39.4, -1, 8.6, -16, -8], [37.6, 43, 1, 11, -33, -27], [1.6, 6.2, -4, 14, 18, 22.8], [-24, -1, -4, 16, -76, -63.4]];
+const OLD_WORKS = [[33, 40, 9.6, 27, -6, 15.7], [39, 64, -9, 26, -38, 16], [31, 39.4, -1, 8.6, -16, -8], [37.6, 43, 1, 11, -33, -27], [1.6, 6.2, -9, 14, 18, 22.8], [-24, -1, -4, 16, -76, -63.4]];
 const OLD_ROOTS = [[-60, 0, -20, 21, -90, -43], [30, 50, -12, 30, -60, 32]];
 // The game's stack of boxes by the open cave is built anew (iatros-west.js).
-// The one by the high island stood in the way of the view over the low one: it
-// moves further back. [left, right, low, high, back, front] and the way it goes.
+// The one by the high island hangs right beside the tip of the land with the
+// standing stone, on the low island's side. [left, right, low, high, back, front] and the way it goes.
 const OLD_STACK = [-14.6, -3.4, -14, 30, -60, -48];
-const MOVED_STACK = { box: [-15.4, -2.8, -14, 34, 25.6, 38.4], way: [14, 0, 11] };
-// The old root that hung down before the high island, and beams that hid the floating wedge.
+const MOVED_STACK = { box: [-15.4, -2.8, -14, 34, 25.6, 38.4], way: [-4, 0, -13] };
+// The old root that hung down before the high island, beams that hid the floating wedge, and
+// more of them: the real roof shows only one or two, deep in the haze.
 const OLD_HANGING_ROOT = [[-22, 58, 0], [-13, 38, 9], [-5, 23, 16], [-0.6, 14, 19], [1.2, 9.6, 19.6], [1.6, 4.6, 20], [-0.4, -3, 20.6]];
-const OLD_BEAMS = [[-27, 25, -27, 20], [-20, 31, -20, 15], [-18, 21, -34, 17], [-54, 26, -34, 20], [-44, 20, -30, 22]];
+const OLD_BEAMS = [[-27, 25, -27, 20], [-20, 31, -20, 15], [-18, 21, -34, 17], [-54, 26, -34, 20], [-44, 20, -30, 22], [-34, 27, -42, 26], [-52, 32, -18, 30], [-40, 40, -4, 26], [-30, 44, 14, 30], [-22, 50, 42, 30], [-8, 27, -64, 16], [44, 34, -52, 26]];
 const BEAM_LEAN = [0.5, 0.62, 0.46];
 // How large the blocks are that the rock is broken into, and how far they stand out.
 const VAULT_BLOCKS = { size: 11, out: -3.6 };
 const ROCK_BLOCKS = { size: 4.4, out: 2 };
+// Boulders of the game at the south rim of the high island: [x, z, size].
+const RIM_BOULDERS = [[31, 31.5, 2], [22, 32, 1.6], [15.5, 30.5, 1.2]];
 const OLD_BOULDERS = [[33, 43, 5, 12, 6.4, 16], [33, 43, 4, 13, 21, 32]];
 
 // How far a place is from the line between two others.
@@ -298,13 +308,63 @@ function drawShadows({ THREE, scene, renderer }, kit) {
 
 // The surfaces only the new parts have.
 function addSurfaces(kit) {
-  kit.addSurface(MOSS, "ground", { shade: [0.012, 0.022, 0.014], pale: [0.22, 0.3, 0.17], cells: { metres: 1.4, vein: [0.24, 0.42, 0.48], isFlat: true }, shine: 0.3 });
+  kit.addSurface(MOSS, "ground", { shade: [0.014, 0.022, 0.011], pale: [0.33, 0.38, 0.17], cells: { metres: 1.4, vein: [0.15, 0.27, 0.29], isFlat: true }, shine: 0.3 });
   kit.addSurface(FUNGUS, "plant", { shade: [0.05, 0.05, 0.035], pale: [0.62, 0.66, 0.6], cells: { metres: 0.85, vein: [0.6, 0.62, 0.13], isFlat: false }, shine: 0.7, ownLight: 0.03 });
   // The middle floor glows evenly, and takes only a part of the falling light.
   kit.addSurface(PAVING, "slab", { shade: [0.06, 0.08, 0.1], pale: [0.4, 0.53, 0.58], ownLight: 0.11, sunShare: 0.2, shine: 0.3, isPaved: true });
   kit.addSurface(SMOOTH, "plant", { shade: [0.07, 0.08, 0.045], pale: [0.3, 0.33, 0.2], shine: 0.85, ownLight: 0.02 });
   kit.addSurface(ROOT, "plant", { shade: [0.06, 0.05, 0.055], pale: [0.6, 0.55, 0.56], shine: 0.2 });
   kit.addSurface(DUST, "sand", { shade: [0.2, 0.25, 0.32], pale: [0.72, 0.8, 0.9], sunShare: 0.3 });
+}
+
+// Whether a place belongs to the stairs on two sides of the drum.
+function isOnStairs(x, z, fromDrum) {
+  const angle = (Math.atan2(x - DRUM.x, z - DRUM.z) + Math.PI * 2) % (Math.PI * 2);
+  return fromDrum < 9.6 && DRUM.stairs.some((from) => { return angle > from - 0.02 && angle < from + 1.12; });
+}
+
+// Takes the game's loose pavement away where the floor is laid anew: on the
+// high island with its orange moss, and round the drum of the middle island.
+function clearFloors(kit) {
+  const [highX, highZ] = LANDS.high.at;
+  // Whether a place belongs to the high island's old floor, or to what grew on it.
+  function isOnHigh(x, y, z, low, high) {
+    return y > low && y < high && Math.hypot(x - highX, z - highZ) < 19;
+  }
+  // Whether a tower's white foot stands there.
+  function isNearFoot(x, z) {
+    return TOWERS.some(({ at, foot }) => { return foot !== undefined && Math.hypot(x - at[0], z - at[2]) < 2.3; });
+  }
+  kit.filter(kit.meshOf("slab"), (x, y, z) => {
+    // Old slabs and rings lie under the moss of the terrace, round the foot of its tower.
+    if (z > 26 && isOnHigh(x, y, z, 5, 8.24)) {
+      return false;
+    }
+    if (isOnHigh(x, y, z, 5, 8.4)) {
+      return y > 7.05 && isNearFoot(x, z);
+    }
+    // The long slabs that slanted away below it lay where the land with the standing stone is now.
+    if (x > -22 && x < 12 && z > 9 && z < 32 && y < 5 && y > -9) {
+      return false;
+    }
+    const fromDrum = Math.hypot(x - DRUM.x, z - DRUM.z);
+    const isLow = fromDrum > 6.3 && fromDrum < 17.6 && y > 0.2 && y < 3;
+    return !isLow || isOnStairs(x, z, fromDrum) || (y > 2.1 && isNearFoot(x, z));
+  });
+  kit.filter(kit.meshOf("moss"), (x, y, z) => { return !isOnHigh(x, y, z, 6, 9); });
+  kit.filter(kit.meshOf("ground"), (x, y, z) => { return !isOnHigh(x, y, z, 5, 8.4); });
+  kit.filter(kit.meshOf("rock"), (x, y, z) => {
+    if (isOnHigh(x, y, z, 6.6, 12.6)) {
+      return x > 40;
+    }
+    // The lower halves of the boulders that lay at its south rim.
+    const isBeyondRim = Math.hypot(x - highX, z - highZ) > 14;
+    return !(isBeyondRim && y > 4 && RIM_BOULDERS.some(([atX, atZ, size]) => { return Math.hypot(x - atX, z - atZ) < size * 1.5; }));
+  });
+  // The disc of works round the foot of the tower on the terrace is under the moss there.
+  kit.filter(kit.meshOf("panel"), (x, y, z) => { return !(Math.hypot(x - 30.2, z - 29) < 3.4 && y < 7.9 && y > 6); });
+  // Thin orange stalks and grass that stood on the old pavement.
+  kit.filter(kit.meshOf("plant"), (x, y, z) => { return !isOnHigh(x, y, z, 6.4, 9.6) || Math.hypot(x - highX, z - highZ) > 14.8; });
 }
 
 // Builds everything inside the cave into `group`. Returns { isOutside(place), sky, dispose() }.
@@ -327,11 +387,13 @@ export async function buildInside(parts, kit, group, rest) {
     });
     return !isBulb && !isOnHangingRoot(x, y, z) && !isIn(OLD_STACK, x, y, z) && !OLD_ROOTS.some((box) => { return isIn(box, x, y, z); });
   });
+  clearFloors(kit);
   moveStack(kit.meshOf("panel"));
   moveStack(kit.meshOf("plant"));
   removeBeams(parts.THREE, kit);
   changeLights(parts.THREE, kit, group);
   const sky = dressFlatLights(group);
+  calmLights(group);
   await rest();
   addSurfaces(kit);
   // Of the new halls' walls only what lies behind the old wall is wanted.
@@ -339,8 +401,13 @@ export async function buildInside(parts, kit, group, rest) {
   buildEastHall(kit);
   const halls = kit.addPieces(group, isBehindVault);
   const west = await buildWest(kit, rest);
+  buildHigh(kit);
+  await rest();
+  const chest = buildChestLand(kit);
+  await rest();
   const middle = await buildMiddle(kit, rest);
   const east = await buildEast(kit, rest);
+  buildHourglass(kit);
   buildUndersides(kit);
   const pieces = kit.addPieces(group);
   await rest();
@@ -368,7 +435,8 @@ export async function buildInside(parts, kit, group, rest) {
   }
   await rest();
   group.add(kit.streams([...west.streams, ...middle.streams, ...east.streams]));
-  group.add(kit.flares([...west.flares, ...middle.flares, ...east.flares]));
+  group.add(kit.flares([...west.flares, ...chest.flares, ...middle.flares, ...east.flares]));
+  group.add(glassOf(kit));
   const shadows = drawShadows(parts, kit);
   const isOutside = measureShell([kit.meshOf("rock"), ...halls]);
   return {

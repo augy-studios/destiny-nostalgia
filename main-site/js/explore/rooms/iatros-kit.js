@@ -22,8 +22,10 @@ export const SOIL = "ground";
 
 const DETAILS = { high: 1, medium: 0.6, low: 0.3 };
 // Round things and roots keep at least this much of their corners.
-const BALL_DETAILS = { high: 0.8, medium: 0.7, low: 0.4 };
-const ROOT_DETAILS = { high: 0.6, medium: 0.5, low: 0.3 };
+const BALL_DETAILS = { high: 0.8, medium: 0.55, low: 0.4 };
+const ROOT_DETAILS = { high: 0.6, medium: 0.42, low: 0.3 };
+// The share of its strands that a net of roots has.
+const NET_SHARES = { high: 1, medium: 0.85, low: 0.75 };
 // The last number of a loose stone's tint. Other rock has 0 or more there.
 const STONE_MARK = -1;
 // How hard the edges between a loose stone's faces are.
@@ -35,8 +37,8 @@ const LIGHT_FADE = "0.011";
 // last number is how much of it hangs in the air as a glow.
 const PLACE_LAMPS = [
   // The cream light in the tunnel, and what falls out of it on the ground.
-  { at: [50, 9.8, -14], reach: 9, colour: [4.2, 2.8, 1.5], glow: 0.7 },
-  { at: [40, 8.6, -7], reach: 8, colour: [3.2, 2.1, 1.1], glow: 0.16 },
+  { at: [50, 9.8, -14], reach: 9, colour: [2.9, 1.7, 0.85], glow: 0.3 },
+  { at: [40, 8.6, -8], reach: 7, colour: [1.7, 1.15, 0.72], glow: 0.05 },
   // The garden of orange balls.
   { at: [64, 17, 4], reach: 19, colour: [1.7, 0.85, 0.5], glow: 0.05 },
   // The red ground in the ruins.
@@ -45,8 +47,9 @@ const PLACE_LAMPS = [
   { at: [-41, 11, -75], reach: 22, colour: [1.05, 0.46, 0.95], glow: 0.26 },
   // The falling light, thrown back on the front of that cave.
   { at: [-22, 11, -41], reach: 17, colour: [0.42, 0.95, 1.35], glow: 0 },
-  // Green light on the mossy tongue.
-  { at: [-3, 14, 27], reach: 12, colour: [0.6, 1.35, 1.35], glow: 0 },
+  // Green light on the land with the standing stone, and the violet dusk behind it.
+  { at: [-9, 15, 29], reach: 13, colour: [0.6, 1.3, 1.35], glow: 0 },
+  { at: [-2, 13, 58], reach: 27, colour: [0.52, 0.44, 0.86], glow: 0.15 },
   // Violet light over the lower island.
   { at: [-38, 12, 4], reach: 26, colour: [0.52, 0.4, 0.5], glow: 0.08 },
 ];
@@ -261,6 +264,9 @@ const CELL_COLOUR = `
     vec2 cell = cellEdge(vOwn / uCellMetres + (blotch.rgb - 0.5) * 0.7);
     // Seams that are hair thin in one place and a hand wide in another.
     float seam = mix(0.05, 0.24, smoothstep(0.4, 0.68, blotch.r)) * (0.5 + blotch.b);
+    #ifdef CELLS_FLAT
+      seam *= 0.5;
+    #endif
     float vein = smoothstep(seam, seam * 0.3, cell.x + (blotch.a - 0.5) * 0.1);
     float inner = smoothstep(0.02, 0.5, cell.x);
     colour *= (0.42 + 0.9 * inner) * (0.72 + cell.y * 0.56);
@@ -571,6 +577,8 @@ export function createKit({ THREE, scene, renderer, quality }) {
       });
     },
 
+    lightMesh,
+
     // `list` holds { from, to, wide: [top, foot], colour, flow }.
     streams(list) {
       const heaps = { position: [], uv: [], from: [], to: [], look: [], colour: [] };
@@ -706,7 +714,10 @@ export function buildLand({ builder }, land, surface, { depth = 12, columns = 60
 
 // Something round and a little uneven.
 export function buildBall({ builder, quality }, surface, at, size, tint, { squash = 0.94, sides = 18, lump = 0.12 } = {}) {
-  const around = Math.round(sides * (0.75 + Math.min(1.2, size * 0.25)));
+  let around = Math.round(sides * (0.75 + Math.min(1.2, size * 0.25)));
+  if (quality === "low") {
+    around = Math.min(36, around);
+  }
   builder.sheet(surface, around, Math.round(around * 0.6), (u, v) => {
     const angle = u * Math.PI * 2;
     const slant = v * Math.PI;
@@ -891,11 +902,12 @@ export function buildBoulder({ builder }, at, size, tint, stretch = [1, 1, 1]) {
 
 // Roots grown together so that round holes are left between them. `knots` are
 // places with a thickness, `ties` pairs of them. Every root is thick where it
-// meets a knot, which rounds the holes.
+// meets a knot, which rounds the holes. A knot whose last value is true is a
+// loose end: the root runs out in a thin tip there.
 export function buildRoots({ builder, random, quality }, surface, knots, ties, tint, { steps = 9, sides = 7 } = {}) {
   for (const [from, to] of ties) {
-    const [startX, startY, startZ, startThick] = knots[from];
-    const [endX, endY, endZ, endThick] = knots[to];
+    const [startX, startY, startZ, startThick, isStartLoose] = knots[from];
+    const [endX, endY, endZ, endThick, isEndLoose] = knots[to];
     const long = Math.hypot(endX - startX, endY - startY, endZ - startZ);
     const bend = long * 0.13;
     const middle = [(startX + endX) / 2 + (random() - 0.5) * bend, (startY + endY) / 2 + (random() - 0.5) * bend, (startZ + endZ) / 2 + (random() - 0.5) * bend];
@@ -903,8 +915,13 @@ export function buildRoots({ builder, random, quality }, surface, knots, ties, t
     builder.limb(surface, [[startX, startY, startZ], middle, [endX, endY, endZ]], (v) => {
       const fromMiddle = Math.abs(v * 2 - 1) ** 2.2;
       let end = startThick;
+      let isLoose = isStartLoose;
       if (v > 0.5) {
         end = endThick;
+        isLoose = isEndLoose;
+      }
+      if (isLoose) {
+        end = 0.02;
       }
       return mixed(thin, end, fromMiddle);
     }, { sides, steps, lump: thin * 0.5, lumpSize: 0.9, leastDetail: ROOT_DETAILS[quality], tintAt() { return tint; } });
@@ -912,9 +929,15 @@ export function buildRoots({ builder, random, quality }, surface, knots, ties, t
 }
 
 // A wall of such roots: a net of knots on a bent sheet, some of its ties
-// missing. placeAt(u, v) gives the places, `thick` the knots' thickness.
-export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint, missing = 0.24 }) {
+// missing. placeAt(u, v) gives the places, `thick` the knots' thickness. With
+// `isGrown` every root goes on up to the top row, so that none stops halfway.
+// `sides` and `steps` say how round each root is.
+export function buildRootWall(kit, surface, { across: mostAcross, up: mostUp, placeAt, thick, tint, missing = 0.24, isGrown = false, sides = 6, steps = 7 }) {
   const { random } = kit;
+  // Smaller devices get a net with wider holes.
+  const share = NET_SHARES[kit.quality];
+  const across = Math.max(2, Math.round(mostAcross * share));
+  const up = Math.max(2, Math.round(mostUp * share));
   const knots = [];
   const ties = [];
   for (let row = 0; row <= up; row += 1) {
@@ -938,7 +961,28 @@ export function buildRootWall(kit, surface, { across, up, placeAt, thick, tint, 
       }
     }
   }
-  buildRoots(kit, surface, knots, ties, tint, { steps: 7, sides: 6 });
+  if (isGrown) {
+    const isFollowed = new Set(ties.map(([from, to]) => {
+      if (to - from > 1) {
+        return from;
+      }
+      return -1;
+    }));
+    for (const [, to] of [...ties]) {
+      if (to + across + 1 < knots.length && !isFollowed.has(to)) {
+        ties.push([to, to + across + 1]);
+        isFollowed.add(to);
+      }
+    }
+  }
+  // Above the lowest row, a knot that only one root reaches is a loose end.
+  const reached = knots.map(() => { return 0; });
+  for (const [from, to] of ties) {
+    reached[from] += 1;
+    reached[to] += 1;
+  }
+  knots.forEach((knot, index) => { knot.push(index > across && reached[index] === 1); });
+  buildRoots(kit, surface, knots, ties, tint, { steps, sides });
 }
 
 // A box of Vex machinery that hangs or stands by itself: plates in many
@@ -960,7 +1004,7 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
       put(sign * (wide * 0.465 + thick / 2), up * high, along * deep, [thick, tall, long], light);
     }
   }
-  const count = Math.round(plates * (0.3 + detail * 0.7));
+  const count = Math.round(plates * Math.min(1, 0.08 + detail * 1.1));
   for (let index = 0; index < count; index += 1) {
     const side = index % 4;
     const long = 0.35 + random() * random() * Math.min(wide, 4) * 0.6;
@@ -1005,6 +1049,27 @@ export function buildVexBox({ THREE, builder, random, detail }, { at, size, turn
   return new THREE.Vector3(...at);
 }
 
+// A flat stone plate with exact corners, for floors laid tight. `corners` are
+// four [x, z] in order round it, with their heights if `top` is null.
+export function buildPlate({ builder }, surface, corners, top, thick, tint) {
+  const upper = corners.map(([x, z, y]) => {
+    if (top === null) {
+      return [x, y, z];
+    }
+    return [x, top, z];
+  });
+  const lower = upper.map(([x, y, z]) => { return [x, y - thick, z]; });
+  // How far two corners are apart.
+  function gap(from, to) {
+    return Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  }
+  builder.quad(surface, upper, [(gap(upper[0], upper[1]) + gap(upper[3], upper[2])) / 2, (gap(upper[1], upper[2]) + gap(upper[0], upper[3])) / 2], { tint });
+  for (let index = 0; index < 4; index += 1) {
+    const next = (index + 1) % 4;
+    builder.quad(surface, [lower[index], lower[next], upper[next], upper[index]], [gap(upper[index], upper[next]), thick], { tint });
+  }
+}
+
 // Thin grass: blades that lean apart.
 export function buildGrass({ builder, random }, [x, y, z], high, tint, blades = 6) {
   for (let blade = 0; blade < blades; blade += 1) {
@@ -1028,15 +1093,19 @@ export function buildStalk(kit, [x, y, z], high, head, tint, surface = FUNGUS) {
 }
 
 // A curled stem with small buds along it.
-export function buildFern({ builder, random }, [x, y, z], high, tint) {
+export function buildFern({ builder, random, quality }, [x, y, z], high, tint) {
+  let buds = 7;
+  if (quality === "low") {
+    buds = 4;
+  }
   const angle = random() * Math.PI * 2;
   const lean = high * (0.35 + random() * 0.4);
   const spots = [0, 0.35, 0.7, 1].map((share) => {
     return [x + Math.cos(angle) * lean * share * share, y + high * share, z + Math.sin(angle) * lean * share * share];
   });
   builder.limb("plant", spots, (v) => { return 0.045 * (1.3 - v * 0.8); }, { sides: 5, steps: 7, leastDetail: 0.7, tintAt() { return tint; } });
-  for (let bud = 0; bud < 7; bud += 1) {
-    const share = 0.3 + (bud / 7) * 0.72;
+  for (let bud = 0; bud < buds; bud += 1) {
+    const share = 0.3 + (bud / buds) * 0.72;
     const size = 0.1 * (1.3 - share * 0.6);
     builder.block("plant", { at: [x + Math.cos(angle) * lean * share * share + (random() - 0.5) * 0.16, y + high * share, z + Math.sin(angle) * lean * share * share + (random() - 0.5) * 0.16], size: [size, size * 1.7, size], turn: random() * 3, taper: 0.4, tint: tint.map((part) => { return part * 1.35; }) });
   }

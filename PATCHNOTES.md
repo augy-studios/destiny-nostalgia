@@ -3,6 +3,10 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v200
+- **Mothyards** is rebuilt in Explore, with a cracked road between rocky banks, a cave through the hill, the station stepping down the cliff, launch towers and more wrecked planes. The planes in the distance look better in Fishing too.
+- **The Chambers** is rebuilt in Explore, with the towers where they really stand, the great ring and its hourglass, and new paths through the roots. The towers are moved in **Iatros [Epic]** too.
+
 ### v199
 - **The Destiny 2 Tower** is rebuilt as it is today: a bright day, a whole Traveler over the Last City, the tall monument and sunken garden in the Courtyard, the big open Hangar, the Bazaar with its archway and red cloths, and the Annex with the Drifter's hall and Ada-1's room.
 - **Sunken Lair** is rebuilt in Explore, with more camps round the lake, white dome huts you can go inside, and a cliff hung with vines.
