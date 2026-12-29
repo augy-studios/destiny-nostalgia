@@ -15,6 +15,7 @@
 //   the-farm-around-house.js     the farmhouse, its garage and the cables
 //   the-farm-around-porch.js     the lake porch and the annex
 //   the-farm-around-barn.js      the barn from outside, workshop and tanks
+//   the-farm-around-badge.js     the badge on its banner, with the three classes' signs
 //   the-farm-around-hangar.js    the ship and all else in the barn
 //   the-farm-around-garden.js    the sunken garden with the fountain
 //   the-farm-around-shack.js     the shack, the water wheel, the silos
@@ -34,6 +35,7 @@ import { makeDay } from "../../fishing/scene-paintings.js";
 import { createTextureKit } from "../../fishing/textures.js";
 import { isOnJetty, jettyHeightAt } from "../../fishing/ponds/the-farm-jetty.js";
 import { contentQualityFor, disposeAround, distanceToPath, makePacer, makePile } from "./around-kit.js";
+import { paintBadge } from "./the-farm-around-badge.js";
 import { addBarn } from "./the-farm-around-barn.js";
 import { addFieldThings } from "./the-farm-around-field.js";
 import { farWater, makeLake, makeMountains, makeSkyBall, makeUnderside } from "./the-farm-around-far.js";
@@ -321,7 +323,8 @@ export async function buildAround(THREE, options) {
   const regions = makeRegions(THREE, detail, quality !== "high");
   const { farm, made } = regions;
   const cards = makeCards(THREE);
-  const things = { farm, made, cards, random, quality, heightAt: land.heightAt, ground: land.heightAt(HOUSE.x - 7, HOUSE.z) };
+  const badge = makeCards(THREE);
+  const things = { farm, made, cards, badge, random, quality, heightAt: land.heightAt, ground: land.heightAt(HOUSE.x - 7, HOUSE.z) };
   for (const [region, add] of [["house", addHouse], ["house", addPorch], ["barn", addBarn], ["garden", addGarden], ["garden", addShackAndSilos], ["field", addFieldThings], ["shore", addShoreThings]]) {
     regions.setRegion(region);
     add(THREE, things);
@@ -364,6 +367,15 @@ export async function buildAround(THREE, options) {
   const cardMesh = cards.build(plantLook);
   cardMesh.castShadow = quality === "high";
   group.add(cardMesh);
+  // The banner's badge has a picture of its own, and soft edges.
+  const badgeLook = makePlantMaterial(THREE, { picture: paintBadge(THREE, quality), sway, air });
+  badgeLook.alphaTest = 0.02;
+  badgeLook.transparent = true;
+  badgeLook.depthWrite = false;
+  badgeLook.polygonOffset = true;
+  badgeLook.polygonOffsetFactor = -2;
+  badgeLook.polygonOffsetUnits = -2;
+  group.add(badge.build(badgeLook));
   group.add(await makeMountains(THREE, { quality, air, breathe }));
   const lake = makeLake(THREE, { quality, air });
   group.add(lake);

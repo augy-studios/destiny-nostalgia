@@ -178,7 +178,7 @@ function addFront(farm, made, random, level, wide) {
 }
 
 // The banner in its folds, pulled aside at the gateway, and the badge on it.
-function addBanner(THREE, made, cards, random, level) {
+function addBanner(THREE, made, badge, random, level) {
   const face = HALL.halfLong + 0.42;
   const cloth = lookOf(CLOTH, 3.4, [0.29, 0.4, 0.82]);
   // Where a place of the cloth hangs: across from the lake's side to the gateway.
@@ -195,18 +195,15 @@ function addBanner(THREE, made, cards, random, level) {
     return hang(1 - across, down);
   });
   // The badge follows the cloth a hand's breadth before it.
-  const parts = 6;
-  const wide = 0.66;
+  const parts = 6 + level * 3;
+  const wide = 0.72;
   for (let row = 0; row < parts; row += 1) {
     for (let column = 0; column < parts; column += 1) {
       const corners = [[column, row + 1], [column + 1, row + 1], [column + 1, row], [column, row]].map(function place([over, below]) {
-        const spot = hang(0.81 - (over / parts) * wide, 0.1 + (below / parts) * wide);
+        const spot = hang(0.82 - (over / parts) * wide, 0.06 + (below / parts) * wide);
         return [BARN.x + spot[0] + 0.045, made.standing + spot[1], BARN.z + spot[2]];
       });
-      const cut = CELL.emblem;
-      const stepX = (cut[2] - cut[0]) / parts;
-      const stepY = (cut[3] - cut[1]) / parts;
-      cards.addCard(corners, [cut[0] + column * stepX, cut[3] - (row + 1) * stepY, cut[0] + (column + 1) * stepX, cut[3] - row * stepY], [1.05, 1.05, 1.05], [1, 0.25, 0]);
+      badge.addCard(corners, [column / parts, 1 - (row + 1) / parts, (column + 1) / parts, 1 - row / parts], [1.05, 1.05, 1.05], [1, 0.25, 0]);
     }
   }
   // The rope it hangs by, with its eyes.
@@ -540,7 +537,7 @@ function addAwning(THREE, made, quality) {
 }
 
 // Builds the barn. `heightAt(x, z)` is the ground.
-export function addBarn(THREE, { farm, made, cards, random, quality, heightAt }) {
+export function addBarn(THREE, { farm, made, cards, badge, random, quality, heightAt }) {
   const level = countFor(quality, 2, 1, 0);
   const wide = countFor(quality, 1.25, 1.7, 3);
   const { halfLong, halfWide, eave, ridge } = HALL;
@@ -552,7 +549,7 @@ export function addBarn(THREE, { farm, made, cards, random, quality, heightAt })
   made.setFootShade(0.25);
   addFrame(farm, made, random, level);
   addFront(farm, made, random, level, wide);
-  addBanner(THREE, made, cards, random, level);
+  addBanner(THREE, made, badge, random, level);
   addRack(THREE, made, level);
   // The two long walls: whole on the field side, with gaps toward the lake.
   addCladding(farm, random, { from: [-halfLong, halfWide], to: [halfLong, halfWide], bottom: LEAN_HIGH - 0.4, top: eave, wide, isOpenAt() {

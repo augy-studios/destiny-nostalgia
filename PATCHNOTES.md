@@ -3,6 +3,9 @@ Everything that's changed in Destiny Corridors, newest first.
 
 ## 29 December 2026
 
+### v198 (small)
+- The blue banner on the barn at The Farm has the real Titan, Hunter and Warlock symbols now, with the motto along the top.
+
 ### v197
 - **The Farm** is rebuilt, and it's now a bright day there in Explore and Fishing. Look for the fountain garden, the shack with the water wheel and the ship in the barn.
 
